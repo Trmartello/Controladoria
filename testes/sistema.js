@@ -12441,7 +12441,9 @@ async function provasRisquinhoDesafio(page) {
     const S = SecaoProjecao;
     const d = { ano_planejamento: 2027, corporativo: false };
     const cel = (l, dl) => { const t = document.createElement('tr'); t.innerHTML = S.celulaDesafio(d, l, dl, [], new Set(), {}); return t.querySelector('input') || t.querySelector('td'); };
-    const sub = (cod, prop, desf, extra = {}) => cel({ codigo: cod, nivel: 2, proposta: prop, ...extra }, { codigo: cod, proposta: desf });
+    // Só onde o negócio alterou a proposta (cliente, 2026-11-29): `proposta_origem` VALOR,
+    // PERCENTUAL ou FILIAIS. A proposta por omissão (PROJECAO) não marca.
+    const sub = (cod, prop, desf, extra = {}) => cel({ codigo: cod, nivel: 2, proposta: prop, proposta_origem: 'VALOR', ...extra }, { codigo: cod, proposta: desf });
     const cls = (e) => (e.className.match(/desafio-(melhora|piora)/) || [''])[0];
     return {
       receitaMaior: cls(sub('1.1', 1000, 1100)), receitaMenor: cls(sub('1.1', 1000, 900)),
@@ -12451,6 +12453,10 @@ async function provasRisquinhoDesafio(page) {
       cbs: cls(sub('CBS', -50, -80, { informativa: true })),
       total: cls(cel({ codigo: '6', nivel: 1, proposta: -1000 }, { codigo: '6', proposta: -2000 })),
       corporativo: (() => { d.corporativo = true; const e = sub('8.1', -1000, -1100); d.corporativo = false; return e.tagName + cls(e); })(),
+      percentual: cls(sub('8.1', -1000, -900, { proposta_origem: 'PERCENTUAL' })),
+      filiais: cls(sub('8.1', -1000, -1100, { proposta_origem: 'FILIAIS' })),
+      semAlterar: cls(sub('8.1', -1000, -900, { proposta_origem: 'PROJECAO' })),
+      premissa: cls(sub('8.5', -1000, -1100, { proposta_origem: 'PREMISSA' })),
     };
   });
   t(`${l} receita acima da proposta = verde; abaixo = vermelho`,
@@ -12461,6 +12467,69 @@ async function provasRisquinhoDesafio(page) {
     r.centavos === '' && /melhora o resultado líquido/.test(r.tituloVerde), JSON.stringify(r));
   t(`${l} CBS informativa, totalizadores e o Corporativo (só leitura) não levam risquinho`,
     r.cbs === '' && r.total === '' && r.corporativo === 'TD', JSON.stringify(r));
+  t(`${l} só onde o negócio alterou a proposta (valor, % ou nas filiais); a proposta por omissão não marca`,
+    r.percentual === 'desafio-melhora' && r.filiais === 'desafio-piora' && r.semAlterar === '' && r.premissa === '', JSON.stringify(r));
+}
+
+/**
+ * Os COMENTÁRIOS da coluna Desafio na tela (cliente, 2026-11-29; prévia aprovada): botão
+ * direito na célula abre a janela; salvar põe o triângulo no canto; o mouse por cima mostra o
+ * balão; o triângulo reabre a janela com o histórico; excluir tira o triângulo. Nenhum número
+ * muda. Grava e apaga os próprios comentários (Agropecuárias, conta 8.11).
+ */
+async function provasComentarioDesafio(page) {
+  const l = 'Comentário do Desafio:';
+  await page.evaluate(() => App.mostrarSecao('projecao'));
+  await esperar(page, "!!document.querySelector('#projecao-negocio')", 20000);
+  const tamanho = page.viewportSize();
+  await page.setViewportSize({ width: 1850, height: 1000 });
+  try {
+    await page.evaluate(() => {
+      const s = document.querySelector('#projecao-negocio');
+      s.value = [...s.options].find((o) => o.textContent.includes('AGROPEC')).value;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await esperar(page, "!!document.querySelector('td[data-desafio-celula=\"8.11\"]') && !document.querySelector('.tabela-desafio-corp')", 40000);
+    const resultado0 = await page.evaluate(() => (SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18') || {}).proposta);
+    await clicarNoCentro(page, 'td[data-desafio-celula="8.11"]', { button: 'right' });
+    const abriu = await esperar(page, "!!document.querySelector('#janela-comentario-desafio')", 5000);
+    const sub = abriu ? await page.$eval('.jc-sub', (e) => e.textContent) : '';
+    t(`${l} o botão direito na célula abre a janela, com o negócio, a conta, o desafio e a proposta`,
+      abriu && /AGROPEC/.test(sub) && /8\.11/.test(sub) && /desafio/.test(sub) && /proposta/.test(sub), sub);
+    if (!abriu) return;
+    await page.fill('#jc-texto', 'Prova: manutenção acima da média das filiais.\nParâmetro: média 2024–2025.');
+    await page.click('[data-jc-salvar]');
+    await esperar(page, "!document.querySelector('#janela-comentario-desafio') && !!document.querySelector('td[data-desafio-celula=\"8.11\"] .marca-comentario')", 10000);
+    const marca = await page.evaluate(() => {
+      const td = document.querySelector('td[data-desafio-celula="8.11"]');
+      const m = td && td.querySelector('.marca-comentario');
+      const st = m ? getComputedStyle(m, '::after') : null;
+      return { tem: !!m, cor: st ? st.borderRightColor : null, classe: td ? td.classList.contains('tem-comentario') : false };
+    });
+    t(`${l} salvar põe o triângulo laranja no canto da célula`, marca.tem && marca.classe && /184, 90, 14/.test(marca.cor || ''), JSON.stringify(marca));
+    await page.locator('td[data-desafio-celula="8.11"]').hover();
+    const balao = await esperar(page, "!!document.querySelector('.balao-desafio') && document.querySelector('.balao-desafio').textContent.includes('média 2024–2025')", 3000);
+    t(`${l} passar o mouse mostra o balão com o comentário, o autor e a data`,
+      balao && await page.$eval('.balao-desafio', (e) => /Manutenção/.test(e.textContent) && /\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/.test(e.textContent)));
+    await page.mouse.move(5, 5);
+    await clicarNoCentro(page, 'td[data-desafio-celula="8.11"] .marca-comentario');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-jc-excluir]')", 5000);
+    const hist = await page.$$eval('#janela-comentario-desafio .jc-item', (x) => x.length);
+    t(`${l} o triângulo reabre a janela com o histórico`, hist === 1, String(hist));
+    page.once('dialog', (dg) => dg.accept());
+    await page.click('#janela-comentario-desafio [data-jc-excluir]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-jc-vazio]')", 10000);
+    await page.click('#janela-comentario-desafio [data-jc-fechar]');
+    const depois = await page.evaluate(() => ({
+      marca: !!document.querySelector('td[data-desafio-celula="8.11"] .marca-comentario'),
+      resultado: (SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18') || {}).proposta,
+    }));
+    t(`${l} excluir tira o triângulo, e nenhum número do desafio mudou`,
+      !depois.marca && Math.abs(depois.resultado - resultado0) < 0.01, JSON.stringify({ ...depois, resultado0 }));
+  } finally {
+    await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
+    await page.setViewportSize(tamanho);
+  }
 }
 
 (async () => {
@@ -12484,6 +12553,7 @@ async function provasRisquinhoDesafio(page) {
   await provasAnexosCenario(page, 'desktop');
   await provasModoApresentacao(page);
   await provasRisquinhoDesafio(page);
+  await provasComentarioDesafio(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');

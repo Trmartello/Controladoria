@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\Json;
 use App\Services\DesafioCota;
 use App\Services\DesafioAjuste;
+use App\Services\DesafioComentario;
 use App\Services\DesafioDrivers;
 use App\Services\Oportunidades;
 use App\Services\Projecao;
@@ -655,7 +656,7 @@ class ProjecaoController
             'atualizado_em' => $proj['atualizado_em'] ?? null,
             'atualizado_por' => $proj['atualizado_por_nome'] ?? null,
             'linhas' => $linhas,
-        ] + $this->colunaDesafio($linhasDesafio, $lancDesafio, $tributacao, $corte);
+        ] + $this->colunaDesafio($linhasDesafio, $lancDesafio, $tributacao, $corte, $filialId ? 0 : $negocioId, $ano + 1);
     }
 
     /**
@@ -663,7 +664,8 @@ class ProjecaoController
      * e o que o ADMIN lançou nelas — SÓ para o perfil ADMIN ("só estará visível
      * para os administradores"). Para os demais a resposta nem as traz.
      */
-    private function colunaDesafio(array $linhasDesafio, array $lancados, ?array $tributacao, int $corte): array
+    private function colunaDesafio(array $linhasDesafio, array $lancados, ?array $tributacao, int $corte,
+        int $negocioId = 0, int $anoPlan = 0): array
     {
         if ((Auth::usuario()['perfil'] ?? '') !== 'ADMIN') {
             return [];
@@ -672,6 +674,9 @@ class ProjecaoController
             'desafio_linhas' => $linhasDesafio,
             'desafio_lancados' => array_keys($lancados),
             'desafio_tributos_dre' => Reforma::comoEComoFica($linhasDesafio, $tributacao, $corte),
+            // Os comentários das células do Desafio (cliente, 2026-11-29), por código de
+            // conta. Só no negócio: a filial não tem coluna Desafio.
+            'desafio_comentarios' => $negocioId ? DesafioComentario::doNegocio($negocioId, $anoPlan) : (object)[],
         ];
     }
 
@@ -1609,6 +1614,53 @@ class ProjecaoController
         }
         DesafioAjuste::gravar($negocioId, $ano + 1, (int)$conta['id'], $entrada, $valor, (int)$u['id']);
         $this->responderComATela($negocioId, $ano, $corte, 0);
+    }
+
+    /**
+     * Comentário na célula do Desafio (cliente, 2026-11-29): `acao` = criar (negócio, conta,
+     * texto) ou excluir (id). Só ADMIN, com a coluna à vista (fora do modo apresentação, salvo a
+     * sub-opção de mostrar as análises) — a mesma regra da coluna. Não muda número nenhum.
+     * Devolve os comentários do negócio, para a tela redesenhar só os marcadores.
+     */
+    public function gravarComentarioDesafio(): void
+    {
+        $u = Auth::exigirLogin();
+        if (($u['perfil'] ?? '') !== 'ADMIN' || !ConfiguracaoController::analisesLiberadas()) {
+            Json::erro('Os comentários do desafio são dos administradores, com o modo apresentação desligado.', 403);
+        }
+        $corpo = Json::corpo();
+        $fech = Database::um('SELECT * FROM dre_fechamento ORDER BY ano DESC LIMIT 1');
+        if (!$fech) {
+            Json::erro('Nenhuma DRE carregada.', 409);
+        }
+        $anoPlan = (int)$fech['ano'] + 1;
+        if (($corpo['acao'] ?? 'criar') === 'excluir') {
+            $id = (int)($corpo['id'] ?? 0);
+            $c = Database::um('SELECT negocio_id FROM desafio_comentario WHERE id = ?', [$id]);
+            if (!$c) {
+                Json::erro('Comentário não encontrado.', 404);
+            }
+            DesafioComentario::excluir($id);
+            Json::ok(['desafio_comentarios' => DesafioComentario::doNegocio((int)$c['negocio_id'], $anoPlan) ?: (object)[]]);
+        }
+        $negocioId = (int)($corpo['negocio_id'] ?? 0);
+        if (!Database::um('SELECT id FROM negocio WHERE id = ?', [$negocioId])) {
+            Json::erro('Negócio não encontrado.', 404);
+        }
+        $conta = Database::um('SELECT id FROM dre_conta WHERE codigo = ?', [trim((string)($corpo['conta'] ?? ''))]);
+        if (!$conta) {
+            Json::erro('Conta não encontrada.', 404);
+        }
+        $texto = trim(str_replace("\r\n", "\n", (string)($corpo['texto'] ?? '')));
+        if ($texto === '') {
+            Json::erro('Escreva o comentário.', 422);
+        }
+        if (mb_strlen($texto) > DesafioComentario::MAX_TEXTO) {
+            Json::erro('Comentário longo demais: até ' . DesafioComentario::MAX_TEXTO . ' caracteres.', 422);
+        }
+        DesafioComentario::criar($negocioId, $anoPlan, (int)$conta['id'], $texto,
+            (string)($corpo['origem'] ?? 'ADMIN'), (int)$u['id']);
+        Json::ok(['desafio_comentarios' => DesafioComentario::doNegocio($negocioId, $anoPlan) ?: (object)[]]);
     }
 
     public function gravarAvaliacao(): void

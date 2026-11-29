@@ -358,10 +358,25 @@ linhas totalizadoras são consequências, não precisam ser identificadas"): `ma
 `<input>` do Desafio — nunca na CBS informativa, nas linhas de % nem nos totalizadores. Regra:
 desafio − proposta > 0 melhora (as linhas entram no resultado pela soma com o próprio sinal;
 custo é negativo), < 0 piora, |dif| < R$ 1 não marca; a dica (`title`) dá o valor e o efeito.
-Atenção: **sem lançamento nenhum já há marcas** — o desafio padrão sai do motor (projeção com as
-diretrizes) e difere da proposta do negócio (no Supermercado, 14 despesas em vermelho na base
-local). Provas: `testes/configuracao.php` (13), `provasModoApresentacao` (sub-opção e
-Corporativo sem campo) e `provasRisquinhoDesafio`.
+**Desde 2026-11-29 só marca onde o NEGÓCIO alterou a proposta** (cliente: "essa diferença só pode
+ser marcada quando o valor da proposta do negócio foi alterado percentualmente ou nominalmente. Aí
+devemos comparar com o desafio"): `l.proposta_origem` em `ORIGENS_LANCADAS` (VALOR, PERCENTUAL ou
+FILIAIS — lançado no negócio ou nas filiais; valor igual à projeção também conta). A proposta por
+omissão (PROJECAO, PREMISSA, pessoal pela diretriz) não marca — antes marcava quase toda a coluna,
+porque o desafio padrão acompanha a receita e a proposta não. Provas: `testes/configuracao.php`
+(13), `provasModoApresentacao` (sub-opção e Corporativo sem campo) e `provasRisquinhoDesafio`.
+
+**Comentários na coluna Desafio** (cliente, 2026-11-29: "assim como numa planilha de Excel, você
+pode colocar os comentários […] o porquê que aquele número está sendo sugerido"; prévia aprovada):
+tabela `desafio_comentario` (negócio, ano do desafio, conta, texto, `origem` ADMIN|SUGESTAO, autor,
+data; vários por célula; não se edita, exclui-se). `DesafioComentario`; `POST
+/api/projecao/desafio-comentario` (`acao` criar|excluir; só ADMIN e `analisesLiberadas()`, a regra
+da coluna); a tela do negócio recebe `desafio_comentarios` por código de conta (só ADMIN; não na
+filial nem no Corporativo). Na DRE: triângulo laranja `#b85a0e` no canto da célula
+(`comMarcaComentario`, `.marca-comentario`, clicável), balão ao passar o mouse (os dois mais
+recentes), janela com o histórico ao clicar no triângulo ou com o **botão direito** na célula
+(como "Inserir comentário" no Excel). Comentar não muda número nenhum. Provas:
+`testes/desafio_comentario.php` (10) e `provasComentarioDesafio`.
 
 **Plano de ação, Tabela: clicar abre o nível de baixo; fonte de projetor** (2026-11-26, prévia
 aprovada: "ao clicar em um projeto ele abra as frentes; ao clicar em uma frente abra as ações
