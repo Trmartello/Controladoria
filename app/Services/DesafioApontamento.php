@@ -1,0 +1,322 @@
+<?php
+
+namespace App\Services;
+
+use App\Core\Database;
+
+/**
+ * APONTAMENTOS DO DESAFIO (cliente, 2026-11-29; prévias aprovadas no mesmo dia).
+ *
+ * "Nem toda oportunidade ou risco é aplicado 100% conforme sugerido": cada apontamento é uma
+ * oportunidade (ou risco) numa conta do desafio de um negócio, com o VALOR APONTADO (positivo
+ * melhora o resultado, negativo piora), a CONFIANÇA e o % A CONSIDERAR, que o administrador
+ * ajusta. A célula do Desafio passa a ser
+ *
+ *     proposta padrão + Σ (valor apontado × % a considerar)
+ *
+ * pelo mesmo motor da proposta (`Projecao::aplicar`): o valor da conta entra como lançamento
+ * do desafio e subtotais, resultado e margem saem de lá. Na Receita de Vendas o apontamento
+ * entra primeiro, para custos e despesas acompanharem a receita como no desafio padrão.
+ *
+ * MESES MARCADOS ("seria ótimo, porém deveria considerar somente a diferença […] deixar um
+ * valor factível em relação aos demais meses"): marcados os meses no gráfico, o valor apontado
+ * é o quanto eles passam do PADRÃO — a mediana dos meses não marcados —, com o sinal de quem
+ * deixa de acontecer: despesa acima do padrão que não se repete melhora o resultado; receita
+ * acima do padrão que não se repete o piora. O mês marcado continua valendo o padrão.
+ *
+ * Nada daqui toca o que o negócio lançou ("Não altere nada, absolutamente nada, nas propostas
+ * de negócio […] Apenas altere as informações na coluna desafio").
+ */
+final class DesafioApontamento
+{
+    /** % a considerar de cada grau de confiança, quando o administrador não informa outro. */
+    public const CONFIANCA = ['ALTA' => 100.0, 'MEDIA' => 50.0, 'BAIXA' => 25.0];
+    public const MAX_TITULO = 200;
+    public const MAX_JUSTIFICATIVA = 4000;
+
+    /**
+     * Os apontamentos de um negócio no ano do desafio, por código de conta, do mais antigo
+     * para o mais novo.
+     *
+     * @return array<string, list<array<string,mixed>>>
+     */
+    public static function doNegocio(int $negocioId, int $ano): array
+    {
+        $out = [];
+        foreach (Database::todos(
+            'SELECT a.*, c.codigo, u.nome AS autor
+               FROM desafio_apontamento a
+               JOIN dre_conta c ON c.id = a.conta_id
+               LEFT JOIN usuario u ON u.id = a.autor_id
+              WHERE a.negocio_id = ? AND a.ano = ?
+              ORDER BY a.criado_em, a.id',
+            [$negocioId, $ano]
+        ) as $l) {
+            $out[$l['codigo']][] = self::formatar($l);
+        }
+        return $out;
+    }
+
+    /** Um apontamento no formato da tela. */
+    private static function formatar(array $l): array
+    {
+        $valor = (float)$l['valor_apontado'];
+        $pct = (float)$l['pct_considerar'];
+        return [
+            'id' => (int)$l['id'], 'codigo' => (string)$l['codigo'],
+            'titulo' => (string)$l['titulo'], 'justificativa' => (string)($l['justificativa'] ?? ''),
+            'valor' => $valor, 'confianca' => (string)$l['confianca'], 'pct' => $pct,
+            'considerado' => self::considerado($valor, $pct),
+            'meses' => json_decode((string)($l['meses'] ?? ''), true) ?: [],
+            'serie' => json_decode((string)($l['serie'] ?? ''), true) ?: null,
+            'origem' => (string)$l['origem'], 'autor' => $l['autor'] ?? null,
+            'em' => (string)$l['criado_em'], 'atualizado_em' => $l['atualizado_em'] ?? null,
+        ];
+    }
+
+    /** O que entra no desafio: o valor apontado × o % a considerar, em reais. */
+    public static function considerado(float $valor, float $pct): float
+    {
+        return round($valor * $pct / 100, 2);
+    }
+
+    /**
+     * O total considerado por conta (código => reais) de um negócio no ano do desafio.
+     *
+     * @return array<string,float>
+     */
+    public static function considerados(int $negocioId, int $ano): array
+    {
+        $out = [];
+        foreach (Database::todos(
+            'SELECT c.codigo, a.valor_apontado, a.pct_considerar
+               FROM desafio_apontamento a JOIN dre_conta c ON c.id = a.conta_id
+              WHERE a.negocio_id = ? AND a.ano = ?',
+            [$negocioId, $ano]
+        ) as $l) {
+            $out[$l['codigo']] = ($out[$l['codigo']] ?? 0.0) + self::considerado((float)$l['valor_apontado'], (float)$l['pct_considerar']);
+        }
+        return array_filter($out, static fn ($v) => abs($v) >= 0.005);
+    }
+
+    /**
+     * O desafio com os apontamentos: cada conta apontada vira um lançamento em VALOR do
+     * desafio (o que a linha vale no desafio sem ela + o considerado) e o motor refaz tudo.
+     * A Receita de Vendas vai primeiro, para os custos e as despesas que a acompanham no
+     * desafio partirem dela; as demais contas partem do desafio já com a receita.
+     *
+     * Na Receita de Vendas o valor lançado é SEM a CBS (formato de 2027, como na tela), e o
+     * motor a põe de volta (`Projecao::aplicar`): o considerado vale na régua da tela.
+     *
+     * @param callable(array):array $aplicar  o motor do desafio, recebendo os lançamentos
+     * @param array<string,array>   $lancados os lançamentos do desafio que já existem
+     * @param array<string,float>   $cons     o considerado por conta
+     */
+    public static function aplicarNoDesafio(callable $aplicar, array $linhasDesafio, array $lancados, array $cons, ?float $taxaPisCofins): array
+    {
+        if (!$cons) {
+            return $linhasDesafio;
+        }
+        $t = $taxaPisCofins !== null && $taxaPisCofins > 0 && $taxaPisCofins < 1 ? $taxaPisCofins : null;
+        $valor = static function (array $linhas, string $codigo, float $delta) use ($t): array {
+            $p = (float)(array_column($linhas, 'proposta', 'codigo')[$codigo] ?? 0.0);
+            if ($codigo === Projecao::LINHA_RECEITA && $t !== null) {
+                $p *= 1 - $t;
+            }
+            return ['codigo' => $codigo, 'entrada' => 'VALOR', 'valor' => (string)round($p + $delta, 2), 'percentual' => null];
+        };
+        $base = $linhasDesafio;
+        if (isset($cons[Projecao::LINHA_RECEITA])) {
+            $lancados[Projecao::LINHA_RECEITA] = $valor($base, Projecao::LINHA_RECEITA, $cons[Projecao::LINHA_RECEITA]);
+            $base = $aplicar($lancados);
+        }
+        foreach ($cons as $codigo => $delta) {
+            if ($codigo !== Projecao::LINHA_RECEITA) {
+                $lancados[$codigo] = $valor($base, (string)$codigo, $delta);
+            }
+        }
+        return $aplicar($lancados);
+    }
+
+    /**
+     * A série mensal de cada linha de nível 2 do negócio, para os gráficos: os dois anos
+     * anteriores inteiros (`dre_historico_mes`, do Qlik, e `dre_valor` onde houver) e o ano
+     * corrente até o corte (`dre_valor`). Código => lista de [ano, mês, valor].
+     *
+     * @return array<string, list<array{0:int,1:int,2:float}>>
+     */
+    public static function historico(int $negocioId, int $ano, int $corte): array
+    {
+        $v = [];
+        foreach (Database::todos(
+            'SELECT c.codigo, h.ano, h.mes, h.valor FROM dre_historico_mes h JOIN dre_conta c ON c.id = h.conta_id
+              WHERE h.negocio_id = ? AND h.ano BETWEEN ? AND ? AND c.nivel = 2',
+            [$negocioId, $ano - 2, $ano - 1]
+        ) as $l) {
+            $v[$l['codigo']][(int)$l['ano'] * 100 + (int)$l['mes']] = (float)$l['valor'];
+        }
+        // A DRE do sistema manda onde existe (nov–dez do ano anterior e o ano corrente).
+        foreach (Database::todos(
+            "SELECT c.codigo, v.ano, v.mes, SUM(v.valor) valor FROM dre_valor v JOIN dre_conta c ON c.id = v.conta_id
+              WHERE v.negocio_id = ? AND v.tipo = 'REAL' AND c.nivel = 2
+                AND ((v.ano BETWEEN ? AND ?) OR (v.ano = ? AND v.mes <= ?))
+              GROUP BY c.codigo, v.ano, v.mes",
+            [$negocioId, $ano - 2, $ano - 1, $ano, $corte]
+        ) as $l) {
+            $v[$l['codigo']][(int)$l['ano'] * 100 + (int)$l['mes']] = (float)$l['valor'];
+        }
+        $out = [];
+        foreach ($v as $codigo => $meses) {
+            ksort($meses);
+            $out[$codigo] = array_map(static fn ($k, $x) => [intdiv($k, 100), $k % 100, round($x, 2)], array_keys($meses), $meses);
+        }
+        return $out;
+    }
+
+    /**
+     * O valor apontado pelos MESES MARCADOS: o quanto eles passam do padrão (a mediana dos
+     * meses não marcados), com o sinal de quem deixa de acontecer. Null quando não há mês
+     * marcado que exista na série, ou nenhum mês fora dos marcados para dar o padrão.
+     *
+     * @param list<array{0:int,1:int,2:float}> $pontos
+     * @param list<string>                     $meses  "2026-03"
+     * @return array{valor:float, padrao:float}|null
+     */
+    public static function valorDosMeses(array $pontos, array $meses): ?array
+    {
+        $marcados = array_flip($meses);
+        $dentro = [];
+        $fora = [];
+        foreach ($pontos as [$a, $m, $x]) {
+            $chave = sprintf('%04d-%02d', $a, $m);
+            if (isset($marcados[$chave])) {
+                $dentro[] = (float)$x;
+            } else {
+                $fora[] = (float)$x;
+            }
+        }
+        if (!$dentro || !$fora) {
+            return null;
+        }
+        sort($fora);
+        $n = count($fora);
+        $padrao = $n % 2 ? $fora[intdiv($n, 2)] : ($fora[$n / 2 - 1] + $fora[$n / 2]) / 2;
+        $valor = 0.0;
+        foreach ($dentro as $x) {
+            $valor -= $x - $padrao;
+        }
+        return ['valor' => round($valor, 2), 'padrao' => round($padrao, 2)];
+    }
+
+    /** Lê os meses informados ("2026-03"), sem repetir, em ordem; recusa formato estranho. */
+    public static function lerMeses(mixed $bruto): ?array
+    {
+        if ($bruto === null || $bruto === '' || $bruto === []) {
+            return [];
+        }
+        if (!is_array($bruto)) {
+            return null;
+        }
+        $out = [];
+        foreach ($bruto as $m) {
+            if (!is_string($m) || !preg_match('/^(20\d\d)-(0[1-9]|1[0-2])$/', $m)) {
+                return null;
+            }
+            $out[$m] = true;
+        }
+        $out = array_keys($out);
+        sort($out);
+        return $out;
+    }
+
+    /**
+     * A carga do histórico mensal (`database/dre_historico_*.php`) em `dre_historico_mes`:
+     * regrava os anos da carga, negócio por código e linha por código. Negócio ou linha fora do
+     * cadastro ficam de fora (e são contados).
+     *
+     * @return array{valores:int, negocios:int, ignorados:list<string>}
+     */
+    public static function carregarHistorico(\PDO $pdo, array $a): array
+    {
+        $neg = [];
+        foreach ($pdo->query('SELECT id, cod_negocio FROM negocio') as $r) {
+            $neg[(string)$r['cod_negocio']] = (int)$r['id'];
+        }
+        $conta = [];
+        foreach ($pdo->query('SELECT id, codigo FROM dre_conta') as $r) {
+            $conta[(string)$r['codigo']] = (int)$r['id'];
+        }
+        $anos = array_map('intval', $a['anos']);
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec('DELETE FROM dre_historico_mes WHERE ano IN (' . implode(',', $anos) . ')');
+            $ins = $pdo->prepare('INSERT INTO dre_historico_mes (negocio_id, conta_id, ano, mes, valor) VALUES (?, ?, ?, ?, ?)');
+            $n = 0;
+            $negs = 0;
+            $ignorados = [];
+            foreach ($a['negocios'] as $cod => $linhas) {
+                if (!isset($neg[(string)$cod])) {
+                    $ignorados[] = "negócio {$cod}";
+                    continue;
+                }
+                $negs++;
+                foreach ($linhas as $codigo => $valores) {
+                    if (!isset($conta[(string)$codigo])) {
+                        $ignorados[] = "linha {$codigo}";
+                        continue;
+                    }
+                    foreach (array_values($valores) as $i => $v) {
+                        $ins->execute([$neg[(string)$cod], $conta[(string)$codigo], $anos[intdiv($i, 12)], $i % 12 + 1, (float)$v]);
+                        $n++;
+                    }
+                }
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        return ['valores' => $n, 'negocios' => $negs, 'ignorados' => array_values(array_unique($ignorados))];
+    }
+
+    /** Grava um apontamento novo e devolve o id. */
+    public static function criar(int $negocioId, int $ano, int $contaId, array $d, int $autorId): int
+    {
+        return (int)Database::executar(
+            'INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
+                                              pct_considerar, meses, serie, origem, autor_id, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+            [$negocioId, $ano, $contaId, $d['titulo'], $d['justificativa'] ?: null, round((float)$d['valor'], 2),
+                $d['confianca'], round((float)$d['pct'], 2), $d['meses'] ? json_encode($d['meses']) : null,
+                !empty($d['serie']) ? json_encode($d['serie']) : null, ($d['origem'] ?? 'ADMIN') === 'SUGESTAO' ? 'SUGESTAO' : 'ADMIN', $autorId]
+        );
+    }
+
+    /** Atualiza o que o administrador edita num apontamento (a série e a origem ficam). */
+    public static function editar(int $id, array $d): void
+    {
+        Database::executar(
+            'UPDATE desafio_apontamento SET titulo = ?, justificativa = ?, valor_apontado = ?, confianca = ?, pct_considerar = ?,
+                    meses = ?, atualizado_em = NOW() WHERE id = ?',
+            [$d['titulo'], $d['justificativa'] ?: null, round((float)$d['valor'], 2), $d['confianca'], round((float)$d['pct'], 2),
+                $d['meses'] ? json_encode($d['meses']) : null, $id]
+        );
+    }
+
+    /** Um apontamento pelo id (com o código da conta), ou null. */
+    public static function um(int $id): ?array
+    {
+        $l = Database::um(
+            'SELECT a.*, c.codigo, u.nome AS autor FROM desafio_apontamento a JOIN dre_conta c ON c.id = a.conta_id
+              LEFT JOIN usuario u ON u.id = a.autor_id WHERE a.id = ?',
+            [$id]
+        );
+        return $l ? self::formatar($l) + ['negocio_id' => (int)$l['negocio_id'], 'ano' => (int)$l['ano']] : null;
+    }
+
+    /** Exclui um apontamento; devolve se existia. */
+    public static function excluir(int $id): bool
+    {
+        return Database::afetadas('DELETE FROM desafio_apontamento WHERE id = ?', [$id]) > 0;
+    }
+}

@@ -1141,6 +1141,18 @@ if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
         echo 'migrate: filial(is) fora do cadastro de hoje (ficam só no total do negócio): ' . implode(', ', $r['filiais_ignoradas']) . ".\n";
     }
 }
+// O HISTÓRICO MENSAL de 2024–2025 por negócio e linha (2026-11-29), só para os gráficos dos
+// apontamentos do desafio e das oportunidades: tabela própria, que nenhum cálculo lê.
+require_once __DIR__ . '/../app/Services/DesafioApontamento.php';
+$a = require __DIR__ . '/dre_historico_2024_2025.php';
+if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $r = App\Services\DesafioApontamento::carregarHistorico($pdo, $a);
+    App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Histórico mensal da DRE " . implode('–', $a['anos']) . ": {$r['valores']} valor(es)");
+    echo "migrate: histórico mensal {$a['chave']} — {$r['negocios']} negócio(s), {$r['valores']} valor(es).\n";
+    if ($r['ignorados']) {
+        echo 'migrate: fora do cadastro no histórico: ' . implode(', ', $r['ignorados']) . ".\n";
+    }
+}
 $a = require __DIR__ . '/dre_nivel3_12m_2026_10.php';
 if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
     $r = App\Services\CargaNivel3::aplicar12m($pdo, $a);

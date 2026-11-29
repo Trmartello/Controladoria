@@ -537,6 +537,7 @@ try {
         case $rota === 'POST /api/projecao/avaliacao': (new ProjecaoController())->gravarAvaliacao(); break;
         case $rota === 'POST /api/projecao/desafio': (new ProjecaoController())->gravarDesafio(); break;
         case $rota === 'POST /api/projecao/desafio-comentario': (new ProjecaoController())->gravarComentarioDesafio(); break;
+        case $rota === 'POST /api/projecao/desafio-apontamento': (new ProjecaoController())->gravarApontamentoDesafio(); break;
         case $rota === 'POST /api/projecao/modo':   (new ProjecaoController())->gravarModo(); break;
         case $rota === 'GET /api/relatorio':        (new RelatorioController())->relatorio(); break;
         case $rota === 'GET /api/relatorio/exportar': (new RelatorioController())->exportar(); break;

@@ -5183,3 +5183,68 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .janela-comentario .jc-rotulo { font-weight: 700; color: #235630; font-size: 15px; margin-top: 4px; }
 .janela-comentario textarea { border-color: #8fc2a6; margin-top: 6px; }
 @media print { .balao-desafio, .fundo-comentario-desafio { display: none !important; } }
+
+/* ---- Apontamentos do desafio e gráfico mês a mês (cliente, 2026-11-29; prévias aprovadas) ---- */
+/* A célula do Desafio virou botão (o valor = padrão + considerado; o clique abre os apontamentos). */
+.tabela-projecao button.celula-valor.celula-desafio { display: block; width: 100%; text-align: right; cursor: pointer;
+  position: relative; color: inherit; font: inherit; }
+.tabela-projecao button.celula-desafio .n-apont { position: absolute; left: 4px; top: 50%; transform: translateY(-50%);
+  min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #00753d; color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
+.janela-comentario.janela-apontamentos { width: 1200px; }
+.ap-tiles { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.ap-tile { flex: 1 1 220px; background: #f1f8f3; border-radius: 8px; padding: 10px 14px; }
+.ap-tile .ap-num { font-size: 22px; font-weight: 700; color: #1d3a32; }
+.ap-tile.ap-tile-soma { background: #fff1c9; }
+.ap-tile.ap-tile-soma .ap-num { color: #00753d; }
+.ap-tile.ap-tile-final { background: #bfe6cf; color: #003b2d; }
+.ap-tile.ap-tile-final .ap-num { color: #003b2d; }
+.ap-tile.ap-tile-falta { background: #fff4e8; }
+.ap-tile.ap-tile-falta .ap-num { color: #b85a0e; }
+.ap-just, .ap-quem { font-size: 12.5px; color: #5f746e; }
+.ap-quem { font-size: 12px; }
+.ap-pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 700; }
+.tabela-apontamentos .ap-conf { min-width: 7.5rem; }
+.tabela-apontamentos .ap-pct { width: 72px; text-align: right; border: 1px solid #8fc2a6; border-radius: 5px; padding: 1px 6px; background: #fff; }
+.ap-vermeses { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 12.5px; font-weight: 700;
+  color: #00753d; background: #f1f8f3; border: 1px solid #8fc2a6; border-radius: 6px; padding: 1px 9px; cursor: pointer; }
+.ap-vermeses:hover { border-color: #00a356; }
+.ap-vermeses.aberto { background: #00753d; color: #fff; border-color: #00753d; }
+.ap-vermeses:focus-visible { outline: 2px solid #00a356; outline-offset: 1px; }
+.tabela-apontamentos tr.ap-grafico > td, .tabela-oportunidades-quadro tr.op-grafico > td { background: #fbfdfb !important; padding: 10px 14px 12px !important; }
+.ap-novo { border: 1px dashed #8fc2a6; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.ap-grade { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin-top: 6px; }
+.ap-ok { color: #5f746e; font-style: italic; }
+.tabela-apontamentos-quadro tr.ap-linha-clicavel { cursor: pointer; }
+.tabela-apontamentos-quadro .ap-situacao { max-width: 40rem; }
+.grafico-meses { overflow-x: auto; }
+.grafico-meses .gm-titulo { font-size: 13px; color: #1d3a32; margin-bottom: 2px; }
+.grafico-meses .gm-leg { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; font-size: 12.5px; color: #3d5a52; margin-bottom: 2px; }
+.grafico-meses .gm-leg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+.grafico-meses .gm-l-hi { background: #00753d; }
+.grafico-meses .gm-l-meio { background: #9fc9b2; }
+.grafico-meses .gm-l-resto { background: #c3d6cc; }
+.grafico-meses .gm-l-contexto { background: #fbf5df; border: 1px solid #e7d9a6; }
+.grafico-meses .gm-l-padrao { width: 16px !important; height: 0 !important; border-top: 2px dashed #b85a0e; border-radius: 0 !important; }
+.grafico-meses .gm-svg { display: block; max-width: 100%; height: auto; }
+.grafico-meses .gm-rotulo { font-size: 11px; fill: #3d5a52; stroke: #fbfdfb; stroke-width: 4px; paint-order: stroke; }
+.grafico-meses .gm-rotulo-hi { font-size: 12.5px; font-weight: 700; fill: #003b2d; }
+.grafico-meses .gm-mes { font-size: 11px; fill: #5f746e; }
+.grafico-meses .gm-mes-hi { font-weight: 700; fill: #1d3a32; }
+.grafico-meses .gm-ano { font-size: 12.5px; font-weight: 700; fill: #1d3a32; }
+.grafico-meses .gm-sep { stroke: #dfe8e3; }
+.grafico-meses .gm-zero { stroke: #8fa79c; }
+.grafico-meses .gm-padrao { stroke: #b85a0e; stroke-width: 1.5px; stroke-dasharray: 5 4; }
+.grafico-meses .gm-contexto { fill: #fbf5df; }
+.grafico-meses .gm-alvo { fill: transparent; }
+.grafico-meses [data-gm-mes] { cursor: pointer; }
+.grafico-meses [data-gm-mes]:hover .gm-alvo { fill: rgba(0, 163, 86, .07); }
+.grafico-meses [data-gm-mes]:focus-visible { outline: none; }
+.grafico-meses [data-gm-mes]:focus-visible .gm-alvo { fill: rgba(0, 163, 86, .14); stroke: #00a356; }
+.grafico-meses .gm-rodape { font-size: 13px; color: #1d3a32; margin-top: 4px; }
+@media (max-width: 720px) {
+  .ap-grade { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  .ap-vermeses, .ap-novo { display: none !important; }
+}
