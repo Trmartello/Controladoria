@@ -1415,3 +1415,48 @@ CREATE TABLE IF NOT EXISTS desafio_comentario (
   CONSTRAINT fk_dc_conta FOREIGN KEY (conta_id) REFERENCES dre_conta(id) ON DELETE CASCADE,
   CONSTRAINT fk_dc_autor FOREIGN KEY (autor_id) REFERENCES usuario(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- APONTAMENTOS DO DESAFIO (cliente, 2026-11-29: "nem toda oportunidade ou risco é aplicado 100%
+-- conforme sugerido […] o Adm deveria poder lançar o quanto do valor apontado deveria ser
+-- considerado e também inserir mais apontamentos"). Cada um é uma oportunidade (ou risco) numa
+-- conta do desafio de um negócio: o valor apontado (positivo melhora o resultado), a confiança e
+-- o % a considerar. A célula do Desafio = proposta padrão + Σ(valor apontado × %). `meses` são os
+-- meses marcados no gráfico ("2026-03"), de onde o valor sai: só o que passa do padrão (a
+-- mediana dos meses não marcados). `serie` é opcional: a série que o apontamento mostra quando
+-- não é a da linha da DRE (uma conta reduzida, por exemplo). Não é lançamento de negócio.
+CREATE TABLE IF NOT EXISTS desafio_apontamento (
+  id              INT AUTO_INCREMENT PRIMARY KEY,
+  negocio_id      INT NOT NULL,
+  ano             SMALLINT NOT NULL,
+  conta_id        INT NOT NULL,
+  titulo          VARCHAR(200) NOT NULL,
+  justificativa   TEXT NULL,
+  valor_apontado  DECIMAL(18,2) NOT NULL,
+  confianca       ENUM('ALTA','MEDIA','BAIXA') NOT NULL DEFAULT 'MEDIA',
+  pct_considerar  DECIMAL(5,2) NOT NULL DEFAULT 50.00,
+  meses           TEXT NULL,
+  serie           MEDIUMTEXT NULL,
+  origem          ENUM('ADMIN','SUGESTAO') NOT NULL DEFAULT 'ADMIN',
+  autor_id        INT NULL,
+  criado_em       DATETIME NOT NULL,
+  atualizado_em   DATETIME NULL,
+  KEY idx_da_celula (negocio_id, ano, conta_id),
+  CONSTRAINT fk_da_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id) ON DELETE CASCADE,
+  CONSTRAINT fk_da_conta FOREIGN KEY (conta_id) REFERENCES dre_conta(id) ON DELETE CASCADE,
+  CONSTRAINT fk_da_autor FOREIGN KEY (autor_id) REFERENCES usuario(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- HISTÓRICO MENSAL DA DRE por negócio e linha de nível 2 (jan/2024 a out/2025, do Qlik), só
+-- para os GRÁFICOS dos apontamentos e das oportunidades (cliente, 2026-11-29: "visualizar o
+-- gráfico de barras […] dando destaque nos meses que totalizam o apontamento"). Nenhum cálculo
+-- da Projeção lê esta tabela: a DRE do sistema continua em `dre_valor`.
+CREATE TABLE IF NOT EXISTS dre_historico_mes (
+  negocio_id  INT NOT NULL,
+  conta_id    INT NOT NULL,
+  ano         SMALLINT NOT NULL,
+  mes         TINYINT NOT NULL,
+  valor       DECIMAL(18,2) NOT NULL,
+  PRIMARY KEY (negocio_id, conta_id, ano, mes),
+  CONSTRAINT fk_dhm_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id) ON DELETE CASCADE,
+  CONSTRAINT fk_dhm_conta FOREIGN KEY (conta_id) REFERENCES dre_conta(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

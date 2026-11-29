@@ -292,6 +292,7 @@ const SecaoProjecao = {
   ? `, ${d.extraido_em.split('-').reverse().join('/')}` : ''}.
       </p>
       </div>
+      ${this.cartaoApontamentos(d)}
       ${this.cartaoEstoque(d)}`;
   },
 
@@ -928,14 +929,16 @@ const SecaoProjecao = {
     const editavel = !d.corporativo && l.nivel === 2 && !l.percentual && !l.informativa && !dl.proposta_travada
       && dl.proposta !== null && dl.proposta !== undefined;
     if (editavel) {
-      const lancado = lancados.has(l.codigo);
+      // Desde 2026-11-29 o desafio não se digita: a célula é o desafio padrão + Σ considerado
+      // dos APONTAMENTOS, e o clique abre a janela deles (cliente: "aceito suas sugestões").
+      const lista = (d.desafio_apontamentos || {})[l.codigo] || [];
       const marca = this.marcaDesafio(l, dl);
-      return `<td class="text-end celula-desafio-td"><input type="text" class="celula-valor celula-desafio${
-        lancado ? ' desafio-lancado' : ''}${marca.cls}" inputmode="decimal" data-sinal autocomplete="off"
-          value="${lancado ? Modal.esc(this.textoLancado(dl)) : ''}" placeholder="${this.moeda(dl.proposta)}"
-          data-conta="${Modal.esc(l.codigo)}"
-          title="Desafio de ${d.ano_planejamento} (só administradores): valor ou % sobre a projeção. Vazio = proposta padrão (${this.moeda(dl.proposta)}).${marca.dica}"
-          aria-label="Desafio de ${d.ano_planejamento} para ${Modal.esc(l.nome)}"></td>`;
+      return `<td class="text-end celula-desafio-td"><button type="button" class="celula-valor celula-desafio${
+        lista.length ? ' desafio-lancado' : ''}${marca.cls}" data-conta="${Modal.esc(l.codigo)}" data-apontamentos-abre="${Modal.esc(l.codigo)}"
+          title="Desafio de ${d.ano_planejamento} (só administradores) = proposta padrão + apontamentos considerados.${lista.length
+    ? ` ${lista.length} apontamento${lista.length === 1 ? '' : 's'}.` : ''} Clique para ver e lançar os apontamentos.${marca.dica}"
+          aria-label="Desafio de ${d.ano_planejamento} para ${Modal.esc(l.nome)}: ${this.moeda(dl.proposta)}. Abrir os apontamentos">${this.moeda(dl.proposta)}${
+  lista.length ? `<span class="n-apont" aria-hidden="true">${lista.length}</span>` : ''}</button></td>`;
     }
     let txt;
     if (dl.percentual) {
@@ -1007,66 +1010,522 @@ const SecaoProjecao = {
   },
 
   /**
-   * A janela dos comentários de uma célula do Desafio: o histórico (autor, data, a marca da
-   * sugestão aplicada, excluir) e um comentário novo. Não muda número nenhum.
+   * A janela dos comentários de uma célula do Desafio — desde 2026-11-29 é a janela dos
+   * APONTAMENTOS, que tem os comentários embaixo (`abrirApontamentos`).
    */
   abrirComentarios(codigo) {
-    if (!this.podeComentarDesafio()) return;
+    this.abrirApontamentos(codigo);
+  },
+
+  /** Os graus de confiança e o % a considerar padrão de cada um (cliente, 2026-11-29). */
+  CONFIANCA: { ALTA: { rotulo: 'Alta', pct: 100 }, MEDIA: { rotulo: 'Média', pct: 50 }, BAIXA: { rotulo: 'Baixa', pct: 25 } },
+
+  chaveMes(a, m) {
+    return `${a}-${String(m).padStart(2, '0')}`;
+  },
+
+  mediana(v) {
+    const s = [...v].sort((a, b) => a - b);
+    const n = s.length;
+    if (!n) return null;
+    return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  },
+
+  /**
+   * O valor dos MESES MARCADOS (a mesma conta do servidor, `DesafioApontamento::valorDosMeses`):
+   * o quanto passam do padrão — a mediana dos meses não marcados —, com o sinal de quem deixa
+   * de acontecer. O mês marcado continua valendo o padrão ("deixar um valor factível").
+   */
+  valorDosMeses(pontos, marcados) {
+    const dentro = [];
+    const fora = [];
+    (pontos || []).forEach(([a, m, v]) => (marcados.has(this.chaveMes(a, m)) ? dentro : fora).push(Number(v)));
+    if (!dentro.length || !fora.length) return null;
+    const padrao = this.mediana(fora);
+    return { valor: Math.round(-dentro.reduce((s, x) => s + (x - padrao), 0) * 100) / 100, padrao };
+  },
+
+  /** "Como fecha o valor": cada mês marcado − padrão, e a soma. */
+  comoFechaMeses(pontos, marcados, padrao) {
+    const itens = (pontos || []).filter(([a, m]) => marcados.has(this.chaveMes(a, m)))
+      .map(([a, m, v]) => `<strong>${this.nomeMes(m)}/${String(a).slice(2)}</strong> ${this.moeda(v)} − (${this.moeda(padrao)}) = ${this.comSinal(v - padrao)}`);
+    return itens.join(' · ');
+  },
+
+  /**
+   * O GRÁFICO DE BARRAS MÊS A MÊS (cliente, 2026-11-29: "visualizar o gráfico de barras com os
+   * rótulos de dados dando destaque nos meses que totalizam o apontamento"; prévias aprovadas).
+   * Rótulo em toda barra. Os meses que formam o valor em verde-escuro — com padrão, só a parte
+   * além dele, e a parte dentro do padrão em verde-médio; os demais em verde-claro. A linha
+   * tracejada é o padrão; a faixa amarela, os meses de contexto (nov–dez do ano anterior nas
+   * oportunidades, que ficam fora do cálculo). Sinal da DRE: despesa para baixo. Com
+   * `clicavel`, cada mês é um alvo (`data-gm-mes`) para marcar e desmarcar.
+   */
+  graficoMeses({ titulo, pontos, destaque, padrao = null, contexto = null, clicavel = false, legendaDestaque, largura = 1100, rodape = '' }) {
+    if (!pontos || !pontos.length) return '<div class="small text-muted">Sem a série mensal desta linha.</div>';
+    const ehDestaque = (a, m) => destaque.has(this.chaveMes(a, m));
+    const vals = pontos.map((p) => Number(p[2]));
+    const ext = vals.concat(padrao !== null ? [padrao] : []);
+    const max = Math.max(0, ...ext);
+    const min = Math.min(0, ...ext);
+    const grande = Math.max(Math.abs(max), Math.abs(min)) >= 1e6;
+    const unidade = grande ? 'R$ milhões' : 'R$ mil';
+    const rot = (v) => {
+      const x = grande ? v / 1e6 : v / 1e3;
+      const t = Math.abs(x).toLocaleString('pt-BR', { minimumFractionDigits: grande ? 1 : 0, maximumFractionDigits: grande ? 1 : 0 });
+      return (x < 0 && Number(t.replace(',', '.')) !== 0 ? '−' : '') + t;
+    };
+    const W = largura;
+    const H = 250;
+    const topo = 24;
+    const fundo = 40;
+    const esq = 6;
+    const vao = 10;
+    const anos = [...new Set(pontos.map((p) => p[0]))];
+    const slot = (W - esq * 2 - vao * (anos.length - 1)) / pontos.length;
+    const larg = Math.max(6, Math.min(40, slot - 8));
+    const alt = H - topo - fundo - 18;
+    const y = (v) => topo + (max === min ? 0.5 : (max - v) / (max - min)) * alt;
+    const zero = y(0);
+    // A barra com a ponta arredondada no lado do dado e a base presa em `y0`.
+    const barra = (cx, y0, y1, cor, extra = '') => {
+      const h = Math.abs(y1 - y0);
+      if (h < 0.5) return `<rect x="${cx - larg / 2}" y="${y0 - 0.5}" width="${larg}" height="1" fill="${cor}"${extra}/>`;
+      const r = Math.min(4, h / 2);
+      const l = cx - larg / 2;
+      return y1 < y0
+        ? `<path d="M${l},${y0} V${y1 + r} q0,-${r} ${r},-${r} h${larg - 2 * r} q${r},0 ${r},${r} V${y0} Z" fill="${cor}"${extra}/>`
+        : `<path d="M${l},${y0} V${y1 - r} q0,${r} ${r},${r} h${larg - 2 * r} q${r},0 ${r},-${r} V${y0} Z" fill="${cor}"${extra}/>`;
+    };
+    let fundoSvg = '';
+    let svg = '';
+    let anosSvg = '';
+    let x = esq;
+    let anoAtual = pontos[0][0];
+    let ini = esq;
+    pontos.forEach(([a, m, v], i) => {
+      if (a !== anoAtual) {
+        anosSvg += `<text x="${(ini + x) / 2}" y="${H - 6}" text-anchor="middle" class="gm-ano">${anoAtual}</text>`;
+        fundoSvg += `<line x1="${x + vao / 2}" x2="${x + vao / 2}" y1="${topo - 10}" y2="${H - fundo + 18}" class="gm-sep"/>`;
+        x += vao;
+        ini = x;
+        anoAtual = a;
+      }
+      const cx = x + slot / 2;
+      const k = this.chaveMes(a, m);
+      const hi = ehDestaque(a, m);
+      const val = Number(v);
+      if (contexto && contexto.has(k)) {
+        fundoSvg += `<rect x="${x + 1}" y="${topo - 12}" width="${slot - 2}" height="${H - topo - fundo + 30}" rx="5" class="gm-contexto"/>`;
+      }
+      const dica = `${this.nomeMes(m)}/${a}: R$ ${this.comSinal(val)}${hi && padrao !== null ? ` · além do padrão: ${this.comSinal(val - padrao)}` : ''}${clicavel ? ` — clique para ${hi ? 'desmarcar' : 'marcar'}` : ''}`;
+      let g = `<title>${Modal.esc(dica)}</title>`;
+      if (clicavel) g += `<rect x="${x}" y="${topo - 12}" width="${slot}" height="${H - topo - fundo + 30}" class="gm-alvo"/>`;
+      g += barra(cx, zero, y(val), hi ? (padrao !== null ? '#9fc9b2' : '#00753d') : '#c3d6cc');
+      if (hi && padrao !== null && Math.abs(val - padrao) >= 0.5) {
+        // A parte além do padrão: de onde o padrão corta a barra até a ponta.
+        const yp = (val >= 0) === (padrao >= 0) && Math.abs(padrao) < Math.abs(val) ? y(padrao) : zero;
+        g += barra(cx, yp, y(val), '#00753d');
+      }
+      const ly = val >= 0 ? y(val) - 6 : y(val) + 14;
+      g += `<text x="${cx}" y="${ly}" text-anchor="middle" class="gm-rotulo${hi ? ' gm-rotulo-hi' : ''}">${rot(val)}</text>`;
+      g += `<text x="${cx}" y="${H - fundo + 12}" text-anchor="middle" class="gm-mes${hi ? ' gm-mes-hi' : ''}">${this.nomeMes(m)}</text>`;
+      svg += `<g class="gm-barra${hi ? ' gm-marcado' : ''}"${clicavel ? ` data-gm-mes="${k}" tabindex="0" role="button" aria-pressed="${hi}"` : ''}>${g}</g>`;
+      x += slot;
+      if (i === pontos.length - 1) anosSvg += `<text x="${(ini + x) / 2}" y="${H - 6}" text-anchor="middle" class="gm-ano">${anoAtual}</text>`;
+    });
+    const linhas = `<line x1="${esq}" x2="${W - esq}" y1="${zero}" y2="${zero}" class="gm-zero"/>`
+      + (padrao !== null ? `<line x1="${esq}" x2="${W - esq}" y1="${y(padrao)}" y2="${y(padrao)}" class="gm-padrao"/>` : '');
+    const leg = `<span><i class="gm-l-hi"></i>${Modal.esc(legendaDestaque || 'meses que totalizam o valor')}</span>
+      ${padrao !== null ? '<span><i class="gm-l-meio"></i>parte dentro do padrão</span>' : ''}
+      <span><i class="gm-l-resto"></i>demais meses</span>
+      ${contexto && contexto.size ? '<span><i class="gm-l-contexto"></i>nov–dez do ano anterior (base do projetado, fora do cálculo)</span>' : ''}
+      ${padrao !== null ? `<span><i class="gm-l-padrao"></i>padrão: ${this.moeda(padrao)}/mês</span>` : ''}`;
+    return `<div class="grafico-meses">
+      <div class="gm-titulo"><strong>${Modal.esc(titulo)}</strong> — realizado por mês, ${unidade}</div>
+      <div class="gm-leg">${leg}</div>
+      <svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="gm-svg" role="img" aria-label="${Modal.esc(titulo)} por mês">${fundoSvg}${linhas}${svg}${anosSvg}</svg>
+      ${rodape ? `<div class="gm-rodape">${rodape}</div>` : ''}
+    </div>`;
+  },
+
+  /** Apontar o Desafio: o mesmo de comentar (administrador, no negócio, sem modo apresentação). */
+  podeApontarDesafio() {
+    return this.podeComentarDesafio();
+  },
+
+  /** A série do gráfico de um apontamento: a dele (conta reduzida, p. ex.) ou a da linha. */
+  pontosDoApontamento(a, codigo) {
+    return (a && a.serie && a.serie.pontos) || ((this.dados.desafio_historico || {})[codigo]) || [];
+  },
+
+  /**
+   * A JANELA DOS APONTAMENTOS de uma conta do Desafio (cliente, 2026-11-29; prévias
+   * aprovadas): o desafio padrão, a soma considerada e o desafio da conta; cada apontamento
+   * com a confiança, o valor apontado, o % a considerar (que o administrador muda) e o
+   * gráfico dos meses; um apontamento novo (por valor ou marcando os meses no gráfico); e os
+   * comentários da célula. Mantém os ids da janela dos comentários (`#janela-comentario-desafio`,
+   * `#jc-texto`, `[data-jc-salvar]`…).
+   */
+  abrirApontamentos(codigo, estado = {}) {
+    if (!this.podeApontarDesafio()) return;
     this.esconderBalaoComentario();
-    document.getElementById('janela-comentario-desafio')?.remove();
+    const anterior = document.getElementById('janela-comentario-desafio');
+    const rolagem = anterior ? anterior.querySelector('.janela-comentario')?.scrollTop : 0;
+    anterior?.remove();
     const d = this.dados;
     const dl = (d.desafio_linhas || []).find((x) => x.codigo === codigo);
     const l = (d.linhas || []).find((x) => x.codigo === codigo);
-    const lista = (d.desafio_comentarios || {})[codigo] || [];
+    const apontavel = !!(dl && l && l.nivel === 2 && !l.percentual && !l.informativa && !dl.proposta_travada);
+    const lista = (d.desafio_apontamentos || {})[codigo] || [];
+    const comentarios = (d.desafio_comentarios || {})[codigo] || [];
+    const cons = lista.reduce((s, a) => s + Number(a.considerado || 0), 0);
+    const apontado = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
+    const desafio = dl ? Number(dl.proposta || 0) : 0;
     const nomeNeg = (document.querySelector('#projecao-negocio')?.selectedOptions[0]?.textContent || '').trim();
+    const st = { abertos: new Set(estado.abertos || []), marcas: estado.marcas || {}, edita: estado.edita || null,
+      novoGrafico: !!estado.novoGrafico, novoMarcas: new Set(estado.novoMarcas || []) };
+    const editando = st.edita ? lista.find((a) => a.id === st.edita) : null;
+    const historico = (d.desafio_historico || {})[codigo] || [];
+    const pill = (c) => `<span class="ap-pill ap-${c.toLowerCase()}">${Modal.esc((this.CONFIANCA[c] || {}).rotulo || c)}</span>`;
+    const linhaAp = (a) => {
+      const marcas = new Set(st.marcas[a.id] || a.meses || []);
+      const pontos = this.pontosDoApontamento(a, codigo);
+      const calc = marcas.size ? this.valorDosMeses(pontos, marcas) : null;
+      const mudou = JSON.stringify([...marcas].sort()) !== JSON.stringify([...(a.meses || [])].sort());
+      const aberto = st.abertos.has(a.id);
+      return `<tr data-ap-id="${a.id}">
+        <td><strong>${Modal.esc(a.titulo)}</strong>${a.justificativa ? `<br><span class="ap-just">${this.textoComentario(a.justificativa)}</span>` : ''}
+          <br><span class="ap-quem">${a.origem === 'SUGESTAO' ? 'Sugestão da Controladoria' : Modal.esc(a.autor || 'Administrador')} · ${this.quandoComentario(a.em)}${a.meses && a.meses.length ? ` · ${a.meses.length} ${a.meses.length === 1 ? 'mês marcado' : 'meses marcados'}` : ''}</span>
+          <br><button type="button" class="ap-vermeses${aberto ? ' aberto' : ''}" data-ap-grafico="${a.id}">📊 ${aberto ? 'ocultar meses' : 'ver meses'}</button></td>
+        <td><select class="form-select form-select-sm ap-conf" data-ap-conf="${a.id}" aria-label="Confiança">
+          ${Object.entries(this.CONFIANCA).map(([k, c]) => `<option value="${k}"${a.confianca === k ? ' selected' : ''}>${c.rotulo}</option>`).join('')}</select></td>
+        <td class="text-end">${this.comSinal(a.valor)}</td>
+        <td class="text-end"><input type="text" class="ap-pct" data-ap-pct="${a.id}" value="${String(a.pct).replace('.', ',')}%" inputmode="decimal" aria-label="% a considerar"></td>
+        <td class="text-end fw-bold">${this.comSinal(a.considerado)}</td>
+        <td class="text-nowrap"><button type="button" class="btn btn-link btn-sm p-0" data-ap-editar="${a.id}">editar</button>
+          <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-danger" data-ap-excluir="${a.id}">excluir</button></td></tr>
+        ${aberto ? `<tr class="ap-grafico" data-ap-graf-row="${a.id}"><td colspan="6">${this.graficoMeses({
+    titulo: (a.serie && a.serie.rotulo) || `${codigo} ${this.nomeDaConta(codigo)}`,
+    pontos, destaque: marcas, padrao: calc ? calc.padrao : null, clicavel: true, legendaDestaque: 'entra no apontamento (acima do padrão)',
+    rodape: `${calc ? `Como fecha o valor: ${this.comoFechaMeses(pontos, marcas, calc.padrao)} → valor apontado <strong>${this.comSinal(calc.valor)}</strong>. `
+      : 'Nenhum mês marcado: o valor apontado foi digitado. '}<span class="text-muted">👆 Clique nas barras para marcar ou desmarcar os meses; o padrão é a mediana dos meses não marcados e o mês marcado continua valendo o padrão.</span>
+      ${mudou ? `<div class="mt-2"><button type="button" class="btn btn-verde btn-sm" data-ap-gravar-meses="${a.id}"${marcas.size && !calc ? ' disabled' : ''}>Gravar os meses${calc ? ` (${this.comSinal(calc.valor)})` : ''}</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm ms-1" data-ap-desfazer-meses="${a.id}">Desfazer</button></div>` : ''}`,
+  })}</td></tr>` : ''}`;
+    };
+    const novoCalc = st.novoMarcas.size ? this.valorDosMeses(historico, st.novoMarcas) : null;
+    const f = editando || {};
+    const formulario = apontavel ? `<div class="ap-novo" data-ap-form>
+        <div class="jc-rotulo" style="margin-top:0">${editando ? 'Editar apontamento' : '+ Novo apontamento'}</div>
+        <div class="ap-grade">
+          <input type="text" class="form-control" id="ap-titulo" maxlength="200" placeholder="Apontamento (ex.: horas extras de mar–abr fora do padrão)" value="${Modal.esc(estado.titulo ?? f.titulo ?? '')}">
+          <input type="text" class="form-control text-end" id="ap-valor" inputmode="decimal" placeholder="Valor apontado (R$; + melhora)"
+            value="${novoCalc ? this.comSinal(novoCalc.valor) : Modal.esc(estado.valor ?? (editando && !(editando.meses || []).length ? this.comSinal(editando.valor) : ''))}"${novoCalc ? ' disabled' : ''}>
+          <select class="form-select" id="ap-conf" aria-label="Confiança">${Object.entries(this.CONFIANCA).map(([k, c]) =>
+    `<option value="${k}"${(estado.confianca ?? f.confianca ?? 'MEDIA') === k ? ' selected' : ''}>Confiança: ${c.rotulo}</option>`).join('')}</select>
+          <input type="text" class="form-control text-end" id="ap-pct" inputmode="decimal" placeholder="% a considerar"
+            value="${Modal.esc(estado.pct ?? (f.pct !== undefined ? `${String(f.pct).replace('.', ',')}%` : '50%'))}" aria-label="% a considerar">
+        </div>
+        <textarea class="form-control mt-2" id="ap-just" rows="2" maxlength="4000" placeholder="Justificativa: contas, parâmetro, o porquê do valor…">${Modal.esc(estado.justificativa ?? f.justificativa ?? '')}</textarea>
+        ${editando ? '' : `<button type="button" class="ap-vermeses mt-2${st.novoGrafico ? ' aberto' : ''}" data-ap-novo-grafico>📊 ${st.novoGrafico ? 'ocultar o gráfico' : 'marcar os meses no gráfico'}</button>`}
+        ${st.novoGrafico && !editando ? `<div class="mt-2">${this.graficoMeses({
+    titulo: `${codigo} ${this.nomeDaConta(codigo)}`, pontos: historico, destaque: st.novoMarcas,
+    padrao: novoCalc ? novoCalc.padrao : null, clicavel: true, legendaDestaque: 'entra no apontamento (acima do padrão)', largura: 1060,
+    rodape: novoCalc ? `Como fecha o valor: ${this.comoFechaMeses(historico, st.novoMarcas, novoCalc.padrao)} → valor apontado <strong>${this.comSinal(novoCalc.valor)}</strong>.`
+      : '<span class="text-muted">👆 Clique nas barras dos meses fora do padrão: o valor apontado é o quanto eles passam da mediana dos demais.</span>',
+  })}</div>` : ''}
+        <div class="jc-erro text-danger small mt-1 d-none" data-ap-erro></div>
+        <div class="d-flex gap-2 justify-content-end mt-2">
+          ${editando ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-ap-cancelar>Cancelar edição</button>' : ''}
+          <button type="button" class="btn btn-verde btn-sm" data-ap-salvar>${editando ? 'Salvar alterações' : 'Incluir apontamento'}</button></div>
+      </div>` : '<div class="small text-muted mb-3">Esta linha não recebe apontamento (é soma, percentual ou travada): aponte nas subcontas.</div>';
     const fundo = document.createElement('div');
     fundo.id = 'janela-comentario-desafio';
     fundo.className = 'fundo-comentario-desafio';
-    fundo.innerHTML = `<div class="janela-comentario" role="dialog" aria-modal="true" aria-labelledby="jc-titulo">
-      <div class="jc-cab"><div><div class="jc-titulo" id="jc-titulo">Comentários do Desafio ${Modal.esc(d.ano_planejamento)}</div>
+    fundo.innerHTML = `<div class="janela-comentario janela-apontamentos" role="dialog" aria-modal="true" aria-labelledby="jc-titulo">
+      <div class="jc-cab"><div><div class="jc-titulo" id="jc-titulo">Apontamentos do Desafio ${Modal.esc(d.ano_planejamento)}</div>
         <div class="jc-sub">${Modal.esc(nomeNeg)} · ${Modal.esc(codigo)} ${Modal.esc(this.nomeDaConta(codigo))}${dl && dl.proposta !== null && dl.proposta !== undefined
-    ? ` · desafio ${this.moeda(dl.proposta)}` : ''}${l && l.proposta !== null && l.proposta !== undefined ? ` · proposta ${this.moeda(l.proposta)}` : ''}</div></div>
+    ? ` · desafio ${this.moeda(dl.proposta)}` : ''}${l && l.proposta !== null && l.proposta !== undefined ? ` · proposta do negócio ${this.moeda(l.proposta)}` : ''}</div></div>
         <button type="button" class="btn-close" data-jc-fechar aria-label="Fechar"></button></div>
       <div class="jc-corpo">
-        ${lista.length ? lista.map((c) => `<div class="jc-item${c.origem === 'SUGESTAO' ? ' jc-sugestao' : ''}" data-comentario-id="${c.id}">
+        ${dl ? `<div class="ap-tiles">
+          <div class="ap-tile"><div class="small text-muted">Desafio padrão da conta</div><div class="ap-num">${this.moeda(desafio - cons)}</div></div>
+          <div class="ap-tile ap-tile-soma"><div class="small text-muted">Soma considerada</div><div class="ap-num">${this.comSinal(cons)}</div></div>
+          <div class="ap-tile ap-tile-final"><div class="small">Desafio da conta</div><div class="ap-num">${this.moeda(desafio)}</div></div>
+        </div>` : ''}
+        ${lista.length ? `<table class="table table-sm align-middle tabela-padrao tabela-detalhe tabela-apontamentos mb-2">
+          <thead><tr><th>Apontamento e justificativa</th><th>Confiança</th><th class="text-end">Valor apontado</th><th class="text-end">% considerar</th><th class="text-end">Considerado</th><th></th></tr></thead>
+          <tbody>${lista.map(linhaAp).join('')}
+            <tr class="linha-total"><td>Total da conta</td><td></td><td class="text-end">${this.comSinal(apontado)}</td><td></td><td class="text-end">${this.comSinal(cons)}</td><td></td></tr></tbody></table>`
+    : (apontavel ? '<p class="text-muted small mb-2" data-ap-vazio>Nenhum apontamento nesta conta: o desafio é a proposta padrão.</p>' : '')}
+        ${formulario}
+        <div class="jc-rotulo">Comentários</div>
+        ${comentarios.length ? comentarios.map((c) => `<div class="jc-item${c.origem === 'SUGESTAO' ? ' jc-sugestao' : ''}" data-comentario-id="${c.id}">
           <div class="jc-quem"><strong>${Modal.esc(c.autor || 'Sem usuário')}</strong> · ${this.quandoComentario(c.em)}${c.origem === 'SUGESTAO' ? ' · <em>sugestão aplicada</em>' : ''}
             <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-danger" data-jc-excluir="${c.id}">excluir</button></div>
           <div>${this.textoComentario(c.texto)}</div></div>`).join('')
-    : '<p class="text-muted small mb-3" data-jc-vazio>Nenhum comentário nesta célula ainda.</p>'}
-        <label class="jc-rotulo" for="jc-texto">Novo comentário</label>
-        <textarea id="jc-texto" class="form-control" rows="4" maxlength="4000"
-          placeholder="Escreva aqui o porquê do valor, as contas e o parâmetro usados…"></textarea>
+    : '<p class="text-muted small mb-2" data-jc-vazio>Nenhum comentário nesta célula ainda.</p>'}
+        <textarea id="jc-texto" class="form-control" rows="2" maxlength="4000"
+          placeholder="Novo comentário: o porquê do valor, as contas e o parâmetro usados…">${Modal.esc(estado.comentario || '')}</textarea>
         <div class="jc-erro text-danger small mt-1 d-none" data-jc-erro></div>
-        <div class="d-flex gap-2 justify-content-end mt-3">
-          <button type="button" class="btn btn-outline-secondary" data-jc-fechar>Cancelar</button>
-          <button type="button" class="btn btn-verde" data-jc-salvar>Salvar comentário</button></div>
-        <div class="small text-muted mt-2">Só administradores veem. O comentário não muda nenhum número: o valor do desafio continua na célula.</div>
+        <div class="d-flex gap-2 justify-content-end mt-2">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-jc-fechar>Fechar</button>
+          <button type="button" class="btn btn-verde btn-sm" data-jc-salvar>Salvar comentário</button></div>
+        <div class="small text-muted mt-2">Só administradores veem. Apontamentos e % considerado mudam só a coluna Desafio; nenhum lançamento do negócio é tocado.</div>
       </div></div>`;
     document.body.appendChild(fundo);
+    const janela = fundo.querySelector('.janela-comentario');
+    if (rolagem) janela.scrollTop = rolagem;
     const fechar = () => { fundo.remove(); document.removeEventListener('keydown', esc); };
     const esc = (ev) => { if (ev.key === 'Escape') fechar(); };
     document.addEventListener('keydown', esc);
-    const erro = (m) => { const e = fundo.querySelector('[data-jc-erro]'); e.textContent = m; e.classList.toggle('d-none', !m); };
-    const enviar = async (corpo) => {
+    const erro = (sel, m) => { const e = fundo.querySelector(sel); if (!e) return; e.textContent = m; e.classList.toggle('d-none', !m); };
+    // O que está digitado no formulário, para sobreviver ao redesenho da janela.
+    const formulario_ = () => ({
+      titulo: fundo.querySelector('#ap-titulo')?.value, valor: fundo.querySelector('#ap-valor')?.disabled ? undefined : fundo.querySelector('#ap-valor')?.value,
+      confianca: fundo.querySelector('#ap-conf')?.value, pct: fundo.querySelector('#ap-pct')?.value,
+      justificativa: fundo.querySelector('#ap-just')?.value, comentario: fundo.querySelector('#jc-texto')?.value,
+    });
+    const redesenhar = (extra = {}) => {
+      document.removeEventListener('keydown', esc);
+      this.abrirApontamentos(codigo, { abertos: [...st.abertos], marcas: st.marcas, edita: st.edita, novoGrafico: st.novoGrafico,
+        novoMarcas: [...st.novoMarcas], ...formulario_(), ...extra });
+    };
+    const numero = (t) => {
+      const s = String(t || '').replace(/[R$\s%+]/g, '').replace('−', '-').replace(/\./g, '').replace(',', '.');
+      return s === '' || s === '-' ? null : Number(s);
+    };
+    const gravar = async (corpo) => {
+      const r = await App.api('/api/projecao/desafio-apontamento', corpo);
+      this.versao = r.versao;
+      this.dados = { ...this.dados, ...r };
+      this.repintarProposta(document.getElementById('secao-projecao'));
+    };
+    const enviarComentario = async (corpo) => {
       const r = await App.api('/api/projecao/desafio-comentario', corpo);
       this.dados = { ...this.dados, desafio_comentarios: r.desafio_comentarios || {} };
       this.repintarProposta(document.getElementById('secao-projecao'));
     };
+    const corpoDe = (a, mudar) => ({ acao: 'editar', id: a.id, titulo: a.titulo, justificativa: a.justificativa, valor: a.valor,
+      confianca: a.confianca, pct: a.pct, meses: a.meses || [], ...mudar });
+    const alternarMes = (k, conj) => { if (conj.has(k)) conj.delete(k); else conj.add(k); };
     fundo.addEventListener('click', async (ev) => {
       if (ev.target === fundo || ev.target.closest('[data-jc-fechar]')) { fechar(); return; }
-      const ex = ev.target.closest('[data-jc-excluir]');
-      if (ex) {
-        if (!confirm('Excluir este comentário? O número do desafio não muda.')) return;
-        try { await enviar({ acao: 'excluir', id: Number(ex.dataset.jcExcluir) }); fechar(); this.abrirComentarios(codigo); } catch (e) { erro(e.message); }
+      const t = ev.target;
+      const mes = t.closest('[data-gm-mes]');
+      if (mes) {
+        const linhaGraf = mes.closest('[data-ap-graf-row]');
+        if (linhaGraf) {
+          const id = Number(linhaGraf.dataset.apGrafRow);
+          const a = lista.find((x) => x.id === id);
+          const conj = new Set(st.marcas[id] || a.meses || []);
+          alternarMes(mes.dataset.gmMes, conj);
+          st.marcas[id] = [...conj];
+        } else {
+          alternarMes(mes.dataset.gmMes, st.novoMarcas);
+        }
+        redesenhar();
         return;
       }
-      if (ev.target.closest('[data-jc-salvar]')) {
+      if (t.closest('[data-ap-grafico]')) {
+        const id = Number(t.closest('[data-ap-grafico]').dataset.apGrafico);
+        if (st.abertos.has(id)) st.abertos.delete(id); else st.abertos.add(id);
+        redesenhar();
+        return;
+      }
+      if (t.closest('[data-ap-novo-grafico]')) { st.novoGrafico = !st.novoGrafico; if (!st.novoGrafico) st.novoMarcas.clear(); redesenhar(); return; }
+      if (t.closest('[data-ap-desfazer-meses]')) { delete st.marcas[Number(t.closest('[data-ap-desfazer-meses]').dataset.apDesfazerMeses)]; redesenhar(); return; }
+      if (t.closest('[data-ap-editar]')) { st.edita = Number(t.closest('[data-ap-editar]').dataset.apEditar); redesenhar({ titulo: undefined, valor: undefined, confianca: undefined, pct: undefined, justificativa: undefined }); return; }
+      if (t.closest('[data-ap-cancelar]')) { st.edita = null; redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '' }); return; }
+      const gm = t.closest('[data-ap-gravar-meses]');
+      if (gm) {
+        const id = Number(gm.dataset.apGravarMeses);
+        const a = lista.find((x) => x.id === id);
+        try { await gravar(corpoDe(a, { meses: st.marcas[id] || [] })); delete st.marcas[id]; redesenhar(); } catch (e) { this.avisar(e.message); }
+        return;
+      }
+      const ex = t.closest('[data-ap-excluir]');
+      if (ex) {
+        if (!confirm('Excluir este apontamento? O desafio da conta volta sem ele.')) return;
+        try { await gravar({ acao: 'excluir', id: Number(ex.dataset.apExcluir) }); redesenhar(); } catch (e) { this.avisar(e.message); }
+        return;
+      }
+      if (t.closest('[data-ap-salvar]')) {
+        const titulo = fundo.querySelector('#ap-titulo').value.trim();
+        if (!titulo) { erro('[data-ap-erro]', 'Escreva o apontamento.'); return; }
+        const pct = numero(fundo.querySelector('#ap-pct').value);
+        const corpo = { titulo, justificativa: fundo.querySelector('#ap-just').value.trim(), confianca: fundo.querySelector('#ap-conf').value,
+          pct: pct === null ? '' : pct };
+        if (editando) {
+          Object.assign(corpo, { acao: 'editar', id: editando.id, meses: editando.meses || [] });
+          if (!(editando.meses || []).length) corpo.valor = numero(fundo.querySelector('#ap-valor').value);
+        } else {
+          Object.assign(corpo, { negocio_id: this.negocioId, conta: codigo, meses: [...st.novoMarcas] });
+          if (!st.novoMarcas.size) corpo.valor = numero(fundo.querySelector('#ap-valor').value);
+        }
+        if (!corpo.meses.length && (corpo.valor === null || !Number.isFinite(corpo.valor))) {
+          erro('[data-ap-erro]', 'Informe o valor apontado (positivo melhora o resultado) ou marque os meses no gráfico.');
+          return;
+        }
+        try {
+          await gravar(corpo);
+          st.edita = null;
+          st.novoGrafico = false;
+          st.novoMarcas.clear();
+          redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '' });
+        } catch (e) { erro('[data-ap-erro]', e.message); }
+        return;
+      }
+      const exc = t.closest('[data-jc-excluir]');
+      if (exc) {
+        if (!confirm('Excluir este comentário? O número do desafio não muda.')) return;
+        try { await enviarComentario({ acao: 'excluir', id: Number(exc.dataset.jcExcluir) }); redesenhar({ comentario: '' }); } catch (e) { erro('[data-jc-erro]', e.message); }
+        return;
+      }
+      if (t.closest('[data-jc-salvar]')) {
         const texto = fundo.querySelector('#jc-texto').value.trim();
-        if (!texto) { erro('Escreva o comentário.'); return; }
-        try { await enviar({ negocio_id: this.negocioId, conta: codigo, texto }); fechar(); } catch (e) { erro(e.message); }
+        if (!texto) { erro('[data-jc-erro]', 'Escreva o comentário.'); return; }
+        try { await enviarComentario({ negocio_id: this.negocioId, conta: codigo, texto }); fechar(); } catch (e) { erro('[data-jc-erro]', e.message); }
       }
     });
-    setTimeout(() => fundo.querySelector('#jc-texto')?.focus(), 0);
+    // Teclado nas barras: Enter ou espaço marcam, como o clique.
+    fundo.addEventListener('keydown', (ev) => {
+      const mes = ev.target.closest && ev.target.closest('[data-gm-mes]');
+      if (mes && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); mes.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+    });
+    // Confiança e % considerado de um apontamento: gravam ao mudar.
+    fundo.addEventListener('change', async (ev) => {
+      const conf = ev.target.closest('[data-ap-conf]');
+      const pctInp = ev.target.closest('[data-ap-pct]');
+      const novaConf = ev.target.closest('#ap-conf');
+      if (novaConf) {
+        const p = fundo.querySelector('#ap-pct');
+        if (p) p.value = `${this.CONFIANCA[novaConf.value].pct}%`;
+        return;
+      }
+      if (!conf && !pctInp) return;
+      const id = Number((conf || pctInp).dataset.apConf || (conf || pctInp).dataset.apPct);
+      const a = lista.find((x) => x.id === id);
+      try {
+        if (conf) await gravar(corpoDe(a, { confianca: conf.value, pct: this.CONFIANCA[conf.value].pct }));
+        else {
+          const p = numero(pctInp.value);
+          if (p === null || !Number.isFinite(p) || p < 0 || p > 100) { this.avisar('O % a considerar vai de 0 a 100.'); pctInp.value = `${String(a.pct).replace('.', ',')}%`; return; }
+          await gravar(corpoDe(a, { pct: p }));
+        }
+        redesenhar();
+      } catch (e) { this.avisar(e.message); }
+    });
+    if (!estado.titulo && !estado.comentario) setTimeout(() => (fundo.querySelector('#ap-titulo') || fundo.querySelector('#jc-texto'))?.focus({ preventScroll: true }), 0);
+  },
+
+  /**
+   * O QUADRO "Apontamentos do desafio" do negócio, LOGO ABAIXO DA DRE (cliente, 2026-11-29:
+   * "coloque esse quadro logo abaixo da DRE"): cada linha da DRE que se aponta, com o desafio
+   * padrão, quantos apontamentos, o apontado, o considerado, o desafio da conta e a situação —
+   * o apontamento que justifica o valor, ou "✓ considerado ok" quando um apontamento de valor
+   * zero registra que a linha foi analisada e está bem ("evidencie o que foi considerado ok").
+   * Clique na linha abre a janela. No Corporativo, o quadro da Copérdia × 2%.
+   */
+  cartaoApontamentos(d) {
+    if (!this.temColunaDesafio(d)) return '';
+    if (d.corporativo) return this.cartaoApontamentosCorporativo(d);
+    const aps = d.desafio_apontamentos || {};
+    const linhas = (d.desafio_linhas || []).filter((x) => x.nivel === 2 && !x.percentual && !x.informativa && !x.proposta_travada
+      && x.proposta !== null && x.proposta !== undefined && (Math.abs(Number(x.proposta)) >= 1 || (aps[x.codigo] || []).length));
+    let tn = 0;
+    let ta = 0;
+    let tc = 0;
+    const corpo = linhas.map((x) => {
+      const lista = aps[x.codigo] || [];
+      const ap = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
+      const c = lista.reduce((s, a) => s + Number(a.considerado || 0), 0);
+      tn += lista.length;
+      ta += ap;
+      tc += c;
+      const ok = lista.length && lista.every((a) => Math.abs(Number(a.valor)) < 0.5);
+      const situacao = !lista.length ? '<span class="text-muted">— sem análise</span>'
+        : ok ? `<span class="ap-ok">✓ considerado ok: ${Modal.esc(lista.map((a) => a.titulo).join('; '))}</span>`
+          : Modal.esc(lista.filter((a) => Math.abs(Number(a.valor)) >= 0.5).map((a) => a.titulo).join('; '));
+      return `<tr data-ap-linha="${Modal.esc(x.codigo)}" class="ap-linha-clicavel" title="Abrir os apontamentos de ${Modal.esc(x.codigo)}">
+        <td>${Modal.esc(x.codigo)} ${Modal.esc(this.nomeDaConta(x.codigo))}</td>
+        <td class="text-end">${this.moeda(Number(x.proposta) - c)}</td>
+        <td class="text-end">${lista.length}</td>
+        <td class="text-end">${lista.length ? this.comSinal(ap) : '0'}</td>
+        <td class="text-end fw-bold${c > 0.5 ? ' text-success' : c < -0.5 ? ' text-danger' : ''}">${lista.length ? this.comSinal(c) : '0'}</td>
+        <td class="text-end">${this.moeda(x.proposta)}</td>
+        <td class="ap-situacao">${situacao}</td></tr>`;
+    }).join('');
+    const v = d.desafio_visao || {};
+    const p = d.desafio_visao_padrao || {};
+    const marg = (o) => (o['3'] ? o['18'] / o['3'] : null);
+    const resumo = `${tn} apontamento${tn === 1 ? '' : 's'} · considerado ${this.mi(tc, true)} · margem ${this.pct(marg(p), 2)} → ${this.pct(marg(v), 2)}`;
+    return this.expansor('apontamentos', 'painel-apontamentos', `Apontamentos do desafio — ${d.ano_planejamento}`, resumo, `
+      <div class="small text-muted mb-2">Cada linha da DRE com o que foi considerado e por quê. Desafio da conta = padrão + considerado.
+        Clique na linha (ou na célula da coluna Desafio) para abrir os apontamentos.</div>
+      <div class="table-responsive"><table class="table table-sm align-middle tabela-padrao tabela-apontamentos-quadro mb-1">
+        <thead><tr><th>Linha da DRE</th><th class="text-end">Desafio padrão</th><th class="text-end">Apont.</th><th class="text-end">Apontado</th>
+          <th class="text-end">Considerado</th><th class="text-end">Desafio da conta</th><th>Situação</th></tr></thead>
+        <tbody>${corpo}
+          <tr class="linha-total"><td>Total do negócio</td><td></td><td class="text-end">${tn}</td><td class="text-end">${this.comSinal(ta)}</td>
+            <td class="text-end">${this.comSinal(tc)}</td><td></td><td></td></tr></tbody></table></div>
+      <div class="small mt-2" data-ap-resultado>Resultado líquido do desafio: padrão <strong>${this.moeda(p['18'])}</strong> → com os apontamentos
+        <strong>${this.moeda(v['18'])}</strong> · margem líquida <strong>${this.pct(marg(p), 2)} → ${this.pct(marg(v), 2)}</strong>
+        <span class="text-muted">(sobre a receita líquida do desafio)</span></div>`);
+  },
+
+  /**
+   * O quadro da COPÉRDIA × 2% no Corporativo (cliente, 2026-11-29: "a meta é da Copérdia toda.
+   * Não negócio a negócio. Pois tem negócios já fazendo mais de 2% de margem líquida"): por
+   * negócio, a receita líquida e o resultado do desafio sem e com os apontamentos, e no pé a
+   * meta, o resultado com os apontamentos e quanto falta (ou sobra).
+   */
+  cartaoApontamentosCorporativo(d) {
+    const neg = d.desafio_apontamentos_negocios || {};
+    const ids = Object.keys(neg);
+    if (!ids.length) return '';
+    const nomes = Object.fromEntries((Array.isArray(d.negocios) ? d.negocios : []).map((n) => [String(n.id), n.rotulo || n.nome]));
+    const nome = (id) => nomes[id] || `Negócio ${id}`;
+    let rl = 0;
+    let rp = 0;
+    let rc = 0;
+    let cons = 0;
+    const linhas = ids.map((id) => {
+      const n = neg[id];
+      const v = n.visao || {};
+      const p = n.visao_padrao || {};
+      rl += Number(v['3'] || 0);
+      rp += Number(p['18'] || 0);
+      rc += Number(v['18'] || 0);
+      cons += Number(n.considerado || 0);
+      return { id, rl: Number(v['3'] || 0), padrao: Number(p['18'] || 0), resultado: Number(v['18'] || 0), considerado: Number(n.considerado || 0), n: n.apontamentos };
+    }).sort((a, b) => b.rl - a.rl);
+    const meta = 0.02 * rl;
+    const falta = meta - rc;
+    const todos = d.negocios_consolidados && ids.length >= d.negocios_consolidados && !d.agrupamento;
+    const corpo = linhas.map((x) => `<tr data-ap-negocio="${x.id}">
+        <td>${Modal.esc(nome(x.id))}</td><td class="text-end">${this.moeda(x.rl)}</td><td class="text-end">${this.moeda(x.padrao)}</td>
+        <td class="text-end">${x.n}</td><td class="text-end fw-bold${x.considerado > 0.5 ? ' text-success' : x.considerado < -0.5 ? ' text-danger' : ''}">${this.comSinal(x.considerado)}</td>
+        <td class="text-end">${this.moeda(x.resultado)}</td><td class="text-end">${this.pct(x.rl ? x.resultado / x.rl : null, 2)}</td></tr>`).join('');
+    const titulo = `Apontamentos do desafio — ${todos ? 'Copérdia' : 'negócios selecionados'} ${d.ano_planejamento}`;
+    const resumo = `resultado ${this.mi(rc)} · margem ${this.pct(rl ? rc / rl : null, 2)} · meta 2% ${this.mi(meta)}`;
+    return this.expansor('apontamentos', 'painel-apontamentos', titulo, resumo, `
+      <div class="small text-muted mb-2">A meta de 2% de margem líquida é da cooperativa: negócios acima de 2% não recebem desafio forçado.
+        Abra um negócio para ver e lançar os apontamentos de cada linha.</div>
+      <div class="table-responsive"><table class="table table-sm align-middle tabela-padrao tabela-apontamentos-corp mb-1">
+        <thead><tr><th>Negócio</th><th class="text-end">Receita líquida</th><th class="text-end">Resultado padrão</th><th class="text-end">Apont.</th>
+          <th class="text-end">Considerado</th><th class="text-end">Resultado com apontamentos</th><th class="text-end">Margem</th></tr></thead>
+        <tbody>${corpo}
+          <tr class="linha-total" data-ap-negocio="total"><td>${todos ? 'Copérdia' : 'Total'}</td><td class="text-end">${this.moeda(rl)}</td><td class="text-end">${this.moeda(rp)}</td>
+            <td class="text-end">${linhas.reduce((s, x) => s + x.n, 0)}</td><td class="text-end">${this.comSinal(cons)}</td><td class="text-end">${this.moeda(rc)}</td>
+            <td class="text-end">${this.pct(rl ? rc / rl : null, 2)}</td></tr></tbody></table></div>
+      <div class="ap-tiles mt-2">
+        <div class="ap-tile"><div class="small text-muted">Meta: 2% da receita líquida</div><div class="ap-num" data-ap-meta>${this.moeda(meta)}</div></div>
+        <div class="ap-tile ap-tile-final"><div class="small">Resultado com os apontamentos</div><div class="ap-num">${this.moeda(rc)} · ${this.pct(rl ? rc / rl : null, 2)}</div></div>
+        <div class="ap-tile ${falta > 0 ? 'ap-tile-falta' : 'ap-tile-soma'}"><div class="small text-muted">${falta > 0 ? 'Falta para os 2%' : 'Acima dos 2%'}</div>
+          <div class="ap-num" data-ap-falta>${this.moeda(Math.abs(falta))}</div></div>
+      </div>`);
   },
 
   /** A visão que está na tela: linhas e premissas do negócio ou da filial. */
@@ -1284,6 +1743,7 @@ const SecaoProjecao = {
         Mês sem rateio é mês aberto e não entra como realizado.
       </p>
       </div>
+      ${this.cartaoApontamentos(d)}
       ${this.cartaoEstoque(d)}`;
   },
 
@@ -2216,6 +2676,35 @@ const SecaoProjecao = {
    * os totais não contam nada duas vezes. Na filial, só os eventos dela.
    * Só leitura: quem decide se um item se repete é o negócio, lançando na linha.
    */
+  /**
+   * O gráfico de uma linha das OPORTUNIDADES E RISCOS (cliente, 2026-11-29: "aqui também
+   * deveríamos ter a mesma opção de poder visualizar o gráfico"): os meses do ano até o corte,
+   * com nov–dez do ano anterior na faixa de contexto ("nov e dez fica no gráfico", fora do
+   * cálculo). Item não recorrente: todos os meses do ano formam o valor. Mês fora do padrão:
+   * só os meses fora, e só a parte além da mediana.
+   */
+  graficoDaOportunidade(l, q) {
+    const ano = Number(q.ano || (q.periodo && q.periodo.ate && q.periodo.ate[0]));
+    const pontos = l.serie || [];
+    const contexto = new Set(pontos.filter((p) => p[0] < ano).map((p) => this.chaveMes(p[0], p[1])));
+    const item = l.tipo === 'ITEM';
+    const destaque = item ? new Set(pontos.filter((p) => p[0] === ano).map((p) => this.chaveMes(p[0], p[1])))
+      : new Set((l.meses || []).map((x) => this.chaveMes(x.ano, x.mes)));
+    const efeito = (Number(l.oportunidade) || 0) + (Number(l.risco) || 0);
+    const final = `${efeito >= 0 ? 'oportunidade' : 'risco'} <strong>${this.comSinal(efeito)}</strong>`;
+    const rodape = item
+      ? `Como fecha o valor: item não recorrente — a soma de jan a ${this.nomeMes(q.mes_ate)}/${String(ano).slice(2)}
+        (${this.moeda(l.total)}) é o efeito se não se repetir em ${ano + 1} → ${final}.${l.anterior ? ` Em ${ano - 1} (jan–dez): ${this.moeda(l.anterior)}.` : ''}`
+      : `Como fecha o valor: ${(l.meses || []).map((x) => `<strong>${this.rotuloMes(x.ano, x.mes)}</strong> ${this.moeda(x.valor)} − (${this.moeda(l.mediana)}) = ${this.comSinal(x.valor - l.mediana)}`).join(' · ')}
+        → se não se repetirem, ${final}.`;
+    return this.graficoMeses({
+      titulo: item ? `${l.reduzida ? `Conta ${l.reduzida} · ` : ''}${l.reduzida_nome || l.nome}` : `Linha ${l.codigo} · ${l.nome}`,
+      pontos, destaque, padrao: item ? null : Number(l.mediana), contexto, largura: 1400,
+      legendaDestaque: item ? 'meses que totalizam a oportunidade' : 'entra na oportunidade (além do padrão)',
+      rodape: `${rodape} <span class="text-muted">Passe o mouse numa barra para ver o valor em reais.</span>`,
+    });
+  },
+
   cartaoOportunidades(d) {
     if (d.corporativo) return this.cartaoOportunidadesCorporativo(d);
     const naFilial = !!d.filial;
@@ -2233,6 +2722,8 @@ const SecaoProjecao = {
     }
     const m = (v) => this.moeda(v);
     const podeAvaliar = !naFilial && this.premissaEditavel(d) && !App.modoDossie;
+    const chaveG = (l) => `${l.tipo}:${l.codigo}`;
+    const aberto = (l) => !!(this.oportGraficos && this.oportGraficos.has(chaveG(l)));
     const linhas = q.linhas.map((l) => {
       const item = l.tipo === 'ITEM';
       return `<tr ${item ? `data-item="${Modal.esc(l.codigo)}"` : `data-pico="${Modal.esc(l.codigo)}"`}>
@@ -2242,9 +2733,11 @@ const SecaoProjecao = {
         <td class="small">${Modal.esc(l.grupo || '')}${item ? '' : ' <span class="text-muted">· mês fora do padrão</span>'}</td>
         <td class="text-end small">${this.linkLinhaDre(d, l.linha_dre, item ? l.reduzida : null)}</td>
         <td class="text-end">${l.mediana === null || l.mediana === undefined ? '<span class="text-muted">—</span>' : m(l.mediana)}</td>
-        <td class="small">${l.meses.length ? l.meses.map((x) => `${this.rotuloMes(x.ano, x.mes)}: ${m(x.valor)}`).join(' · ') : '<span class="text-muted">sem o mês</span>'}</td>
+        <td class="small">${l.meses.length ? l.meses.map((x) => `${this.rotuloMes(x.ano, x.mes)}: ${m(x.valor)}`).join(' · ') : '<span class="text-muted">sem o mês</span>'}${
+  (l.serie || []).length ? `<br><button type="button" class="ap-vermeses mt-1${aberto(l) ? ' aberto' : ''}" data-op-grafico="${Modal.esc(chaveG(l))}">📊 ${aberto(l) ? 'ocultar meses' : 'ver meses'}</button>` : ''}</td>
         <td class="text-end">${l.oportunidade ? `<span class="text-success">+${m(l.oportunidade)}</span>` : ''}</td>
         <td class="text-end">${l.risco ? `<span class="text-danger">−${m(Math.abs(l.risco))}</span>` : ''}</td></tr>
+        ${aberto(l) ? `<tr class="op-grafico" data-op-graf-row="${Modal.esc(chaveG(l))}"><td colspan="7">${this.graficoDaOportunidade(l, q)}</td></tr>` : ''}
         ${this.linhaDeLancamentos(l, item, 7)}`;
     }).join('');
     const resumo = `oportunidades ${this.mi(q.oportunidade, true)} · riscos ${this.mi(q.risco)} · saldo ${this.mi(q.saldo, true)}${resumoQs}`;
@@ -3291,6 +3784,24 @@ const SecaoProjecao = {
         if (card) card.outerHTML = this.cartaoDesafio(this.dados);
       });
     }
+    // O quadro dos apontamentos (abre a janela da linha) e o "ver meses" das oportunidades:
+    // delegados na seção, porque os dois se repintam a cada gravação (2026-11-29).
+    if (!el.dataset.ligouApontamentos) {
+      el.dataset.ligouApontamentos = '1';
+      el.addEventListener('click', (ev) => {
+        const linha = ev.target.closest('[data-ap-linha]');
+        if (linha && this.dados) { this.abrirApontamentos(linha.dataset.apLinha); return; }
+        const g = ev.target.closest('[data-op-grafico]');
+        if (g && this.dados) {
+          ev.preventDefault();
+          this.oportGraficos = this.oportGraficos || new Set();
+          const k = g.dataset.opGrafico;
+          if (this.oportGraficos.has(k)) this.oportGraficos.delete(k); else this.oportGraficos.add(k);
+          const card = el.querySelector('.painel-oportunidades');
+          if (card) card.outerHTML = this.cartaoOportunidades(this.dados);
+        }
+      });
+    }
     if (!el.dataset.ligouVisao) {
       el.dataset.ligouVisao = '1';
       el.addEventListener('click', (ev) => {
@@ -3317,6 +3828,13 @@ const SecaoProjecao = {
       tabela.addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-abre-reduzidas]');
         if (b) this.alternarReduzidas(b.dataset.abreReduzidas, b);
+        // A célula do Desafio abre a janela dos apontamentos (2026-11-29).
+        const ap = ev.target.closest('[data-apontamentos-abre]');
+        if (ap) {
+          ev.preventDefault();
+          this.abrirApontamentos(ap.dataset.apontamentosAbre);
+          return;
+        }
         // O triângulo do comentário do Desafio abre a janela com o histórico.
         const c = ev.target.closest('[data-comentario-abre]');
         if (c) {
@@ -3451,7 +3969,7 @@ const SecaoProjecao = {
       });
       inp.dataset.original = inp.value;
     });
-    el.querySelectorAll('.celula-desafio').forEach((inp) => {
+    el.querySelectorAll('input.celula-desafio').forEach((inp) => {
       inp.dataset.original = inp.value;
       if (!virgem(inp)) return;
       inp.addEventListener('blur', () => this.gravarDesafio(inp));
@@ -3495,6 +4013,8 @@ const SecaoProjecao = {
     // em tempo real, enquanto preenche a DRE"): a coluna Proposta dele é a DRE.
     const desafio = el.querySelector('.painel-desafio');
     if (desafio) desafio.outerHTML = this.cartaoDesafio(this.dados);
+    const apontamentos = el.querySelector('.painel-apontamentos');
+    if (apontamentos) apontamentos.outerHTML = this.cartaoApontamentos(this.dados);
     const tbody = el.querySelector('.tabela-projecao tbody');
     if (tbody) tbody.innerHTML = this.corpo(this.dados);
     this.pintarMetaNegativa(el);

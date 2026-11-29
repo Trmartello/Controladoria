@@ -8108,32 +8108,43 @@ async function provasDesafioEExpansores(page, largura) {
     th: [...document.querySelectorAll('.tabela-projecao thead th')].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
     campos: document.querySelectorAll('.tabela-projecao .celula-desafio').length,
     travadas: ['14.2', '14.3', '16.1'].filter((c) => document.querySelector(`.tabela-projecao .celula-desafio[data-conta="${c}"]`)).length,
-    v81: document.querySelector('.tabela-projecao .celula-desafio[data-conta="8.1"]')?.placeholder,
+    botoes: document.querySelectorAll('.tabela-projecao button.celula-desafio[data-apontamentos-abre]').length,
   }));
-  t(`${l} para o administrador, a DRE tem a coluna Desafio (no lugar da "A distribuir"), com campo nas subcontas e não nas travadas`,
-    /^Desafio/.test(col.th[col.th.length - 1]) && !col.th.some((x) => /A distribuir/.test(x)) && col.campos >= 15 && col.travadas === 0,
+  // Desde 2026-11-29 a célula não se digita: é botão (padrão + apontamentos) que abre a janela.
+  t(`${l} para o administrador, a DRE tem a coluna Desafio (no lugar da "A distribuir"), com a célula dos apontamentos nas subcontas e não nas travadas`,
+    /^Desafio/.test(col.th[col.th.length - 1]) && !col.th.some((x) => /A distribuir/.test(x)) && col.campos >= 15 && col.botoes === col.campos && col.travadas === 0,
     JSON.stringify(col));
+  // O desafio da administração agora é APONTAMENTO (2026-11-29): R$ 1 mi a mais de despesas
+  // com vendas lançado na janela da célula, a 100%; excluir devolve a proposta padrão.
   const desafioDre = async (v) => {
-    const sel = '.tabela-projecao .celula-desafio[data-conta="8.1"]';
-    await page.fill(sel, v);
-    const resp = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio'), { timeout: 30000 });
-    await page.press(sel, 'Enter');
+    await clicarNoCentro(page, '.tabela-projecao [data-apontamentos-abre="8.1"]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+    const resp = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
+    if (v) {
+      await page.fill('#ap-titulo', 'Prova da bateria: despesas com vendas');
+      await page.fill('#ap-valor', v);
+      await page.selectOption('#ap-conf', 'ALTA');
+      await page.click('[data-ap-salvar]');
+    } else {
+      page.once('dialog', (dg) => dg.accept());
+      await page.click('#janela-comentario-desafio [data-ap-excluir]');
+    }
     await resp;
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
     return page.evaluate(() => {
       const n = (x) => Number(String(x).replace(/[^\d,-]/g, '').replace(',', '.'));
       const c = (k, i) => document.querySelectorAll(`.tabela-desafio tr[data-desafio="${k}"] td:not([data-col-2026])`)[i];
       return { rl: n(c('resultado', 1).textContent), l18: n(document.querySelector('.tabela-projecao [data-desafio-conta="18"]')?.textContent),
-        campo: document.querySelector('.tabela-projecao .celula-desafio[data-conta="8.1"]').value,
+        campo: document.querySelector('.tabela-projecao .celula-desafio[data-conta="8.1"]').textContent,
         lancado: !!document.querySelector('.tabela-projecao .celula-desafio.desafio-lancado'),
         ajustado: SecaoProjecao.dados.desafio.desafio.ajustado };
     });
   };
-  const p81 = Number(String(col.v81 || '').replace(/[^\d,-]/g, ''));
-  const comDesafio = await desafioDre(String(Math.abs(p81) + 1000000).replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
-  t(`${l} desafio na DRE: R$ 1 mi a mais de despesas com vendas (digitado sem o menos) desce R$ 1 mi no resultado do cartão e da coluna`,
+  const comDesafio = await desafioDre('-1.000.000');
+  t(`${l} desafio na DRE: apontamento de R$ 1 mi a mais de despesas com vendas (confiança Alta = 100%) desce R$ 1 mi no resultado do cartão e da coluna`,
     Math.abs(comDesafio.rl - (tela.rl - 1000000)) <= 1 && Math.abs(comDesafio.l18 - comDesafio.rl) <= 1 && comDesafio.lancado && comDesafio.ajustado,
-    JSON.stringify([p81, comDesafio, tela.rl]));
+    JSON.stringify([comDesafio, tela.rl]));
   const semDesafio = await desafioDre('');
   t(`${l} apagar devolve a proposta padrão no desafio`, semDesafio.rl === tela.rl && !semDesafio.lancado && !semDesafio.ajustado,
     JSON.stringify(semDesafio));
@@ -8185,8 +8196,8 @@ async function provasDesafioEExpansores(page, largura) {
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
   // Desde 2026-11-26 o ADMIN (a bateria) tem também o simulador de diretrizes, logo depois da visão;
   // desde 2026-11-27 ele é o cartão "Diretrizes de pessoal", com o "Pessoas e benefícios" dentro.
-  t(`${l} Corporativo: visão, diretrizes de pessoal (ADMIN, com pessoas dentro), desafio e oportunidades como expansores (sem premissas: nada se lança ali)`,
-    corp.expansores === 'visao,simulador,desafio,oportunidades', corp.expansores);
+  t(`${l} Corporativo: visão, diretrizes de pessoal (ADMIN, com pessoas dentro), desafio, oportunidades e apontamentos do desafio (abaixo da DRE) como expansores (sem premissas: nada se lança ali)`,
+    corp.expansores === 'visao,simulador,desafio,oportunidades,apontamentos', corp.expansores);
 
   // Devolve o estado das outras provas: tudo aberto.
   await page.evaluate(() => {
@@ -12440,7 +12451,7 @@ async function provasRisquinhoDesafio(page) {
   const r = await page.evaluate(() => {
     const S = SecaoProjecao;
     const d = { ano_planejamento: 2027, corporativo: false };
-    const cel = (l, dl) => { const t = document.createElement('tr'); t.innerHTML = S.celulaDesafio(d, l, dl, [], new Set(), {}); return t.querySelector('input') || t.querySelector('td'); };
+    const cel = (l, dl) => { const t = document.createElement('tr'); t.innerHTML = S.celulaDesafio(d, l, dl, [], new Set(), {}); return t.querySelector('button.celula-desafio') || t.querySelector('td'); };
     // Só onde o negócio alterou a proposta (cliente, 2026-11-29): `proposta_origem` VALOR,
     // PERCENTUAL ou FILIAIS. A proposta por omissão (PROJECAO) não marca.
     const sub = (cod, prop, desf, extra = {}) => cel({ codigo: cod, nivel: 2, proposta: prop, proposta_origem: 'VALOR', ...extra }, { codigo: cod, proposta: desf });
@@ -12532,6 +12543,113 @@ async function provasComentarioDesafio(page) {
   }
 }
 
+/**
+ * Os APONTAMENTOS do Desafio na tela (cliente, 2026-11-29; prévias aprovadas): a célula abre a
+ * janela; marcar um mês no gráfico dá o valor (o quanto passa da mediana dos demais); incluir
+ * põe o número na célula, no quadro abaixo da DRE e no resultado; o % considerado se muda na
+ * linha; excluir devolve o padrão. E o "ver meses" das oportunidades, com nov–dez do ano
+ * anterior na faixa de contexto. Grava e apaga o próprio apontamento (Agropecuárias, 8.5).
+ */
+async function provasApontamentoDesafio(page) {
+  const l = 'Apontamentos do Desafio:';
+  await page.evaluate(() => App.mostrarSecao('projecao'));
+  await esperar(page, "!!document.querySelector('#projecao-negocio')", 20000);
+  const tamanho = page.viewportSize();
+  await page.setViewportSize({ width: 1850, height: 1000 });
+  try {
+    await page.evaluate(() => {
+      const s = document.querySelector('#projecao-negocio');
+      s.value = [...s.options].find((o) => o.textContent.includes('AGROPEC')).value;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await esperar(page, "!!document.querySelector('[data-apontamentos-abre=\"8.5\"]') && !document.querySelector('.tabela-desafio-corp')", 40000);
+    const antes = await page.evaluate(() => {
+      const bloco = document.getElementById('projecao-dre-bloco');
+      const card = document.querySelector('.painel-apontamentos');
+      return { r18: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta,
+        d85: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta,
+        abaixo: !!(bloco && card && (bloco.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)) };
+    });
+    t(`${l} o quadro "Apontamentos do desafio" fica logo abaixo da DRE`, antes.abaixo);
+    await clicarNoCentro(page, '[data-apontamentos-abre="8.5"]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-novo-grafico]')", 10000);
+    await page.click('[data-ap-novo-grafico]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-gm-mes]')", 5000);
+    const g = await page.evaluate(() => ({ barras: document.querySelectorAll('#janela-comentario-desafio [data-gm-mes]').length,
+      rotulos: document.querySelectorAll('#janela-comentario-desafio .gm-rotulo').length,
+      anos: [...document.querySelectorAll('#janela-comentario-desafio .gm-ano')].map((x) => x.textContent) }));
+    t(`${l} o gráfico tem uma barra com rótulo por mês, de jan de dois anos antes até o corte`,
+      g.barras >= 30 && g.rotulos === g.barras && g.anos.length === 3, JSON.stringify(g));
+    const mes = await page.evaluate(() => {
+      const h = SecaoProjecao.dados.desafio_historico['8.5'];
+      return SecaoProjecao.chaveMes(h[h.length - 1][0], h[h.length - 1][1]);
+    });
+    await page.click(`#janela-comentario-desafio [data-gm-mes="${mes}"]`);
+    await esperar(page, "!!document.querySelector('#ap-valor') && document.querySelector('#ap-valor').disabled", 5000);
+    const marcado = await page.evaluate((k) => ({
+      valor: document.querySelector('#ap-valor').value,
+      hi: !!document.querySelector(`#janela-comentario-desafio [data-gm-mes="${k}"].gm-marcado`),
+      padrao: !!document.querySelector('#janela-comentario-desafio .gm-padrao'),
+      calc: SecaoProjecao.valorDosMeses(SecaoProjecao.dados.desafio_historico['8.5'], new Set([k])),
+      esperado: SecaoProjecao.comSinal(SecaoProjecao.valorDosMeses(SecaoProjecao.dados.desafio_historico['8.5'], new Set([k])).valor),
+    }), mes);
+    t(`${l} clicar no mês o destaca, traça o padrão e calcula o valor (só o que passa da mediana dos demais)`,
+      marcado.hi && marcado.padrao && marcado.calc && marcado.valor === marcado.esperado, JSON.stringify(marcado));
+    await page.fill('#ap-titulo', 'Prova da bateria: pessoal do último mês');
+    const resp = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
+    await page.click('[data-ap-salvar]');
+    await resp;
+    await esperar(page, "(SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).length === 1", 10000);
+    const depois = await page.evaluate(() => {
+      const a = SecaoProjecao.dados.desafio_apontamentos['8.5'][0];
+      return { a, d85: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta,
+        r18: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta,
+        selo: document.querySelector('[data-apontamentos-abre="8.5"] .n-apont')?.textContent,
+        quadro: document.querySelector('.painel-apontamentos [data-ap-linha="8.5"]')?.textContent.replace(/\s+/g, ' ') };
+    });
+    t(`${l} incluir grava o mês, o valor e 50% (confiança Média): célula, resultado e quadro mostram o considerado`,
+      depois.a.meses.length === 1 && Math.abs(depois.a.valor - marcado.calc.valor) < 0.02 && depois.a.pct === 50
+      && Math.abs(depois.d85 - antes.d85 - depois.a.considerado) < 0.02 && Math.abs(depois.r18 - antes.r18 - depois.a.considerado) < 0.02
+      && depois.selo === '1' && /pessoal do último mês/.test(depois.quadro || ''), JSON.stringify(depois));
+    await page.click('[data-ap-grafico]');
+    await esperar(page, "!!document.querySelector('[data-ap-graf-row] .gm-marcado')", 5000);
+    await page.fill('[data-ap-pct]', '100%');
+    const resp2 = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
+    await page.press('[data-ap-pct]', 'Tab');
+    await resp2;
+    await esperar(page, "SecaoProjecao.dados.desafio_apontamentos['8.5'][0].pct === 100", 10000);
+    const cem = await page.evaluate(() => SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta);
+    t(`${l} mudar o % na linha regrava: a 100% entra o valor apontado inteiro`, Math.abs(cem - antes.d85 - depois.a.valor) < 0.02,
+      JSON.stringify([cem, antes.d85, depois.a.valor]));
+    page.once('dialog', (dg) => dg.accept());
+    const resp3 = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
+    await page.click('#janela-comentario-desafio [data-ap-excluir]');
+    await resp3;
+    await esperar(page, "!(SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).length", 10000);
+    const fim = await page.evaluate(() => SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta);
+    t(`${l} excluir devolve o desafio padrão`, Math.abs(fim - antes.r18) < 0.02, JSON.stringify([fim, antes.r18]));
+    await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
+    // O "ver meses" das oportunidades.
+    await page.evaluate(() => { const c = document.querySelector('.painel-oportunidades'); if (c) c.open = true; });
+    const temOp = await page.evaluate(() => !!document.querySelector('.painel-oportunidades [data-op-grafico]'));
+    if (temOp) {
+      await clicarNoCentro(page, '.painel-oportunidades [data-op-grafico]');
+      await esperar(page, "!!document.querySelector('[data-op-graf-row] .grafico-meses')", 5000);
+      const op = await page.evaluate(() => {
+        const r = document.querySelector('[data-op-graf-row]');
+        return { contexto: r.querySelectorAll('.gm-contexto').length, hi: r.querySelectorAll('.gm-marcado').length,
+          barras: r.querySelectorAll('.gm-barra').length, rodape: r.querySelector('.gm-rodape')?.textContent || '' };
+      });
+      t(`${l} nas oportunidades, "ver meses" mostra o gráfico com nov–dez do ano anterior na faixa de contexto e os meses do valor destacados`,
+        op.contexto === 2 && op.hi >= 1 && op.barras >= 10 && /Como fecha o valor/.test(op.rodape), JSON.stringify(op));
+      await clicarNoCentro(page, '.painel-oportunidades [data-op-grafico]');
+    }
+  } finally {
+    await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
+    await page.setViewportSize(tamanho);
+  }
+}
+
 (async () => {
   const { chromium } = playwright();
   const browser = await chromium.launch({ executablePath: chromiumExec() });
@@ -12554,6 +12672,7 @@ async function provasComentarioDesafio(page) {
   await provasModoApresentacao(page);
   await provasRisquinhoDesafio(page);
   await provasComentarioDesafio(page);
+  await provasApontamentoDesafio(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');

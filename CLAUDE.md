@@ -378,6 +378,53 @@ recentes), janela com o histórico ao clicar no triângulo ou com o **botão dir
 (como "Inserir comentário" no Excel). Comentar não muda número nenhum. Provas:
 `testes/desafio_comentario.php` (10) e `provasComentarioDesafio`.
 
+**Apontamentos do desafio** (cliente, 2026-11-29: "nem toda oportunidade ou risco é aplicado 100%
+conforme sugerido […] o Adm deveria poder lançar o quanto do valor apontado deveria ser
+considerado e também inserir mais apontamentos e os valores a serem considerados e termos ao final
+um total"; prévias aprovadas; "aceito suas sugestões"). Tabela `desafio_apontamento` (negócio, ano
+do desafio, conta de nível 2, título, justificativa, valor apontado — **positivo melhora o
+resultado** —, confiança ALTA|MEDIA|BAIXA, `pct_considerar`, `meses` marcados, `serie` opcional,
+`origem` ADMIN|SUGESTAO, autor). **A célula do Desafio = proposta padrão + Σ(valor × %)**, pelo
+mesmo motor (`DesafioApontamento::aplicarNoDesafio` → `Projecao::aplicar`: a conta apontada vira
+lançamento em VALOR do desafio; a **Receita de Vendas vai primeiro**, para custos e despesas
+acompanharem, e o valor dela é sem a CBS, na régua da tela). A célula **não se digita mais**: é
+botão (`button.celula-desafio`, com o nº de apontamentos) que abre a **janela dos apontamentos**
+(`abrirApontamentos`; a dos comentários virou a parte de baixo dela, mesmos ids `#jc-*`): desafio
+padrão · soma considerada · desafio da conta; cada apontamento com confiança (padrão Alta 100%,
+Média 50%, Baixa 25%), % editável na linha, editar/excluir e **📊 ver meses**; novo apontamento por
+valor ou **marcando os meses no gráfico** — o valor é o quanto os meses marcados passam do padrão,
+**a mediana dos meses não marcados** (cliente: "considerar somente a diferença […] deixar um valor
+factível em relação aos demais meses"), calculado no servidor (`valorDosMeses`) e na tela com a
+mesma conta. **Gráfico mês a mês** (`graficoMeses`): rótulo em toda barra, os meses do valor em
+verde-escuro (com padrão, só a parte além dele; a parte dentro, verde-médio), linha tracejada
+laranja do padrão, sinal da DRE (despesa para baixo), R$ mil ou R$ milhões (≥ 1 mi); período
+**2024 e 2025 completos + o ano até o corte** (`DesafioApontamento::historico`: `dre_historico_mes`
++ `dre_valor`, que manda onde existe). **Quadro "Apontamentos do desafio" LOGO ABAIXO DA DRE**
+(`cartaoApontamentos`; "coloque esse quadro logo abaixo da DRE"): cada linha apontável com desafio
+padrão, nº, apontado, considerado, desafio da conta e situação — "✓ considerado ok: …" quando os
+apontamentos da linha têm valor zero (é assim que se registra a linha analisada e ok); no pé, o
+resultado líquido e a margem do desafio sem → com os apontamentos. **No Corporativo**, o quadro da
+**Copérdia × 2%** (`cartaoApontamentosCorporativo`, `desafio_apontamentos_negocios`): por negócio a
+receita líquida e o resultado do desafio sem e com, e meta 2% da receita líquida, resultado e
+quanto falta ("a meta é da Copérdia toda, não negócio a negócio"). `POST
+/api/projecao/desafio-apontamento` (`acao` criar|editar|excluir; só ADMIN e `analisesLiberadas()`;
+recusa soma, %, travadas — rateios, depreciação carregada —, % fora de 0–100, todos os meses
+marcados). A tela traz `desafio_apontamentos`, `desafio_considerados`, `desafio_visao(_padrao)` e
+`desafio_historico` (só ADMIN, só no negócio). O selo "ajustado" do cartão do desafio acende também
+com apontamento. A API antiga do desafio digitado (`/api/projecao/desafio`, `negocio_desafio_valor`)
+continua e soma por baixo; a tela não a usa mais.
+**Histórico mensal** (`dre_historico_mes`, carga `database/dre_historico_2024_2025.php`, uma vez por
+`carga_conteudo`): Qlik *DRE - Gerencial Filiais*, nível 2, jan/24–dez/25, por negócio — só para os
+gráficos, **nenhum cálculo lê**. Os rateios (14.x) ficaram fora: naquele app a 14.3 traz a 16.1
+somada (conferido contra `dre_2025_11_12.php`: 706 de 726 pares iguais, os 20 diferentes eram todos
+a 14.3). **Oportunidades com "📊 ver meses"** (cliente: "aqui também deveríamos ter a mesma opção"):
+cada linha do quadro traz `serie` (`Oportunidades::quadro`/`picos`) com **nov–dez do ano anterior
+só no gráfico** (faixa amarela, "nov e dez fica no gráfico"; fora da mediana e dos meses fora do
+padrão — o cálculo de 25/11 não mudou: conferido igual ao `main` nos 11 negócios e no Corporativo).
+Item: todos os meses do ano formam o valor; mês fora do padrão: só a parte além da mediana. Provas:
+`testes/desafio_apontamento.php` (18) e `provasApontamentoDesafio`; a prova do desafio digitado em
+`provasDesafioEExpansores` passou a lançar um apontamento.
+
 **Plano de ação, Tabela: clicar abre o nível de baixo; fonte de projetor** (2026-11-26, prévia
 aprovada: "ao clicar em um projeto ele abra as frentes; ao clicar em uma frente abra as ações
 específicas da frente […] aumentar a fonte para o data show"): seta ▸/▾ e nome clicável nas

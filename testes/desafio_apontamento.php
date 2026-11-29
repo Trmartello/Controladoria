@@ -1,0 +1,222 @@
+<?php
+
+/**
+ * Provas dos APONTAMENTOS DO DESAFIO (cliente, 2026-11-29: "nem toda oportunidade ou risco é
+ * aplicado 100% conforme sugerido […] o Adm deveria poder lançar o quanto do valor apontado
+ * deveria ser considerado e também inserir mais apontamentos"; prévias aprovadas).
+ *
+ *   DB_HOST=127.0.0.1 DB_PORT=33061 DB_NAME=planejamento DB_USER=app DB_PASS=app \
+ *     php testes/desafio_apontamento.php
+ *
+ * A célula do Desafio = proposta padrão + Σ(valor apontado × % a considerar); na Receita de
+ * Vendas, custos e despesas acompanham; os meses marcados dão o valor (o quanto passam da
+ * mediana dos não marcados); só ADMIN, fora do modo apresentação; o Corporativo resume a
+ * Copérdia × 2%; o quadro de oportunidades traz a série do gráfico (nov–dez do ano anterior
+ * fora do cálculo). E nenhum lançamento de negócio muda. A prova apaga o que gravou.
+ */
+
+$GLOBALS['config'] = require __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../app/Core/Database.php';
+
+use App\Core\Database;
+
+$ok = 0;
+$bad = [];
+function prova(string $nome, bool $cond, string $extra = ''): void
+{
+    global $ok, $bad;
+    if ($cond) {
+        $ok++;
+        echo "  ✓ {$nome}\n";
+    } else {
+        $bad[] = $nome . ($extra ? " — {$extra}" : '');
+        echo "  ✗ {$nome}" . ($extra ? " — {$extra}" : '') . "\n";
+    }
+}
+
+$base = getenv('APP_URL') ?: 'http://127.0.0.1:8099';
+$sessao = static function () use ($base): callable {
+    $jar = tempnam(sys_get_temp_dir(), 'dap');
+    return static function (string $metodo, string $caminho, ?array $corpo = null, array $cab = []) use ($jar, $base): string {
+        $c = curl_init($base . $caminho);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar,
+            CURLOPT_CUSTOMREQUEST => $metodo, CURLOPT_TIMEOUT => 120,
+            CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $cab)]);
+        if ($corpo !== null) {
+            curl_setopt($c, CURLOPT_POSTFIELDS, json_encode($corpo));
+        }
+        $r = curl_exec($c);
+        curl_close($c);
+        return (string)$r;
+    };
+};
+$entrar = static function (callable $http, string $email, string $senha): array {
+    $http('POST', '/api/login', ['email' => $email, 'senha' => $senha]);
+    preg_match('/name="csrf" content="([^"]*)"/', $http('GET', '/'), $mm);
+    return ['X-CSRF-Token: ' . ($mm[1] ?? '')];
+};
+$j = static fn (string $r): array => json_decode($r, true) ?: [];
+$col = static fn (array $tela, string $chave = 'desafio_linhas'): array => array_map('floatval', array_column($tela[$chave] ?? [], 'proposta', 'codigo'));
+
+$http = $sessao();
+if ($http('GET', '/login') === '') {
+    echo "  ⏭  pulada: a aplicação não responde em {$base}.\n";
+    exit(0);
+}
+$digital = static fn (string $t) => md5(json_encode(Database::todos("SELECT * FROM {$t} ORDER BY 1, 2, 3")));
+$lanc0 = $digital('projecao_valor');
+$desf0 = $digital('negocio_desafio_valor');
+$cab = $entrar($http, getenv('APP_EMAIL') ?: 'admin@coperdia.com.br', getenv('APP_SENHA') ?: 'trocar123');
+$agro = (int)(Database::um("SELECT id FROM negocio WHERE cod_negocio = '8'")['id'] ?? 0);
+$email = 'prova.apontamento.' . getmypid() . '@teste.local';
+$anoPlan = (int)(Database::um('SELECT ano FROM dre_fechamento ORDER BY ano DESC LIMIT 1')['ano'] ?? 0) + 1;
+$apontar = static fn (array $corpo) => $j($http('POST', '/api/projecao/desafio-apontamento', $corpo, $cab));
+try {
+    $http('POST', '/api/configuracoes', ['chave' => 'diagnostico_somente_leitura', 'valor' => 0], $cab);
+    Database::executar('DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ?', [$agro, $anoPlan]);
+    $t0 = $j($http('GET', "/api/projecao?negocio_id={$agro}"))['dados'] ?? [];
+    $d0 = $col($t0);
+    $p0 = $col($t0, 'linhas');
+    $h85 = $t0['desafio_historico']['8.5'] ?? [];
+    prova('a tela do negócio traz os apontamentos (vazio) e o histórico mensal de cada linha',
+        array_key_exists('desafio_apontamentos', $t0) && empty($t0['desafio_apontamentos']) && count($h85) >= 24,
+        count($h85) . ' pontos');
+    prova('o histórico vai de jan de dois anos antes até o corte (2024 e 2025 do Qlik, o ano corrente do sistema)',
+        $h85 && $h85[0][0] === $anoPlan - 3 && $h85[0][1] === 1 && end($h85)[0] === $anoPlan - 1,
+        json_encode([$h85[0] ?? null, end($h85) ?: null]));
+
+    // ── valor × % considerado ──
+    $r1 = $apontar(['negocio_id' => $agro, 'conta' => '8.5', 'titulo' => 'Prova: pessoal', 'valor' => 1000000, 'confianca' => 'MEDIA']);
+    $t1 = $r1['dados'] ?? [];
+    $d1 = $col($t1);
+    $ap = $t1['desafio_apontamentos']['8.5'][0] ?? [];
+    prova('confiança Média sem % informado considera 50%: +1.000.000 apontado entra +500.000',
+        ($ap['pct'] ?? null) == 50 && abs(($ap['considerado'] ?? 0) - 500000) < 0.01, json_encode($ap));
+    prova('o desafio da conta e o resultado líquido do desafio sobem os 500.000; a proposta do negócio não muda',
+        abs($d1['8.5'] - $d0['8.5'] - 500000) < 0.01 && abs($d1['18'] - $d0['18'] - 500000) < 0.01 && $col($t1, 'linhas') == $p0,
+        json_encode([$d0['8.5'], $d1['8.5'], $d0['18'], $d1['18']]));
+    prova('o quadro sabe de onde partiu: visão do desafio com e sem os apontamentos',
+        abs(($t1['desafio_visao']['18'] ?? 0) - ($t1['desafio_visao_padrao']['18'] ?? 0) - 500000) < 0.01);
+    prova('o cartão do desafio marca "ajustado" com apontamento', !empty($t1['desafio']['desafio']['ajustado']));
+    $r2 = $apontar(['acao' => 'editar', 'id' => $ap['id'], 'titulo' => 'Prova: pessoal', 'valor' => 1000000, 'confianca' => 'MEDIA', 'pct' => 100]);
+    $d2 = $col($r2['dados'] ?? []);
+    prova('o administrador muda o % a considerar: a 100% entra o valor inteiro', abs($d2['8.5'] - $d0['8.5'] - 1000000) < 0.01,
+        (string)($d2['8.5'] - $d0['8.5']));
+
+    // ── Receita de Vendas: custos e despesas acompanham ──
+    $r3 = $apontar(['negocio_id' => $agro, 'conta' => '1.1', 'titulo' => 'Prova: receita', 'valor' => 10000000, 'confianca' => 'ALTA']);
+    $d3 = $col($r3['dados'] ?? []);
+    prova('na Receita de Vendas (Alta = 100%) a linha sobe os 10 mi na régua da tela e o custo acompanha',
+        abs($d3['1.1'] - $d2['1.1'] - 10000000) < 1 && $d3['4.1'] < $d2['4.1'] && abs($d3['8.5'] - $d2['8.5']) < 0.01,
+        json_encode([$d3['1.1'] - $d2['1.1'], $d3['4.1'] - $d2['4.1']]));
+    prova('… e o resultado sobe menos que a receita (a margem é a do desafio)', $d3['18'] > $d2['18'] && $d3['18'] - $d2['18'] < 10000000,
+        (string)($d3['18'] - $d2['18']));
+
+    // ── meses marcados ──
+    $h112 = $t0['desafio_historico']['11.2'] ?? [];
+    $marcar = array_map(static fn ($p) => sprintf('%04d-%02d', $p[0], $p[1]), array_slice($h112, -3, 2));
+    $fora = [];
+    $dentro = 0.0;
+    foreach ($h112 as [$a, $m, $v]) {
+        if (in_array(sprintf('%04d-%02d', $a, $m), $marcar, true)) {
+            $dentro += $v;
+        } else {
+            $fora[] = $v;
+        }
+    }
+    sort($fora);
+    $n = count($fora);
+    $med = $n % 2 ? $fora[intdiv($n, 2)] : ($fora[$n / 2 - 1] + $fora[$n / 2]) / 2;
+    $esperado = round(-($dentro - count($marcar) * $med), 2);
+    $r4 = $apontar(['negocio_id' => $agro, 'conta' => '11.2', 'titulo' => 'Prova: meses', 'meses' => $marcar, 'valor' => 1, 'confianca' => 'ALTA']);
+    $ap4 = $r4['dados']['desafio_apontamentos']['11.2'][0] ?? [];
+    prova('com meses marcados o valor sai deles, no servidor: o quanto passam da mediana dos não marcados (o valor mandado é ignorado)',
+        abs(($ap4['valor'] ?? 0) - $esperado) < 0.02 && ($ap4['meses'] ?? []) === $marcar, json_encode([$ap4['valor'] ?? null, $esperado, $marcar]));
+
+    // ── recusas ──
+    $erros = [
+        'título vazio' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => ' ', 'valor' => 1]),
+        'linha de soma' => $apontar(['negocio_id' => $agro, 'conta' => '8', 'titulo' => 'x', 'valor' => 1]),
+        'rateio travado' => $apontar(['negocio_id' => $agro, 'conta' => '14.3', 'titulo' => 'x', 'valor' => 1]),
+        '% fora de 0–100' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => 'x', 'valor' => 1, 'pct' => 150]),
+        'confiança estranha' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => 'x', 'valor' => 1, 'confianca' => 'TOTAL']),
+        'mês mal escrito' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => 'x', 'meses' => ['03/2026']]),
+        'todos os meses marcados' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => 'x',
+            'meses' => array_map(static fn ($p) => sprintf('%04d-%02d', $p[0], $p[1]), $t0['desafio_historico']['8.1'] ?? [])]),
+        'sem valor e sem mês' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => 'x']),
+    ];
+    $passaram = array_keys(array_filter($erros, static fn ($r) => empty($r['erro'])));
+    prova('recusa título vazio, linha de soma, rateio travado, % fora de 0–100, confiança e mês estranhos, todos os meses marcados e falta de valor',
+        !$passaram, implode(', ', $passaram));
+
+    // ── só ADMIN, com o modo apresentação desligado ──
+    Database::executar("INSERT INTO usuario (nome, email, senha_hash, perfil, ativo) VALUES ('Prova apontamento', ?, ?, 'CONTROLADORIA', 1)",
+        [$email, password_hash('prova123', PASSWORD_DEFAULT)]);
+    $h2 = $sessao();
+    $cab2 = $entrar($h2, $email, 'prova123');
+    $g = $j($h2('POST', '/api/projecao/desafio-apontamento', ['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => 'x', 'valor' => 1], $cab2));
+    $tela2 = $j($h2('GET', "/api/projecao?negocio_id={$agro}"))['dados'] ?? [];
+    prova('quem não é ADMIN não aponta nem recebe os apontamentos e o histórico',
+        str_contains((string)($g['erro'] ?? ''), 'administradores') && !array_key_exists('desafio_apontamentos', $tela2)
+        && !array_key_exists('desafio_historico', $tela2), (string)($g['erro'] ?? ''));
+    $http('POST', '/api/configuracoes', ['chave' => 'diagnostico_somente_leitura', 'valor' => 1], $cab);
+    $f = $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => 'x', 'valor' => 1]);
+    prova('com o modo apresentação ligado, nem o ADMIN aponta', str_contains((string)($f['erro'] ?? ''), 'apresentação'), (string)($f['erro'] ?? ''));
+    $http('POST', '/api/configuracoes', ['chave' => 'diagnostico_somente_leitura', 'valor' => 0], $cab);
+
+    // ── Corporativo: Copérdia × 2% ──
+    $corp = $j($http('GET', '/api/projecao?corporativo=1'))['dados'] ?? [];
+    $na = $corp['desafio_apontamentos_negocios'][(string)$agro] ?? $corp['desafio_apontamentos_negocios'][$agro] ?? null;
+    $consAgro = array_sum(array_map(static fn ($l) => array_sum(array_column($l, 'considerado')),
+        $r4['dados']['desafio_apontamentos'] ?? []));
+    prova('o Corporativo traz, por negócio, o desafio com e sem os apontamentos, o considerado e quantos são',
+        $na && $na['apontamentos'] === 3 && abs($na['considerado'] - $consAgro) < 0.02
+        && abs($na['visao']['18'] - ($r4['dados']['desafio_visao']['18'] ?? 0)) < 0.02 && count($corp['desafio_apontamentos_negocios']) >= 10,
+        json_encode([$na['apontamentos'] ?? null, $na['considerado'] ?? null, $consAgro]));
+
+    // ── nenhum lançamento de negócio muda ──
+    prova('nenhum lançamento dos negócios nem do desafio antigo mudou',
+        $digital('projecao_valor') === $lanc0 && $digital('negocio_desafio_valor') === $desf0);
+
+    // ── excluir ──
+    foreach ($r4['dados']['desafio_apontamentos'] ?? [] as $lista) {
+        foreach ($lista as $a) {
+            $ult = $apontar(['acao' => 'excluir', 'id' => $a['id']]);
+        }
+    }
+    $d5 = $col($ult['dados'] ?? []);
+    prova('excluir os apontamentos devolve o desafio padrão, conta a conta',
+        empty($ult['dados']['desafio_apontamentos']) && max(array_map(static fn ($c) => abs($d5[$c] - $d0[$c]), array_keys($d0))) < 0.01);
+
+    // ── o gráfico das oportunidades ──
+    $q = $t0['oportunidades']['quadro'] ?? [];
+    $item = null;
+    $evento = null;
+    foreach ($q['linhas'] ?? [] as $l) {
+        if ($l['tipo'] === 'ITEM' && !$item && !empty($l['meses'])) {
+            $item = $l;
+        }
+        if ($l['tipo'] === 'EVENTO' && !$evento) {
+            $evento = $l;
+        }
+    }
+    $anoQ = (int)$q['ano'];
+    $somaAno = $item ? array_sum(array_map(static fn ($p) => $p[0] === $anoQ ? $p[2] : 0, $item['serie'])) : null;
+    prova('o item das oportunidades traz a série: nov–dez do ano anterior e os meses do ano, que somam o total',
+        $item && $item['serie'][0][0] === $anoQ - 1 && $item['serie'][0][1] >= 11 && abs($somaAno - $item['total']) < 1,
+        json_encode([$item['serie'][0] ?? null, $somaAno, $item['total'] ?? null]));
+    $efeito = 0.0;
+    foreach ($evento['meses'] ?? [] as $m) {
+        $efeito -= $m['valor'] - $evento['mediana'];
+    }
+    prova('o mês fora do padrão traz a série, e os meses destacados menos a mediana dão a oportunidade/risco',
+        $evento && count($evento['serie']) >= 10 && abs($efeito - ($evento['oportunidade'] + $evento['risco'])) < 1,
+        json_encode([$efeito, $evento['oportunidade'] ?? null, $evento['risco'] ?? null]));
+} finally {
+    Database::executar('DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ?', [$agro, $anoPlan]);
+    Database::executar('DELETE FROM usuario WHERE email = ?', [$email]);
+    $http('POST', '/api/configuracoes', ['chave' => 'diagnostico_somente_leitura', 'valor' => 0], $cab);
+}
+
+echo "\n" . count($bad) . " falha(s), {$ok} verde(s).\n";
+exit($bad ? 1 : 0);

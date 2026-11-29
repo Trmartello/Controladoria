@@ -175,6 +175,26 @@ class Oportunidades
             $k = self::chaveMes((int)$l['ano'], (int)$l['mes']);
             $porConta[$l['codigo']]['meses'][$k] = (float)$l['valor'] + ($ajuste[$l['codigo']][$k] ?? 0.0);
         }
+        // Nov–dez do ano anterior, SÓ PARA O GRÁFICO (cliente, 2026-11-29: "deve considerar os
+        // meses de nov e dez do ano anterior pois eles totalizam a base do projetado de 2026";
+        // "nov e dez fica no gráfico"): não entram na mediana nem nos meses fora do padrão.
+        $anteriores = $filialId
+            ? Database::todos(
+                "SELECT c.codigo, v.ano, v.mes, v.valor FROM dre_valor_filial_mes v JOIN dre_conta c ON c.id = v.conta_id
+                  WHERE v.filial_id = ? AND v.ano = ? AND v.mes >= 11 AND {$filtro}",
+                [$filialId, $ano - 1]
+            )
+            : Database::todos(
+                "SELECT c.codigo, v.ano, v.mes, v.valor FROM dre_valor v JOIN dre_conta c ON c.id = v.conta_id
+                  WHERE v.negocio_id = ? AND v.tipo = 'REAL' AND v.ano = ? AND v.mes >= 11 AND {$filtro}",
+                [$negocioId, $ano - 1]
+            );
+        foreach ($anteriores as $l) {
+            if (isset($porConta[$l['codigo']])) {
+                $k = self::chaveMes((int)$l['ano'], (int)$l['mes']);
+                $porConta[$l['codigo']]['anteriores'][$k] = (float)$l['valor'] + ($ajuste[$l['codigo']][$k] ?? 0.0);
+            }
+        }
         $saida = [];
         foreach ($porConta as $codigo => $c) {
             $vals = array_values($c['meses']);
@@ -203,7 +223,8 @@ class Oportunidades
             if ($fora) {
                 $saida[] = ['codigo' => $codigo, 'nome' => $c['nome'],
                     'grupo' => self::PICO_GRUPOS[strstr($codigo, '.', true)] ?? '',
-                    'mediana' => $med, 'meses' => $fora, 'oportunidade' => $oportunidade, 'risco' => $risco];
+                    'mediana' => $med, 'meses' => $fora, 'oportunidade' => $oportunidade, 'risco' => $risco,
+                    'serie' => self::serie(($c['anteriores'] ?? []) + $c['meses'])];
             }
         }
         usort($saida, static fn ($a, $b) => ($b['oportunidade'] - $b['risco']) <=> ($a['oportunidade'] - $a['risco']));
@@ -254,6 +275,15 @@ class Oportunidades
             ) as $r) {
                 $anterior[$r['conta']] = (float)$r['s'];
             }
+            // Nov–dez do ano anterior dos itens, SÓ PARA O GRÁFICO (2026-11-29).
+            $porContaAnt = [];
+            foreach (Database::todos(
+                'SELECT conta, ano, mes, valor FROM negocio_nao_recorrente_mes
+                  WHERE negocio_id = ? AND ano = ? AND mes >= 11 ORDER BY conta, ano, mes',
+                [$negocioId, $ano - 1]
+            ) as $r) {
+                $porContaAnt[$r['conta']][self::chaveMes((int)$r['ano'], (int)$r['mes'])] = (float)$r['valor'];
+            }
             // Sem a carga mensal, os totais (sem mês e sem tirar da série).
             if (!$porConta) {
                 foreach ((self::itens([$negocioId], $ano)[$negocioId]['itens'] ?? []) as $i) {
@@ -268,8 +298,20 @@ class Oportunidades
                 }
                 $comMes = !isset($meses['total']);
                 if ($comMes && $cat[2]) {
-                    foreach ($meses as $k => $v) {
+                    foreach ($meses + ($porContaAnt[$conta] ?? []) as $k => $v) {
                         $ajuste[$cat[2]][$k] = ($ajuste[$cat[2]][$k] ?? 0.0) + $v;
+                    }
+                }
+                // A série do gráfico, no sinal da DRE: nov–dez do ano anterior e todos os
+                // meses do ano até o corte (zero onde o item não teve valor).
+                $serie = [];
+                if ($comMes) {
+                    foreach ($porContaAnt[$conta] ?? [] as $k => $v) {
+                        $serie[$k] = -$v;
+                    }
+                    for ($mm = 1; $mm <= $corte; $mm++) {
+                        $k = self::chaveMes($ano, $mm);
+                        $serie[$k] = -($meses[$k] ?? 0.0);
                     }
                 }
                 $red = self::reduzidaDaConta((string)$conta);
@@ -291,6 +333,7 @@ class Oportunidades
                     // No sinal da DRE (despesa negativa): o total do ano corrente até o
                     // corte e o do ano anterior inteiro, para comparar.
                     'total' => -$total,
+                    'serie' => self::serie($serie),
                     'anterior' => isset($anterior[$conta]) ? -$anterior[$conta] : 0.0,
                     'avaliacao' => $avaliacoes[(string)$conta] ?? null,
                     'oportunidade' => $total > 0 ? $total : 0.0,
@@ -305,6 +348,7 @@ class Oportunidades
                 'chave_avaliacao' => $chave, 'avaliacao' => $avaliacoes[$chave] ?? null,
                 'linha_dre' => $p['codigo'], 'mediana' => $p['mediana'],
                 'meses' => array_map(static fn ($m) => ['ano' => $m['ano'], 'mes' => $m['mes'], 'valor' => $m['valor']], $p['meses']),
+                'serie' => $p['serie'] ?? [],
                 'oportunidade' => $p['oportunidade'], 'risco' => $p['risco'],
             ];
         }
@@ -847,6 +891,23 @@ class Oportunidades
         $por = array_values(array_filter($por, static fn ($f) => $f['total'] >= 0.5));
         usort($por, static fn ($a, $b) => $b['total'] <=> $a['total']);
         return $por;
+    }
+
+    /**
+     * Uma série mensal ('ano-mês' => valor) como lista [ano, mês, valor] em ordem, para os
+     * gráficos do quadro (2026-11-29).
+     *
+     * @return list<array{0:int,1:int,2:float}>
+     */
+    private static function serie(array $meses): array
+    {
+        ksort($meses);
+        $out = [];
+        foreach ($meses as $k => $v) {
+            [$a, $m] = array_map('intval', explode('-', (string)$k));
+            $out[] = [$a, $m, round((float)$v, 2)];
+        }
+        return $out;
     }
 
     private static function mediana(array $v): float

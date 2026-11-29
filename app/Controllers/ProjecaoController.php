@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\Json;
 use App\Services\DesafioCota;
 use App\Services\DesafioAjuste;
+use App\Services\DesafioApontamento;
 use App\Services\DesafioComentario;
 use App\Services\DesafioDrivers;
 use App\Services\Oportunidades;
@@ -185,6 +186,7 @@ class ProjecaoController
         $desafioLinhas = [];
         $desafioTributos = [];
         $desafioVisao = [];
+        $apontamentosNeg = [];
         $desafios = [];
         $escadas = [];
         $itensPessoal = [];
@@ -235,6 +237,16 @@ class ProjecaoController
             // O desafio do ADMIN nas mesmas contas (`desafio_linhas` só vem para ele).
             $desafioVisao[(int)$n['id']] = !empty($m['desafio_linhas'])
                 ? self::propostaDaVisao($m['desafio_linhas'], $m['desafio_tributos_dre'] ?? null) : [];
+            // Os APONTAMENTOS do desafio por negócio (2026-11-29): o desafio na visão do ano
+            // com e sem eles, o considerado e quantos são — o quadro da Copérdia × 2%.
+            if (!empty($m['desafio_linhas'])) {
+                $apontamentosNeg[(int)$n['id']] = [
+                    'visao' => $m['desafio_visao'], 'visao_padrao' => $m['desafio_visao_padrao'],
+                    'considerado' => array_sum((array)$m['desafio_considerados']),
+                    'apontado' => array_sum(array_map(static fn ($l) => array_sum(array_column($l, 'valor')), (array)$m['desafio_apontamentos'])),
+                    'apontamentos' => array_sum(array_map('count', (array)$m['desafio_apontamentos'])),
+                ];
+            }
             if (isset($m['desafio']['desafio'])) {
                 $desafios[(int)$n['id']] = $m['desafio']['desafio'];
                 $escadas[(int)$n['id']] = $m['desafio']['escada'] ?? null;
@@ -348,6 +360,7 @@ class ProjecaoController
             'desafio_linhas' => $desafioLinhas ? self::somarLinhasDesafio($desafioLinhas) : [],
             'desafio_lancados' => [],
             'desafio_tributos_dre' => $desafioLinhas ? Reforma::somarComoEComoFica($desafioTributos) : null,
+            'desafio_apontamentos_negocios' => $apontamentosNeg ?: (object)[],
             // Por negócio, os totais do quadro único (itens + eventos pontuais).
             'oportunidades_negocios' => $oportunidades,
             // Por negócio, o montante do estoque (perdas, acerto, parados).
@@ -508,6 +521,18 @@ class ProjecaoController
         // conta a conta, pelo mesmo motor da proposta (`DesafioAjuste`).
         $lancDesafio = DesafioAjuste::lancados($negocioId, $ano + 1);
         $linhasDesafio = Projecao::aplicar($linhas, $lancDesafio, $cresc, $taxaPc, $fixos, Projecao::acompanhamReceitaNoDesafio());
+        // E, desde 2026-11-29, com os APONTAMENTOS do desafio (`DesafioApontamento`): cada
+        // conta apontada vale o desafio sem ela + Σ(valor apontado × % a considerar). O
+        // desafio sem os apontamentos fica guardado para o quadro mostrar de onde partiu.
+        $linhasDesafioPadrao = $linhasDesafio;
+        $consDesafio = $filialId ? [] : DesafioApontamento::considerados($negocioId, $ano + 1);
+        if ($consDesafio) {
+            $linhasBase = $linhas;
+            $linhasDesafio = DesafioApontamento::aplicarNoDesafio(
+                static fn (array $lanc) => Projecao::aplicar($linhasBase, $lanc, $cresc, $taxaPc, $fixos, Projecao::acompanhamReceitaNoDesafio()),
+                $linhasDesafio, $lancDesafio, $consDesafio, $taxaPc
+            );
+        }
         $linhas = $modo === 'FILIAL' && $filiais
             ? Projecao::somarFiliais($linhas, $propostasFilial, $fixos)
             : Projecao::aplicar($linhas, $this->lancados($projId), $cresc, $taxaPc, $fixos);
@@ -623,7 +648,7 @@ class ProjecaoController
             ),
             // O desafio da Controladoria para o ano da proposta, ao lado do que a
             // proposta dá hoje. Só leitura.
-            'desafio' => $this->desafioDoNegocio($negocioId, $ano + 1, $linhas, $linhasDesafio, $driver, $lancDesafio,
+            'desafio' => $this->desafioDoNegocio($negocioId, $ano + 1, $linhas, $linhasDesafio, $driver, $lancDesafio + $consDesafio,
                 $visaoEscada, self::cbsProposta($tribDre), self::cbsProposta($tribDreDesafio)),
             // De onde veio a Receita de Vendas padrão (driver de volume ou premissas).
             'driver' => $driver,
@@ -656,7 +681,8 @@ class ProjecaoController
             'atualizado_em' => $proj['atualizado_em'] ?? null,
             'atualizado_por' => $proj['atualizado_por_nome'] ?? null,
             'linhas' => $linhas,
-        ] + $this->colunaDesafio($linhasDesafio, $lancDesafio, $tributacao, $corte, $filialId ? 0 : $negocioId, $ano + 1);
+        ] + $this->colunaDesafio($linhasDesafio, $lancDesafio, $tributacao, $corte, $filialId ? 0 : $negocioId, $ano + 1,
+            $linhasDesafioPadrao, $consDesafio, $ano);
     }
 
     /**
@@ -665,15 +691,27 @@ class ProjecaoController
      * para os administradores"). Para os demais a resposta nem as traz.
      */
     private function colunaDesafio(array $linhasDesafio, array $lancados, ?array $tributacao, int $corte,
-        int $negocioId = 0, int $anoPlan = 0): array
+        int $negocioId = 0, int $anoPlan = 0, ?array $linhasPadrao = null, array $considerados = [], int $ano = 0): array
     {
         if ((Auth::usuario()['perfil'] ?? '') !== 'ADMIN') {
             return [];
         }
+        $tributos = Reforma::comoEComoFica($linhasDesafio, $tributacao, $corte);
+        $linhasPadrao ??= $linhasDesafio;
         return [
             'desafio_linhas' => $linhasDesafio,
-            'desafio_lancados' => array_keys($lancados),
-            'desafio_tributos_dre' => Reforma::comoEComoFica($linhasDesafio, $tributacao, $corte),
+            'desafio_lancados' => array_values(array_unique(array_merge(array_keys($lancados), array_keys($considerados)))),
+            'desafio_tributos_dre' => $tributos,
+            // Os APONTAMENTOS do desafio (2026-11-29): por conta, a lista; e o desafio na
+            // visão do ano com e sem eles (receita, resultado), para o quadro e o Corporativo.
+            'desafio_apontamentos' => $negocioId ? DesafioApontamento::doNegocio($negocioId, $anoPlan) : (object)[],
+            'desafio_considerados' => $considerados ?: (object)[],
+            'desafio_visao' => self::propostaDaVisao($linhasDesafio, $tributos),
+            'desafio_visao_padrao' => self::propostaDaVisao($linhasPadrao,
+                $linhasPadrao === $linhasDesafio ? $tributos : Reforma::comoEComoFica($linhasPadrao, $tributacao, $corte)),
+            // A série mensal de cada linha (dois anos antes e o ano até o corte), para os
+            // gráficos dos apontamentos e das oportunidades.
+            'desafio_historico' => $negocioId && $ano ? DesafioApontamento::historico($negocioId, $ano, $corte) : (object)[],
             // Os comentários das células do Desafio (cliente, 2026-11-29), por código de
             // conta. Só no negócio: a filial não tem coluna Desafio.
             'desafio_comentarios' => $negocioId ? DesafioComentario::doNegocio($negocioId, $anoPlan) : (object)[],
@@ -759,7 +797,7 @@ class ProjecaoController
         $trib = Oportunidades::tributos([$negocioId], $anoPlan - 1)[$negocioId] ?? null;
         $escada = self::escadaDoDesafio($linhasDesafio, $linhas, $visaoAno, $cbsProp, $cbsDes);
         // O desafio da coluna da DRE (2026-11-25) já está nas linhas: o cartão só
-        // diz se houve lançamento da administração.
+        // diz se houve lançamento da administração — ou apontamento (2026-11-29).
         $desafio['ajustado'] = (bool)$lancDesafio;
         $desafio['pis_cofins'] = self::pisCofinsSobre($desafio['receita_bruta'], $trib);
         $prop['pis_cofins'] = self::pisCofinsSobre($prop['receita_bruta'], $trib);
@@ -1661,6 +1699,112 @@ class ProjecaoController
         DesafioComentario::criar($negocioId, $anoPlan, (int)$conta['id'], $texto,
             (string)($corpo['origem'] ?? 'ADMIN'), (int)$u['id']);
         Json::ok(['desafio_comentarios' => DesafioComentario::doNegocio($negocioId, $anoPlan) ?: (object)[]]);
+    }
+
+    /**
+     * APONTAMENTO DO DESAFIO (cliente, 2026-11-29): `acao` = criar | editar | excluir. Só ADMIN,
+     * com a coluna Desafio à vista (a mesma regra dos comentários). Muda só a coluna Desafio
+     * daquele negócio — nunca o que o negócio lançou — e responde com a tela inteira, porque o
+     * desafio, o resultado e a margem andam juntos.
+     *
+     * Com `meses` (os meses marcados no gráfico), o valor apontado sai deles, aqui, e não do que
+     * a tela mandou: o quanto os meses marcados passam do padrão (`DesafioApontamento::valorDosMeses`).
+     */
+    public function gravarApontamentoDesafio(): void
+    {
+        $u = Auth::exigirLogin();
+        if (($u['perfil'] ?? '') !== 'ADMIN' || !ConfiguracaoController::analisesLiberadas()) {
+            Json::erro('Os apontamentos do desafio são dos administradores, com o modo apresentação desligado.', 403);
+        }
+        $corpo = Json::corpo();
+        $fech = Database::um('SELECT * FROM dre_fechamento ORDER BY ano DESC LIMIT 1');
+        if (!$fech) {
+            Json::erro('Nenhuma DRE carregada.', 409);
+        }
+        $ano = (int)$fech['ano'];
+        $corte = (int)$fech['mes_fechado_ate'];
+        $acao = (string)($corpo['acao'] ?? 'criar');
+        $existente = null;
+        if ($acao === 'editar' || $acao === 'excluir') {
+            $existente = DesafioApontamento::um((int)($corpo['id'] ?? 0));
+            if (!$existente || $existente['ano'] !== $ano + 1) {
+                Json::erro('Apontamento não encontrado.', 404);
+            }
+            if ($acao === 'excluir') {
+                DesafioApontamento::excluir($existente['id']);
+                $this->responderComATela($existente['negocio_id'], $ano, $corte, 0);
+                return;
+            }
+        }
+        $negocioId = $existente['negocio_id'] ?? (int)($corpo['negocio_id'] ?? 0);
+        if (!Database::um('SELECT id FROM negocio WHERE id = ?', [$negocioId])) {
+            Json::erro('Negócio não encontrado.', 404);
+        }
+        $codigo = $existente['codigo'] ?? trim((string)($corpo['conta'] ?? ''));
+        $conta = Database::um('SELECT * FROM dre_conta WHERE codigo = ?', [$codigo]);
+        if (!$conta) {
+            Json::erro('Conta não encontrada.', 404);
+        }
+        if (!Projecao::editavel($conta)) {
+            Json::erro('Esta linha é a soma das subcontas: aponte nas linhas de baixo.', 422);
+        }
+        $titulo = trim((string)($corpo['titulo'] ?? ''));
+        if ($titulo === '') {
+            Json::erro('Escreva o apontamento.', 422);
+        }
+        if (mb_strlen($titulo) > DesafioApontamento::MAX_TITULO) {
+            Json::erro('Apontamento longo demais: até ' . DesafioApontamento::MAX_TITULO . ' caracteres (o resto vai na justificativa).', 422);
+        }
+        $justificativa = trim(str_replace("\r\n", "\n", (string)($corpo['justificativa'] ?? '')));
+        if (mb_strlen($justificativa) > DesafioApontamento::MAX_JUSTIFICATIVA) {
+            Json::erro('Justificativa longa demais: até ' . DesafioApontamento::MAX_JUSTIFICATIVA . ' caracteres.', 422);
+        }
+        $confianca = strtoupper((string)($corpo['confianca'] ?? 'MEDIA'));
+        if (!isset(DesafioApontamento::CONFIANCA[$confianca])) {
+            Json::erro('Confiança inválida: Alta, Média ou Baixa.', 422);
+        }
+        $pctBruto = $corpo['pct'] ?? null;
+        if ($pctBruto === null || $pctBruto === '') {
+            $pct = DesafioApontamento::CONFIANCA[$confianca];
+        } elseif (!is_numeric($pctBruto) || (float)$pctBruto < 0 || (float)$pctBruto > 100) {
+            Json::erro('O % a considerar vai de 0 a 100.', 422);
+        } else {
+            $pct = (float)$pctBruto;
+        }
+        $meses = DesafioApontamento::lerMeses($corpo['meses'] ?? null);
+        if ($meses === null) {
+            Json::erro('Meses inválidos (formato 2026-03).', 422);
+        }
+        if ($meses) {
+            // O valor sai dos meses marcados, na série que o apontamento mostra.
+            $serie = $existente['serie']['pontos'] ?? null;
+            $serie ??= DesafioApontamento::historico($negocioId, $ano, $corte)[$codigo] ?? [];
+            $calc = DesafioApontamento::valorDosMeses($serie, $meses);
+            if (!$calc) {
+                Json::erro('Marque meses que estão no gráfico e deixe ao menos um sem marcar, para dar o padrão.', 422);
+            }
+            $valor = $calc['valor'];
+        } else {
+            $bruto = $corpo['valor'] ?? null;
+            if (!is_numeric($bruto)) {
+                Json::erro('Informe o valor apontado (positivo melhora o resultado) ou marque os meses no gráfico.', 422);
+            }
+            $valor = (float)$bruto;
+        }
+        // Rateios e depreciação carregada são travados também no desafio.
+        $tela = $this->montar($negocioId, $ano, $corte, 0);
+        $linha = array_column($tela['desafio_linhas'] ?? [], null, 'codigo')[$codigo] ?? null;
+        if (!$linha || !empty($linha['proposta_travada'])) {
+            Json::erro('Esta linha é travada (rateio ou depreciação carregada) e não recebe apontamento.', 422);
+        }
+        $dados = ['titulo' => $titulo, 'justificativa' => $justificativa, 'valor' => $valor, 'confianca' => $confianca,
+            'pct' => $pct, 'meses' => $meses, 'origem' => 'ADMIN'];
+        if ($existente) {
+            DesafioApontamento::editar($existente['id'], $dados);
+        } else {
+            DesafioApontamento::criar($negocioId, $ano + 1, (int)$conta['id'], $dados, (int)$u['id']);
+        }
+        $this->responderComATela($negocioId, $ano, $corte, 0);
     }
 
     public function gravarAvaliacao(): void
