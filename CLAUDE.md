@@ -402,7 +402,8 @@ laranja do padrão, sinal da DRE (despesa para baixo), R$ mil ou R$ milhões (�
 + `dre_valor`, que manda onde existe). **Quadro "Apontamentos do desafio" LOGO ABAIXO DA DRE**
 (`cartaoApontamentos`; "coloque esse quadro logo abaixo da DRE"): cada linha apontável com desafio
 padrão, nº, apontado, considerado, desafio da conta e situação — "✓ considerado ok: …" quando os
-apontamentos da linha têm valor zero (é assim que se registra a linha analisada e ok); no pé, o
+apontamentos da linha têm valor zero e título "Considerado ok…" (é assim que se registra a linha
+analisada e ok; o de valor zero "A avaliar…" aparece pelo título, como pendência); no pé, o
 resultado líquido e a margem do desafio sem → com os apontamentos. **No Corporativo**, o quadro da
 **Copérdia × 2%** (`cartaoApontamentosCorporativo`, `desafio_apontamentos_negocios`): por negócio a
 receita líquida e o resultado do desafio sem e com, e meta 2% da receita líquida, resultado e

@@ -7753,8 +7753,10 @@ async function provasEstoque(page, largura) {
     const box = document.querySelector('#projecao-estoque');
     // Logo abaixo da DRE: entre o bloco e a tabela, só o rodapé da própria tabela.
     // Desde 2026-11-19 a DRE (tabela + rodapé) mora em #projecao-dre-bloco, o que vai
-    // para a impressão; o cartão do estoque vem logo depois dele.
-    const ant = box?.previousElementSibling;
+    // para a impressão; o cartão do estoque vem logo depois dele — depois do quadro dos
+    // apontamentos do desafio, que desde 2026-11-29 fica "logo abaixo da DRE" (só ADMIN).
+    let ant = box?.previousElementSibling;
+    if (ant && ant.classList.contains('painel-apontamentos')) ant = ant.previousElementSibling;
     return {
       depoisDaDre: ant?.id === 'projecao-dre-bloco' && ant.lastElementChild?.tagName === 'P'
         && !!ant.querySelector('.tabela-projecao'),

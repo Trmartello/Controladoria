@@ -1444,10 +1444,14 @@ const SecaoProjecao = {
       tn += lista.length;
       ta += ap;
       tc += c;
-      const ok = lista.length && lista.every((a) => Math.abs(Number(a.valor)) < 0.5);
+      // "✓ considerado ok" só quando todos os apontamentos da linha são de valor zero e dizem
+      // "Considerado ok"; os de valor zero "A avaliar" aparecem pelo título.
+      const zero = (a) => Math.abs(Number(a.valor)) < 0.5;
+      const ehOk = (a) => zero(a) && /^considerado ok/i.test(a.titulo);
+      const ok = lista.length && lista.every(ehOk);
       const situacao = !lista.length ? '<span class="text-muted">— sem análise</span>'
-        : ok ? `<span class="ap-ok">✓ considerado ok: ${Modal.esc(lista.map((a) => a.titulo).join('; '))}</span>`
-          : Modal.esc(lista.filter((a) => Math.abs(Number(a.valor)) >= 0.5).map((a) => a.titulo).join('; '));
+        : ok ? `<span class="ap-ok">✓ ${Modal.esc(lista.map((a) => a.titulo.replace(/^considerado ok:?\s*/i, '')).join('; ')).replace(/^/, 'considerado ok: ')}</span>`
+          : Modal.esc(lista.filter((a) => !ehOk(a)).map((a) => a.titulo).join('; '));
       return `<tr data-ap-linha="${Modal.esc(x.codigo)}" class="ap-linha-clicavel" title="Abrir os apontamentos de ${Modal.esc(x.codigo)}">
         <td>${Modal.esc(x.codigo)} ${Modal.esc(this.nomeDaConta(x.codigo))}</td>
         <td class="text-end">${this.moeda(Number(x.proposta) - c)}</td>
