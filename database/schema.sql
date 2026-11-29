@@ -1395,3 +1395,23 @@ CREATE TABLE IF NOT EXISTS diretriz_valor (
   atualizado_em  DATETIME NOT NULL,
   PRIMARY KEY (ano, chave)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- COMENTÁRIOS NA COLUNA DESAFIO (cliente, 2026-11-29: "assim como numa planilha de Excel, você
+-- pode colocar os comentários […] o porquê que aquele número está sendo sugerido"). Um ou mais
+-- por célula (negócio, ano do desafio, conta), com autor e data; só administradores leem e
+-- escrevem, como a própria coluna. `origem` = SUGESTAO quando o texto veio do mapeamento de
+-- oportunidades aplicado pelo administrador. Não é lançamento de negócio: não muda número nenhum.
+CREATE TABLE IF NOT EXISTS desafio_comentario (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  negocio_id  INT NOT NULL,
+  ano         SMALLINT NOT NULL,
+  conta_id    INT NOT NULL,
+  texto       TEXT NOT NULL,
+  origem      ENUM('ADMIN','SUGESTAO') NOT NULL DEFAULT 'ADMIN',
+  autor_id    INT NULL,
+  criado_em   DATETIME NOT NULL,
+  KEY idx_dc_celula (negocio_id, ano, conta_id, criado_em),
+  CONSTRAINT fk_dc_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id) ON DELETE CASCADE,
+  CONSTRAINT fk_dc_conta FOREIGN KEY (conta_id) REFERENCES dre_conta(id) ON DELETE CASCADE,
+  CONSTRAINT fk_dc_autor FOREIGN KEY (autor_id) REFERENCES usuario(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

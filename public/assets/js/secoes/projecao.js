@@ -851,6 +851,9 @@ const SecaoProjecao = {
    * negócio e no Corporativo/agrupamento (somada, só leitura — cliente, 2026-11-27),
    * não na filial nem no dossiê.
    */
+  /** As origens da proposta que são lançamento do negócio (valor, % ou nas filiais). */
+  ORIGENS_LANCADAS: ['VALOR', 'PERCENTUAL', 'FILIAIS'],
+
   temColunaDesafio(d) {
     // Com o modo apresentação ligado (Cadastros › Configurações) a coluna some, para
     // a DRE ir ao telão sem o desafio da administração (cliente, 2026-11-26), salvo se
@@ -865,7 +868,7 @@ const SecaoProjecao = {
     if (!this.temColunaDesafio(d)) return '';
     return `<th class="text-end coluna-desafio-th" title="${d.corporativo
       ? 'Soma do desafio dos negócios selecionados — só leitura; lance no negócio'
-      : 'Só os administradores veem e lançam esta coluna'}">Desafio<br><span class="fw-normal text-muted small">${d.ano_planejamento} · ${d.corporativo ? 'soma' : 'adm.'}</span></th>`;
+      : 'Só os administradores veem e lançam esta coluna. Botão direito numa célula: comentar.'}">Desafio<br><span class="fw-normal text-muted small">${d.ano_planejamento} · ${d.corporativo ? 'soma' : 'adm.'}</span></th>`;
   },
 
   /**
@@ -878,6 +881,11 @@ const SecaoProjecao = {
    * abaixo de R$ 1 é arredondamento e não marca.
    */
   marcaDesafio(l, dl) {
+    // Só onde o NEGÓCIO alterou a proposta, em valor ou % — no negócio ou nas filiais
+    // (cliente, 2026-11-29: "essa diferença só pode ser marcada quando o valor da proposta
+    // do negócio foi alterado percentualmente ou nominalmente. Aí devemos comparar com o
+    // desafio"). A proposta por omissão (projeção, premissa, diretriz) não marca.
+    if (!this.ORIGENS_LANCADAS.includes(l.proposta_origem)) return { cls: '', dica: '' };
     const prop = Number(l.proposta), desf = Number(dl.proposta);
     if (!Number.isFinite(prop) || !Number.isFinite(desf)) return { cls: '', dica: '' };
     const dif = desf - prop;
@@ -895,6 +903,27 @@ const SecaoProjecao = {
    */
   celulaDesafio(d, l, dl, linhasDesafio, lancados, CALCULADAS) {
     if (!dl) return '<td class="text-end small text-muted celula-desafio-td"></td>';
+    return this.comMarcaComentario(d, l, this.celulaDesafioSemComentario(d, l, dl, linhasDesafio, lancados, CALCULADAS));
+  },
+
+  /**
+   * Os COMENTÁRIOS da célula do Desafio (cliente, 2026-11-29: "assim como numa planilha de
+   * Excel"; prévia aprovada): o `<td>` ganha `data-desafio-celula` (para o botão direito abrir
+   * a janela) e, com comentário, o triângulo no canto (`.marca-comentario`, clicável) — o
+   * balão sai ao passar o mouse (`mostrarBalaoComentario`). Só no negócio: o Corporativo
+   * soma os negócios e não comenta.
+   */
+  comMarcaComentario(d, l, td) {
+    if (d.corporativo || l.percentual) return td;
+    const lista = (d.desafio_comentarios || {})[l.codigo] || [];
+    const marca = lista.length
+      ? `<button type="button" class="marca-comentario d-print-none" data-comentario-abre="${Modal.esc(l.codigo)}"
+          aria-label="${lista.length} comentário${lista.length === 1 ? '' : 's'} do desafio: abrir"></button>` : '';
+    return td.replace(/^<td class="([^"]*)"/, (m, cls) => `<td class="${cls}${lista.length ? ' tem-comentario' : ''}" data-desafio-celula="${Modal.esc(l.codigo)}"`)
+      .replace(/<\/td>$/, `${marca}</td>`);
+  },
+
+  celulaDesafioSemComentario(d, l, dl, linhasDesafio, lancados, CALCULADAS) {
     // No Corporativo/agrupamento a coluna é a soma dos negócios: só leitura.
     const editavel = !d.corporativo && l.nivel === 2 && !l.percentual && !l.informativa && !dl.proposta_travada
       && dl.proposta !== null && dl.proposta !== undefined;
@@ -917,6 +946,127 @@ const SecaoProjecao = {
       txt = dl.proposta === null || dl.proposta === undefined ? '—' : this.moeda(dl.proposta);
     }
     return `<td class="text-end celula-desafio-td ${l.nivel === 1 ? 'fw-bold' : 'text-muted'}" data-desafio-conta="${Modal.esc(l.codigo)}">${txt}</td>`;
+  },
+
+  /** Comentar o Desafio: administrador, no negócio (não no Corporativo nem na filial). */
+  podeComentarDesafio() {
+    const d = this.dados;
+    return !!(d && this.temColunaDesafio(d) && !d.corporativo && this.negocioId);
+  },
+
+  /** Data e hora do banco (AAAA-MM-DD HH:MM:SS) em dd/mm/aaaa hh:mm. */
+  quandoComentario(em) {
+    const m = String(em || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : String(em || '');
+  },
+
+  /** O texto do comentário, escapado, com as quebras de linha. */
+  textoComentario(t) {
+    return Modal.esc(t).replace(/\n/g, '<br>');
+  },
+
+  /** O nome da linha da DRE pelo código (para o título do balão e da janela). */
+  nomeDaConta(codigo) {
+    const l = (this.dados.linhas || []).find((x) => x.codigo === codigo);
+    return l ? l.nome : codigo;
+  },
+
+  /** O balão do comentário ao passar o mouse (os dois mais recentes; a janela tem todos). */
+  mostrarBalaoComentario(td) {
+    this.esconderBalaoComentario();
+    const codigo = td.dataset.desafioCelula;
+    const lista = (this.dados.desafio_comentarios || {})[codigo] || [];
+    if (!lista.length) return;
+    const ultimos = lista.slice(-2);
+    const b = document.createElement('div');
+    b.className = 'balao-desafio';
+    b.setAttribute('role', 'tooltip');
+    b.innerHTML = `<div class="b-tit">Desafio ${Modal.esc(this.dados.ano_planejamento)} · ${Modal.esc(this.nomeDaConta(codigo))} (${Modal.esc(codigo)})</div>
+      ${ultimos.map((c) => `<div class="b-item${c.origem === 'SUGESTAO' ? ' b-sugestao' : ''}">
+        <div class="b-quem">${Modal.esc(c.autor || 'Sem usuário')} · ${this.quandoComentario(c.em)}${c.origem === 'SUGESTAO' ? ' · <em>sugestão aplicada</em>' : ''}</div>
+        <div class="b-texto">${this.textoComentario(c.texto)}</div></div>`).join('')}
+      <div class="b-pe">${lista.length} comentário${lista.length === 1 ? '' : 's'} nesta célula · clique no triângulo para abrir</div>`;
+    document.body.appendChild(b);
+    const r = td.getBoundingClientRect();
+    const larg = b.offsetWidth;
+    const alt = b.offsetHeight;
+    let esq = r.left - larg - 12;
+    if (esq < 8) esq = Math.min(window.innerWidth - larg - 8, r.right + 12);
+    let topo = r.top - 8;
+    if (topo + alt > window.innerHeight - 8) topo = Math.max(8, r.bottom - alt + 8);
+    b.style.left = `${window.scrollX + esq}px`;
+    b.style.top = `${window.scrollY + topo}px`;
+    this.balao = b;
+    this.balaoAlvo = td;
+  },
+
+  esconderBalaoComentario() {
+    if (this.balao) this.balao.remove();
+    this.balao = null;
+    this.balaoAlvo = null;
+  },
+
+  /**
+   * A janela dos comentários de uma célula do Desafio: o histórico (autor, data, a marca da
+   * sugestão aplicada, excluir) e um comentário novo. Não muda número nenhum.
+   */
+  abrirComentarios(codigo) {
+    if (!this.podeComentarDesafio()) return;
+    this.esconderBalaoComentario();
+    document.getElementById('janela-comentario-desafio')?.remove();
+    const d = this.dados;
+    const dl = (d.desafio_linhas || []).find((x) => x.codigo === codigo);
+    const l = (d.linhas || []).find((x) => x.codigo === codigo);
+    const lista = (d.desafio_comentarios || {})[codigo] || [];
+    const nomeNeg = (document.querySelector('#projecao-negocio')?.selectedOptions[0]?.textContent || '').trim();
+    const fundo = document.createElement('div');
+    fundo.id = 'janela-comentario-desafio';
+    fundo.className = 'fundo-comentario-desafio';
+    fundo.innerHTML = `<div class="janela-comentario" role="dialog" aria-modal="true" aria-labelledby="jc-titulo">
+      <div class="jc-cab"><div><div class="jc-titulo" id="jc-titulo">Comentários do Desafio ${Modal.esc(d.ano_planejamento)}</div>
+        <div class="jc-sub">${Modal.esc(nomeNeg)} · ${Modal.esc(codigo)} ${Modal.esc(this.nomeDaConta(codigo))}${dl && dl.proposta !== null && dl.proposta !== undefined
+    ? ` · desafio ${this.moeda(dl.proposta)}` : ''}${l && l.proposta !== null && l.proposta !== undefined ? ` · proposta ${this.moeda(l.proposta)}` : ''}</div></div>
+        <button type="button" class="btn-close" data-jc-fechar aria-label="Fechar"></button></div>
+      <div class="jc-corpo">
+        ${lista.length ? lista.map((c) => `<div class="jc-item${c.origem === 'SUGESTAO' ? ' jc-sugestao' : ''}" data-comentario-id="${c.id}">
+          <div class="jc-quem"><strong>${Modal.esc(c.autor || 'Sem usuário')}</strong> · ${this.quandoComentario(c.em)}${c.origem === 'SUGESTAO' ? ' · <em>sugestão aplicada</em>' : ''}
+            <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-danger" data-jc-excluir="${c.id}">excluir</button></div>
+          <div>${this.textoComentario(c.texto)}</div></div>`).join('')
+    : '<p class="text-muted small mb-3" data-jc-vazio>Nenhum comentário nesta célula ainda.</p>'}
+        <label class="jc-rotulo" for="jc-texto">Novo comentário</label>
+        <textarea id="jc-texto" class="form-control" rows="4" maxlength="4000"
+          placeholder="Escreva aqui o porquê do valor, as contas e o parâmetro usados…"></textarea>
+        <div class="jc-erro text-danger small mt-1 d-none" data-jc-erro></div>
+        <div class="d-flex gap-2 justify-content-end mt-3">
+          <button type="button" class="btn btn-outline-secondary" data-jc-fechar>Cancelar</button>
+          <button type="button" class="btn btn-verde" data-jc-salvar>Salvar comentário</button></div>
+        <div class="small text-muted mt-2">Só administradores veem. O comentário não muda nenhum número: o valor do desafio continua na célula.</div>
+      </div></div>`;
+    document.body.appendChild(fundo);
+    const fechar = () => { fundo.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (ev) => { if (ev.key === 'Escape') fechar(); };
+    document.addEventListener('keydown', esc);
+    const erro = (m) => { const e = fundo.querySelector('[data-jc-erro]'); e.textContent = m; e.classList.toggle('d-none', !m); };
+    const enviar = async (corpo) => {
+      const r = await App.api('/api/projecao/desafio-comentario', corpo);
+      this.dados = { ...this.dados, desafio_comentarios: r.desafio_comentarios || {} };
+      this.repintarProposta(document.getElementById('secao-projecao'));
+    };
+    fundo.addEventListener('click', async (ev) => {
+      if (ev.target === fundo || ev.target.closest('[data-jc-fechar]')) { fechar(); return; }
+      const ex = ev.target.closest('[data-jc-excluir]');
+      if (ex) {
+        if (!confirm('Excluir este comentário? O número do desafio não muda.')) return;
+        try { await enviar({ acao: 'excluir', id: Number(ex.dataset.jcExcluir) }); fechar(); this.abrirComentarios(codigo); } catch (e) { erro(e.message); }
+        return;
+      }
+      if (ev.target.closest('[data-jc-salvar]')) {
+        const texto = fundo.querySelector('#jc-texto').value.trim();
+        if (!texto) { erro('Escreva o comentário.'); return; }
+        try { await enviar({ negocio_id: this.negocioId, conta: codigo, texto }); fechar(); } catch (e) { erro(e.message); }
+      }
+    });
+    setTimeout(() => fundo.querySelector('#jc-texto')?.focus(), 0);
   },
 
   /** A visão que está na tela: linhas e premissas do negócio ou da filial. */
@@ -3167,6 +3317,28 @@ const SecaoProjecao = {
       tabela.addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-abre-reduzidas]');
         if (b) this.alternarReduzidas(b.dataset.abreReduzidas, b);
+        // O triângulo do comentário do Desafio abre a janela com o histórico.
+        const c = ev.target.closest('[data-comentario-abre]');
+        if (c) {
+          ev.preventDefault();
+          this.abrirComentarios(c.dataset.comentarioAbre);
+        }
+      });
+      // Botão direito numa célula do Desafio: comentar, como "Inserir comentário" no Excel.
+      tabela.addEventListener('contextmenu', (ev) => {
+        const td = ev.target.closest('td[data-desafio-celula]');
+        if (!td || !this.podeComentarDesafio()) return;
+        ev.preventDefault();
+        this.abrirComentarios(td.dataset.desafioCelula);
+      });
+      // O balão do comentário ao passar o mouse na célula comentada.
+      tabela.addEventListener('mouseover', (ev) => {
+        const td = ev.target.closest('td.tem-comentario[data-desafio-celula]');
+        if (td && td !== this.balaoAlvo) this.mostrarBalaoComentario(td);
+      });
+      tabela.addEventListener('mouseout', (ev) => {
+        const td = ev.target.closest('td.tem-comentario[data-desafio-celula]');
+        if (td && !td.contains(ev.relatedTarget)) this.esconderBalaoComentario();
       });
     }
     const imprimir = el.querySelector('#projecao-imprimir-dre');

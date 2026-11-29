@@ -5147,3 +5147,39 @@ body.diagnostico-leitura #secao-swot .ver-mais { display: none !important; }
 body.diagnostico-leitura #secao-cenario .cabecalho-coluna h2,
 body.diagnostico-leitura #secao-swot .cabecalho-coluna h2 { font-size: 1.1rem; }
 body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .95rem; }
+
+/* ===== Comentários na coluna Desafio (cliente, 2026-11-29; prévia aprovada) =====
+   Triângulo no canto da célula comentada (como no Excel), balão ao passar o mouse e janela
+   com o histórico ao clicar no triângulo (ou botão direito na célula). Só administradores. */
+.tabela-projecao td.celula-desafio-td { position: relative; }
+.tabela-projecao td.celula-desafio-td .marca-comentario { position: absolute; top: 0; right: 0; width: 14px; height: 14px;
+  padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 3; }
+.tabela-projecao td.celula-desafio-td .marca-comentario::after { content: ''; position: absolute; top: 0; right: 0;
+  border-style: solid; border-width: 0 11px 11px 0; border-color: transparent #b85a0e transparent transparent; }
+.tabela-projecao td.celula-desafio-td .marca-comentario:focus-visible { outline: 2px solid #00a356; outline-offset: 1px; }
+.balao-desafio { position: absolute; z-index: 2000; width: 470px; max-width: calc(100vw - 16px); background: #fff;
+  border: 1px solid #c9d6cf; border-left: 5px solid #00a356; border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 59, 45, .22);
+  padding: 12px 16px; font-size: 15px; line-height: 1.4; color: #1b3d2d; pointer-events: none; }
+.balao-desafio .b-tit { font-weight: 700; color: #003b2d; font-size: 16px; margin-bottom: 6px; }
+.balao-desafio .b-item { border-top: 1px solid #e3ebe6; padding-top: 6px; margin-top: 6px; }
+.balao-desafio .b-item:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+.balao-desafio .b-quem { color: #5f746e; font-size: 13px; }
+.balao-desafio .b-texto { max-height: 14em; overflow: hidden; }
+.balao-desafio .b-pe { color: #5f746e; font-size: 13px; border-top: 1px solid #e3ebe6; margin-top: 8px; padding-top: 6px; }
+.fundo-comentario-desafio { position: fixed; inset: 0; background: rgba(0, 40, 30, .45); z-index: 3000;
+  display: flex; align-items: center; justify-content: center; padding: 16px; }
+.janela-comentario { width: 760px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto; background: #fff;
+  border-radius: 10px; box-shadow: 0 18px 40px rgba(0, 0, 0, .3); font-size: 16px; color: #1b3d2d; }
+.janela-comentario .jc-cab { background: #e4f4ea; padding: 14px 20px; border-bottom: 1px solid #bfe6cf;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.janela-comentario .jc-titulo { font-weight: 700; font-size: 19px; color: #003b2d; }
+.janela-comentario .jc-sub { color: #3d5a52; font-size: 14px; }
+.janela-comentario .jc-corpo { padding: 16px 20px; }
+.janela-comentario .jc-item { border-left: 4px solid #8fc2a6; background: #fafcfb; padding: 10px 12px; border-radius: 6px;
+  margin-bottom: 10px; white-space: normal; }
+.janela-comentario .jc-item.jc-sugestao { border-left-color: #00a356; background: #f7fbf8; }
+.janela-comentario .jc-quem { font-size: 13px; color: #5f746e; margin-bottom: 4px; }
+.janela-comentario .jc-quem strong { color: #003b2d; }
+.janela-comentario .jc-rotulo { font-weight: 700; color: #235630; font-size: 15px; margin-top: 4px; }
+.janela-comentario textarea { border-color: #8fc2a6; margin-top: 6px; }
+@media print { .balao-desafio, .fundo-comentario-desafio { display: none !important; } }
