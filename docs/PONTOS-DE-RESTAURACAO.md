@@ -39,7 +39,8 @@ confira se a carga/estrutura precisa de algum ajuste manual (nenhum dado lançad
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #173 | 2026-11-27 | DRE nas cores da marca: zebra verde-clara, borda verde no hover, setinhas verdes e a coluna Desafio em verde (sem o azul) | `b722f813ed` | (no PR seguinte) | — |
+| #174 | 2026-11-29 | Só documentação: regra permanente da distribuição dos rateios ao vivo | `be01f7617d` | (no PR seguinte) | — |
+| #173 | 2026-11-27 | DRE nas cores da marca: zebra verde-clara, borda verde no hover, setinhas verdes e a coluna Desafio em verde (sem o azul) | `b722f813ed` | `be01f7617d` | — |
 | #172 | 2026-11-27 | Rateio corporativo administrativo (16.1): planilha de 27/11, −R$ 36.619.882,83 (14 centros mudaram; +R$ 394.154,50 de resultado) | `2e8c94ef5c` | `b722f813ed` | rateio_adm_2027.php |
 | #171 | 2026-11-27 | Rateio corporativo negócio (14.3): planilha de 27/11, −R$ 36.944.068,77 (seis centros mudaram; +R$ 734.641 de resultado) | `d4ef48d039` | `2e8c94ef5c` | rateio_negocios_2027.php |
 | #170 | 2026-11-27 | "Resultado 2026 × 2027": quadro do ano e cartão do desafio num só no negócio (visão sintética e detalhada); as duas colunas comparadas destacadas | `a51cdb24d4` | `d4ef48d039` | — |

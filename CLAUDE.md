@@ -25,6 +25,19 @@ vale: o 2026–2030 de lá ou o 2027–2035 daqui.
 > cada publicação) duas vezes sobre um custo gravado com sinal trocado e falha se
 > qualquer tabela de lançamento mudar. Rode-o em toda entrega, com as suítes PHP.
 
+> **Regra do cliente (2026-11-29), PERMANENTE: a distribuição dos rateios é AO VIVO e
+> essa regra nunca muda.** Cliente: "vamos manter a distribuição ao vivo, assim como
+> planejamos anteriormente. Essa regra nunca deve mudar." A planilha de rateio que sobe
+> grava só o TOTAL a ratear (por mês e, na 14.3, por centro de custo); a parte de cada
+> negócio é recalculada a cada abertura da tela, das propostas lançadas naquele momento:
+> 16.1 (ADM) pelas 8 linhas de despesa (`CRITERIO_RATEIO_ADM`) de TODOS os negócios; 14.3
+> (negócio) pelo critério de cada centro, só entre os negócios/filiais da regra dele.
+> Quando um negócio muda uma despesa (ou a receita, nos critérios de faturamento), a parte
+> dele e a dos outros mudam; o total não. **Não congelar** a distribuição (gravar o % de
+> cada negócio numa data), não guardar "foto" do rateio, não oferecer isso de novo: foi
+> oferecido em 29/11 e recusado. A 14.2 (financeiro, valor por negócio na planilha) e a
+> 14.1 (zero) não têm critério e seguem como estão.
+
 > **Quadro do ano e cartões do desafio = reflexo da DRE (2026-11-27, PR #166).** Cliente:
 > "essas duas tabelas devem ser o reflexo da DRE"; respostas: SIM (tirar o PIS/COFINS de
 > todas as colunas, 2026 inclusive), OK (colunas "Real + Plan. 2026" e "Real + realista
