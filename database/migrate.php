@@ -1189,6 +1189,24 @@ if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
         echo 'migrate: fora do cadastro nos pontos a verificar: ' . implode(', ', $r['ignorados']) . ".\n";
     }
 }
+// Correção dos textos dos pontos da varredura (valores em dobro), só onde ninguém editou.
+$a = require __DIR__ . '/desafio_pontos_verificar_2027_correcao.php';
+if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $n = App\Services\DesafioApontamento::corrigirTextos($pdo, (int)$a['ano'], $a['carga'], $a['itens']);
+    App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Textos corrigidos: {$n}");
+    echo "migrate: {$a['chave']} — {$n} texto(s) corrigido(s).\n";
+}
+// A ANÁLISE POR CONTA REDUZIDA (2026-11-30), depois das sugestões e dos pontos: opção A — as
+// sugestões genéricas da linha cedem o considerado dos itens de reduzida.
+$a = require __DIR__ . '/desafio_reduzidas_2027.php';
+if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $r = App\Services\DesafioApontamento::carregarReduzidas($pdo, $a);
+    App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Reduzidas {$a['ano']}: {$r['gravados']} gravado(s), {$r['genericas']} genérica(s) cederam {$r['cedido']}");
+    echo "migrate: {$a['chave']} — {$r['gravados']} gravado(s); {$r['genericas']} sugestão(ões) genérica(s) cederam " . number_format($r['cedido'], 2, ',', '.') . ".\n";
+    if ($r['ignorados']) {
+        echo 'migrate: fora do cadastro nas reduzidas: ' . implode(', ', $r['ignorados']) . ".\n";
+    }
+}
 $a = require __DIR__ . '/dre_nivel3_12m_2026_10.php';
 if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
     $r = App\Services\CargaNivel3::aplicar12m($pdo, $a);

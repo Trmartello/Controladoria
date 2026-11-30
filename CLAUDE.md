@@ -442,6 +442,26 @@ mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem
 **apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
 sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
 avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+**Análise por CONTA REDUZIDA** (cliente, 2026-11-30: "analisasse todas as contas reduzidas, quais são as
+possibilidades que nós temos de reduzir a conta, de questionar o negócio e se isso vai acontecer
+novamente"; brindes "não deveria mais acontecer […] 2027, que é um ano difícil"; mediana por filial como
+régua das recorrentes; mínimo R$ 10 mil; sobreposição: **opção A**). Carga `database/desafio_reduzidas_2027.php`
+(`DesafioApontamento::carregarReduzidas`, marca `carga`): **168 SUGESTÕES marcadas `verificar`**, gerada
+por script só de leitura (base `dre_reduzida_12m` e `dre_reduzida_valor` com **`filial_id = 0` = o
+negócio** — a tabela traz o negócio E as filiais; somar tudo DOBRA o valor, erro que saiu nos textos dos
+19 pontos da varredura do #178 e foi corrigido por `desafio_pontos_verificar_2027_correcao.php` /
+`corrigirTextos`, só onde ninguém editou). Valor = o que a conta leva ao desafio 2027 = 12 meses até
+out/2026 × (desafio padrão da linha ÷ 12 meses da linha). Classes: **Cortar em 2027** (brindes, multas
+fiscais, juros de mora, viagens indedutíveis; Alta 100%), **Repete em 2027?** (não recorrentes; Média 50%
+se nova em 2026, Baixa 25% se também em 2025), **Reduzir** (recorrentes com estratégia; Baixa 25%; régua
+= mediana das filiais em despesa ÷ receita líquida, o que as filiais acima gastam a mais, **teto 30% da
+conta**; sem 3 filiais comparáveis ou com uma filial com mais da metade da conta, a meta da estratégia) e
+**Receita que se repete?** (risco). Fora: contas já apontadas uma a uma (número da reduzida no texto),
+rateios, depreciação e o prêmio por desempenho (decisão do PPR). **Opção A**: na linha com itens de
+despesa, as sugestões genéricas (`GENERICAS_DA_LINHA`: meses acima do padrão, margem bruta abaixo,
+despesa/receita acima do melhor ano) **que ninguém editou** cedem o mesmo considerado (fixado em reais,
+razão na justificativa) — 47 genéricas cederam R$ 5,56 mi. Copérdia **R$ 36,06 mi (1,02%) → R$ 40,13
+mi (1,13%)**, faltam R$ 30,83 mi.
 **Cada clique no gráfico GRAVA** (cliente, 2026-11-30: "conforme eu for clicando, ele já deve
 considerar o valor […] para no final só dizer daquele valor quanto queremos aceitar, 75, 25 ou um
 percentual que o usuário possa digitar"): no gráfico de um apontamento, marcar ou desmarcar um mês grava
@@ -4853,10 +4873,11 @@ falta de massa ensina a ignorar o vermelho.
 `configuracao.diagnostico_somente_leitura` = '0' (e `apresentacao_mostra_analises` = '0' ou ausente), `projecao_valor` = 1 (a Receita 1.1 da Pecuária,
 VALOR 731.798.725,00 — a bateria a troca e só devolve no fim; se ela parar no meio, recoloque),
 `diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0,
-`desafio_comentario` = 0 e `desafio_apontamento` = **205: 164 SUGESTAO** (a carga do mapeamento) **e
-41 ADMIN com `verificar` = 1, todos pendentes** (os pontos a verificar), 2026-11-30; se sumirem, apague
-as marcas `desafio_apontamentos_2027` e `desafio_pontos_verificar_2027` de `carga_conteudo` e rode o
-migrate, que as regrava na ordem (as sugestões primeiro).
+`desafio_comentario` = 0 e `desafio_apontamento` = **373: 332 SUGESTAO** (164 do mapeamento + 168 da
+análise por reduzida, estas com `verificar` = 1) **e 41 ADMIN com `verificar` = 1**, nenhum verificado
+(2026-11-30); se sumirem, apague as marcas `desafio_apontamentos_2027`, `desafio_pontos_verificar_2027`,
+`desafio_pontos_verificar_2027_correcao` e `desafio_reduzidas_2027` de `carga_conteudo` e rode o
+migrate, que as regrava na ordem (sugestões, pontos, correção, reduzidas).
 **Nunca rode uma suíte PHP com a saída cortada (`| head`)**: o `head` fecha o cano, o PHP morre com
 SIGPIPE no próximo `echo` e o `finally` NÃO roda. Em 2026-11-27, `simulador_diretriz.php | head -8`
 deixou um usuário de prova, um lançamento de teste e o **modo apresentação ligado** — e a bateria
