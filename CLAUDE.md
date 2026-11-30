@@ -580,7 +580,9 @@ da DRE desde o fim do mesmo dia; o cartão só resume.)
 por período / mês […] numa proporção de valor orçado. Bloqueia o campo"). O total a
 ratear é o saldo planejado dos 43 centros de custo corporativos da Matriz, mês a mês
 (`database/rateio_adm_2027.php`, gerado da `Rateio Corporativo 2027.xlsm`, coluna Saldo:
-**−R$ 36.619.882,83** desde a planilha de 27/11 ("Rateio Corporativo ADM 2027.xlsm",
+**−R$ 36.179.655,97** desde a planilha de 30/11 (mesmos 43 centros e regra; 22 mudaram, Direção Geral
++R$ 104,8 mil, TI +R$ 61,8 mil e Contabilidade +R$ 49,7 mil os maiores, Ambiental −R$ 50,2 mil; +R$ 440.226,86 de
+resultado, R$ 179 mil na Agropecuária); antes, −R$ 36.619.882,83 desde a planilha de 27/11 ("Rateio Corporativo ADM 2027.xlsm",
 mesmos 43 centros e mesma regra; 14 mudaram, 5237 Infraestrutura −R$ 282 mil e 5160 Logística
 +R$ 111 mil os maiores; +R$ 394.154,50 de resultado, R$ 161 mil na Agropecuária);
 antes, −R$ 37.014.037,33 desde a 2ª planilha de 25/11 (sem as colunas de débito e crédito; o
@@ -605,7 +607,12 @@ somente para o Negócio que está mencionado na coluna H; quando a coluna F menc
 filiais, observar somente essas […]; lançar na célula rateio corporativo negócio,
 bloquear célula"). `database/rateio_negocios_2027.php`, gerado de duas planilhas:
 `Rateio Corporativo Negocios 2027.xlsm` (coluna "Saldo" por centro de custo e mês;
-**−R$ 36.944.068,77** desde a planilha de 27/11 (mesmos 26 centros e regras; mudaram 5151,
+**−R$ 37.183.765,31** desde a planilha de 30/11 (28 centros: volta o **5112 GERÊNCIA SUINOCULTURA**
+(−R$ 709.721,44), que a planilha de critérios dá à Pecuária, critério 3, filiais 1, 60, 117 e 124; e o **5163
+CENTRAL DE COMPRAS** (−R$ 116.424), que por **decisão do cliente (30/11: "Critério 8, para o 5163, utilizar o
+critério 8 distribuindo para agropecuária e supermercado")** entra pelo critério 8, negócios 8 e 9, todas as
+filiais — `DECISOES` no `scripts/gerar_rateio_neg.py`; outros 15 centros caíram R$ 586 mil; −R$ 239.696,54 de
+resultado, −R$ 709.548 na Pecuária e +R$ 255 mil na Agropecuária); antes, −R$ 36.944.068,77 desde a planilha de 27/11 (mesmos 26 centros e regras; mudaram 5151,
 5152, 5192, 5196, 5224 Tecnoeste e 5232 Tecnorte — +R$ 734.641 de resultado, R$ 521 mil na
 Agropecuária; ver o README de `fontes/planejamento-2027/rateios/`); antes, −R$ 37.678.709,77
 desde a de 25/11, que já não traz o 5163 nem o 5112 GERÊNCIA
@@ -618,10 +625,10 @@ nos negócios da regra e, quando ela lista filiais, só nelas (o negócio pesa p
 delas); "Todas" = o negócio inteiro. Um negócio só leva o centro inteiro. Nas filiais,
 pelo critério de cada uma. Ao vivo, da MESMA base da 16.1 (`Projecao::rateios`, uma
 chamada a `resumoDosNegocios` com as filiais). Decisões (padrões aceitos pelo cliente,
-2026-11-24): o 5163 CENTRAL DE COMPRAS ("apenas planejar", sem regra) fica FORA
-(−R$ 116.424; na planilha de 25/11 ele não vem mais, e o cliente confirmou que fica fora); as contas de CUSTO dos critérios 1 e 2 ficam fora (a proposta não as
+2026-11-24): o 5163 CENTRAL DE COMPRAS ("apenas planejar", sem regra) ficava FORA
+(−R$ 116.424) — **desde 30/11 entra pelo critério 8, Agropecuária e Supermercados** (decisão do cliente); as contas de CUSTO dos critérios 1 e 2 ficam fora (a proposta não as
 separa no Custo das Vendas); o 5191 (sem critério) vai inteiro à Agropecuária. Rateado:
-−R$ 36.944.068,77 (era −R$ 37.678.709,77; antes, −R$ 38.347.134,85). O gerador lê as colunas pelo nome do cabeçalho. Provas: `testes/rateio_negocios.php`.
+−R$ 37.183.765,31 (era −R$ 36.944.068,77; antes, −R$ 37.678.709,77 e −R$ 38.347.134,85). O gerador lê as colunas pelo nome do cabeçalho. Provas: `testes/rateio_negocios.php`.
 
 **Rateio Financeiro (14.2) CARREGADO e TRAVADO** (pedido do cliente, 2026-11-24:
 "atualize o rateio financeiro por negócio no projetado / orçado de 2027, totalizando por

@@ -46,5 +46,15 @@ mesma regra; mudaram 14, os maiores 5237 Infraestrutura e Expansão (−2.399.14
 −2.117.143,00), 5160 Logística e Transporte (−1.380.405,38 → −1.491.401,74), 5209 Secretaria
 (−722.115,96 → −648.765,96) e 5207 Recursos Humanos (−1.664.024,53 → −1.615.254,53).
 
+Em 30/11/2026 vieram as duas de novo, guardadas nos mesmos nomes. **ADM** (`Rateio Corporativo 2027.xlsm`):
+−R$ 36.179.655,97 (R$ 440.226,86 a menos), mesmos 43 centros; mudaram 22, os maiores 5200 Direção Geral
+(−4.691.694,72 → −4.586.861,34), 5206 TI (−13.976.794,45 → −13.914.975,79), 5205 Contabilidade (3.460.349,87 →
+3.510.012,71) e 5230 Ambiental (−566.346,15 → −616.576,21). **Negócios** (`Rateio Corporativo Negocios 2027.xlsm`):
+−R$ 37.183.765,31, 28 centros — voltaram o 5112 GERÊNCIA SUINOCULTURA (−709.721,44; regra da planilha de critérios:
+Pecuária, critério 3) e o 5163 CENTRAL DE COMPRAS (−116.424), que por decisão do cliente ("Critério 8, para o 5163,
+utilizar o critério 8 distribuindo para agropecuária e supermercado") entra pelo critério 8, Agro e Super, todas as
+filiais (`DECISOES` no `scripts/gerar_rateio_neg.py`); 15 centros caíram R$ 586.448,58, os maiores 5192 Engenheiros
+Agrônomos (−11.431.135,71 → −11.250.659,79) e 5109 Gerência Cereais (−587.597,50 → −504.118,32).
+
 A linha 14.1 (Rateio Matriz/Central) não tem planilha: vale zero no planejado
 (ver o CLAUDE.md).
