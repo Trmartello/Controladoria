@@ -55,6 +55,11 @@ Pecuária, critério 3) e o 5163 CENTRAL DE COMPRAS (−116.424), que por decis�
 utilizar o critério 8 distribuindo para agropecuária e supermercado") entra pelo critério 8, Agro e Super, todas as
 filiais (`DECISOES` no `scripts/gerar_rateio_neg.py`); 15 centros caíram R$ 586.448,58, os maiores 5192 Engenheiros
 Agrônomos (−11.431.135,71 → −11.250.659,79) e 5109 Gerência Cereais (−587.597,50 → −504.118,32).
+Ainda em 30/11 veio a 2ª versão das duas, também guardada nos mesmos nomes, com os mesmos centros e as mesmas
+regras (o 5163 segue pelo critério 8). **ADM**: −R$ 36.026.455,97 (R$ 153.200,00 a menos); 22 centros caíram, os
+maiores 5206 TI (+27.600), 5204 Financeiro (+24.000), 5205 Contabilidade (crédito +22.800) e 5207 Recursos Humanos
+(+14.400). **Negócios**: −R$ 37.010.465,31 (R$ 173.300,00 a menos); 18 centros caíram, os maiores 5170 Mercado-Geral
+(+50.600), 5192 Engenheiros Agrônomos (+46.080) e 5152 Agropecuária Geral (+33.430); o 5112 ficou em −708.521,44.
 
 A linha 14.1 (Rateio Matriz/Central) não tem planilha: vale zero no planejado
 (ver o CLAUDE.md).
