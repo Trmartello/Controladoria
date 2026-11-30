@@ -1425,7 +1425,9 @@ CREATE TABLE IF NOT EXISTS desafio_comentario (
 -- mediana dos meses não marcados). `serie` é opcional: a série que o apontamento mostra quando
 -- não é a da linha da DRE (uma conta reduzida, por exemplo). `valor_considerado` (2026-11-30:
 -- "o usuário pode redefinir o percentual ou o valor absoluto") fixa o considerado em reais; nulo
--- = valor × %. Não é lançamento de negócio.
+-- = valor × %. `verificar` (2026-11-30: "são pontos que precisarão ser verificados" com o
+-- negócio) marca o ponto a confirmar; `verificado_em`/`verificado_por` registram a confirmação.
+-- `carga` = a carga de conteúdo que gravou a linha (nulo = digitada). Não é lançamento de negócio.
 CREATE TABLE IF NOT EXISTS desafio_apontamento (
   id              INT AUTO_INCREMENT PRIMARY KEY,
   negocio_id      INT NOT NULL,
@@ -1437,6 +1439,10 @@ CREATE TABLE IF NOT EXISTS desafio_apontamento (
   confianca       ENUM('ALTA','MEDIA','BAIXA') NOT NULL DEFAULT 'MEDIA',
   pct_considerar  DECIMAL(5,2) NOT NULL DEFAULT 50.00,
   valor_considerado DECIMAL(18,2) NULL,
+  verificar       TINYINT(1) NOT NULL DEFAULT 0,
+  verificado_em   DATETIME NULL,
+  verificado_por  INT NULL,
+  carga           VARCHAR(40) NULL,
   meses           TEXT NULL,
   serie           MEDIUMTEXT NULL,
   origem          ENUM('ADMIN','SUGESTAO') NOT NULL DEFAULT 'ADMIN',

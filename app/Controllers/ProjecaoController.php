@@ -245,6 +245,8 @@ class ProjecaoController
                     'considerado' => array_sum((array)$m['desafio_considerados']),
                     'apontado' => array_sum(array_map(static fn ($l) => array_sum(array_column($l, 'valor')), (array)$m['desafio_apontamentos'])),
                     'apontamentos' => array_sum(array_map('count', (array)$m['desafio_apontamentos'])),
+                    'verificar' => array_sum(array_map(static fn ($l) => count(array_filter($l, static fn ($a) => !empty($a['pendente']))),
+                        (array)$m['desafio_apontamentos'])),
                 ];
             }
             if (isset($m['desafio']['desafio'])) {
@@ -1725,10 +1727,16 @@ class ProjecaoController
         $corte = (int)$fech['mes_fechado_ate'];
         $acao = (string)($corpo['acao'] ?? 'criar');
         $existente = null;
-        if ($acao === 'editar' || $acao === 'excluir') {
+        if ($acao === 'editar' || $acao === 'excluir' || $acao === 'verificado') {
             $existente = DesafioApontamento::um((int)($corpo['id'] ?? 0));
             if (!$existente || $existente['ano'] !== $ano + 1) {
                 Json::erro('Apontamento não encontrado.', 404);
+            }
+            // Confirmar (ou desfazer) um ponto a verificar com o negócio (2026-11-30).
+            if ($acao === 'verificado') {
+                DesafioApontamento::marcarVerificado($existente['id'], !empty($corpo['verificado']), (int)$u['id']);
+                $this->responderComATela($existente['negocio_id'], $ano, $corte, 0);
+                return;
             }
             if ($acao === 'excluir') {
                 DesafioApontamento::excluir($existente['id']);
@@ -1798,16 +1806,19 @@ class ProjecaoController
             }
             $valor = (float)$bruto;
         }
-        // Rateios e depreciação carregada são travados também no desafio.
+        // Rateios e depreciação carregada são travados também no desafio: ali só cabe o ponto a
+        // verificar de valor zero (a pendência com o negócio, 2026-11-30), sem mexer no número.
         $tela = $this->montar($negocioId, $ano, $corte, 0);
         $linha = array_column($tela['desafio_linhas'] ?? [], null, 'codigo')[$codigo] ?? null;
-        if (!$linha || !empty($linha['proposta_travada'])) {
-            Json::erro('Esta linha é travada (rateio ou depreciação carregada) e não recebe apontamento.', 422);
+        if (!$linha || (!empty($linha['proposta_travada']) && (abs($valor) >= 0.005 || $meses || ($considerado !== null && abs($considerado) >= 0.005)))) {
+            Json::erro('Esta linha é travada (rateio ou depreciação carregada): só recebe apontamento de valor zero, como pendência.', 422);
         }
+        $verificar = array_key_exists('verificar', $corpo) ? !empty($corpo['verificar']) : (bool)($existente['verificar'] ?? false);
         $dados = ['titulo' => $titulo, 'justificativa' => $justificativa, 'valor' => $valor, 'confianca' => $confianca,
-            'pct' => $pct, 'considerado' => $considerado, 'meses' => $meses, 'origem' => 'ADMIN'];
+            'pct' => $pct, 'considerado' => $considerado, 'meses' => $meses, 'origem' => 'ADMIN', 'verificar' => $verificar];
         if ($existente) {
             DesafioApontamento::editar($existente['id'], $dados);
+            DesafioApontamento::marcarAVerificar($existente['id'], $verificar);
         } else {
             DesafioApontamento::criar($negocioId, $ano + 1, (int)$conta['id'], $dados, (int)$u['id']);
         }
