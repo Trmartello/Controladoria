@@ -7108,6 +7108,10 @@ async function provasApoioDesafio(page, largura) {
       fundo: cel ? getComputedStyle(cel).backgroundColor : null,
       fundoBloco: getComputedStyle(document.querySelector('.tabela-projecao tr[data-conta="1"] td:nth-child(6)')).backgroundColor,
       legenda: !!document.querySelector('.legenda-editavel'),
+      // Os apontamentos sugeridos do mapeamento (2026-11-30) mexem na margem bruta (4.1) e no
+      // resultado do desafio: o considerado da 4.1 e o resultado do negócio (15) da DRE do desafio.
+      cons41: Number((d.desafio_considerados || {})['4.1'] || 0),
+      des15: Math.round((d.desafio_linhas.find((x) => x.codigo === '15') || {}).proposta || 0),
     };
   });
   // Desde 2026-11-27 o cartão do negócio é o "Resultado 2026 × 2027" (o quadro do ano mora nele).
@@ -7120,9 +7124,12 @@ async function provasApoioDesafio(page, largura) {
   // lançamento, margem bruta e rateios são os da proposta; o resultado do negócio do desafio
   // fica ABAIXO, porque nele as demais despesas acompanham a receita (na proposta, ficam na base).
   const nn = (s) => Number(String(s).replace(/[^\d,-]/g, '').replace(',', '.'));
-  t(`${l} os degraus do desafio saem da DRE dele (sem ≈): margem bruta e rateios iguais aos da proposta sem lançamento, resultado do negócio abaixo (despesas acompanham a receita)`,
-    !/≈/.test(n.lb[1] + n.rn[1] + n.rat[1]) && n.lb[1] === n.lb[2] && n.rat[1] === n.rat[2] && nn(n.rn[1]) < nn(n.rn[2]),
-    `${n.lb.join('|')} · ${n.rn.join('|')} · ${n.rat.join('|')}`);
+  // Desde 2026-11-30 o desafio tem os apontamentos sugeridos: a margem bruta difere da proposta
+  // exatamente pelo considerado na 4.1, e o resultado do negócio é a linha 15 da DRE do desafio.
+  t(`${l} os degraus do desafio saem da DRE dele (sem ≈): rateios iguais aos da proposta sem lançamento, margem bruta = a da proposta + o considerado na 4.1, resultado do negócio = linha 15 do desafio`,
+    !/≈/.test(n.lb[1] + n.rn[1] + n.rat[1]) && n.rat[1] === n.rat[2] && Math.abs(nn(n.lb[1]) - nn(n.lb[2]) - n.cons41) <= 1
+    && Math.abs(nn(n.rn[1]) - n.des15) <= 1,
+    `${n.lb.join('|')} · ${n.rn.join('|')} · ${n.rat.join('|')} · 4.1 ${n.cons41} · 15 ${n.des15}`);
   t(`${l} e a coluna da proposta é a DRE dela na estrutura nova (linhas 5, 14, 15 e 16)`,
     Math.abs(n.lbProp - n.l5) <= 1 && Math.abs(n.rnProp - n.l13) <= 1 && Math.abs(n.ratProp - n.l14) <= 1 && Math.abs(n.admProp - n.l16) <= 1,
     JSON.stringify([n.lbProp, n.l5, n.rnProp, n.l13, n.ratProp, n.l14, n.admProp, n.l16]));
@@ -8065,13 +8072,13 @@ async function provasDesafioEExpansores(page, largura) {
   // E −R$ 19.561.311 (−3,65%) (25/11, planilha nova do rateio corporativo negócio: R$ 37,68 mi, sem o 5112).
   // E −R$ 19.467.419 (−3,63%) (27/11, planilha nova do rateio corporativo negócio: R$ 36,94 mi).
   // E −R$ 19.414.695 (−3,62%) (27/11, planilha nova do rateio administrativo: R$ 36,62 mi).
-  // E −R$ 11.703.036 (−2,18%) (30/11, os apontamentos sugeridos do mapeamento: +R$ 7,71 mi considerados).
+  // E −R$ 11.587.575 (−2,16%) (30/11, os apontamentos sugeridos do mapeamento: +R$ 7,83 mi considerados).
   // Desde 2026-11-25 o cartão mostra o faturamento SEM a CBS, como a DRE de 2027 (o
   // desafio continua R$ 555.517.764 na API, no formato da carga, com o PIS/COFINS). Desde
   // 2026-11-27 quem tira a CBS é o servidor (`escada.cbs`), a mesma da linha CBS da DRE.
-  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.703.036 de resultado, margem −2,18%`,
+  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.587.575 de resultado, margem −2,16%`,
     api.des && Math.round(api.des.receita_bruta) === 555517764 && Math.abs(tela.rob - Math.round(555517764 - api.cbsDes)) <= 1
-    && tela.rob < 555517764 && tela.rl === -11703036 && /2,18%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
+    && tela.rob < 555517764 && tela.rl === -11587575 && /2,16%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
   t(`${l} o faturamento da coluna Proposta do cartão é a linha 1 da DRE (sem a CBS)`,
     Math.abs(tela.robProposta - Math.round(api.l1)) <= 1, `${tela.robProposta} × ${api.l1}`);
   // Em tempo real (2026-11-25: "precisa atualizar em tempo real, enquanto preenche a
@@ -8124,6 +8131,12 @@ async function provasDesafioEExpansores(page, largura) {
     await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
     const resp = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
     if (v) {
+      // Se a janela abriu com meses pré-marcados (2026-11-30), o valor sai deles: fecha o
+      // gráfico (que limpa as marcas) para digitar o valor da prova.
+      if (await page.evaluate(() => !!document.querySelector('#ap-valor')?.disabled)) {
+        await page.click('[data-ap-novo-grafico]');
+        await esperar(page, "!document.querySelector('#ap-valor').disabled", 5000);
+      }
       await page.fill('#ap-titulo', 'Prova da bateria: despesas com vendas');
       await page.fill('#ap-valor', v);
       await page.selectOption('#ap-conf', 'ALTA');
@@ -8198,11 +8211,11 @@ async function provasDesafioEExpansores(page, largura) {
   // administrativo (25/11: R$ 21,48 mi de créditos na Contabilidade) → −1.509.709,86 → −1.509.710. E −1.087.145 (25/11: a base do pessoal sem a 3419, a 3398 e a 3339 projetadas para o ano).
   // A receita bruta do total sai SEM o PIS/COFINS desde 2026-11-27 (= a soma da linha 1 de
   // cada DRE): 3.680.001.039 − 19.933.225 de CBS do desafio = 3.660.067.814.
-  // Desde 2026-11-30 com os apontamentos sugeridos do mapeamento: +1.431.270 (0,04%) → +27.429.506 (0,77%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +27.429.506, margem +0,77%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^27\.429\.506$/.test(corp.rlTotal) && /^0,77%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 43,54 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 43,54 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // Desde 2026-11-30 com os apontamentos sugeridos do mapeamento: +1.431.270 (0,04%) → +34.060.391 (0,96%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +34.060.391, margem +0,96%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^34\.060\.391$/.test(corp.rlTotal) && /^0,96%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 36,91 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 36,91 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
@@ -12655,6 +12668,50 @@ async function provasApontamentoDesafio(page) {
     const fim = await page.evaluate(() => SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta);
     t(`${l} excluir devolve o desafio de antes`, Math.abs(fim - antes.r18) < 0.02, JSON.stringify([fim, antes.r18]));
     await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
+    // Os meses ACIMA DO PADRÃO já vêm marcados (cliente, 2026-11-30): na sugestão da 8.5 (carga
+    // do mapeamento) e no novo apontamento de uma linha sem sugestão para eles.
+    await clicarNoCentro(page, '[data-apontamentos-abre="8.5"]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+    const sug = await page.evaluate(() => (SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).find((a) => a.origem === 'SUGESTAO' && (a.meses || []).length));
+    if (sug) {
+      await page.click(`[data-ap-grafico="${sug.id}"]`);
+      await esperar(page, `!!document.querySelector('[data-ap-graf-row="${sug.id}"] .gm-marcado')`, 5000);
+      const marcadas = await page.$$eval(`[data-ap-graf-row="${sug.id}"] .gm-barra.gm-marcado`, (x) => x.map((e) => e.dataset.gmMes));
+      t(`${l} a sugestão "meses acima do padrão" vem com os meses do ano já marcados no gráfico`,
+        marcadas.length === sug.meses.length && marcadas.every((k) => sug.meses.includes(k)) && marcadas.every((k) => /^2026-/.test(k)), JSON.stringify([marcadas, sug.meses]));
+      await page.click(`[data-ap-graf-row="${sug.id}"] [data-gm-mes="${sug.meses[0]}"]`);
+      await esperar(page, `!!document.querySelector('[data-ap-gravar-meses="${sug.id}"]')`, 5000);
+      const recalc = await page.evaluate((a) => ({ botao: document.querySelector(`[data-ap-gravar-meses="${a.id}"]`).textContent,
+        esperado: SecaoProjecao.comSinal(SecaoProjecao.valorDosMeses(a.serie.pontos, new Set(a.meses.slice(1))).valor) }), sug);
+      t(`${l} desmarcar um mês recalcula o valor (o usuário grava ou desfaz)`, recalc.botao.includes(recalc.esperado), JSON.stringify(recalc));
+      await page.click(`[data-ap-desfazer-meses="${sug.id}"]`);
+    }
+    await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
+    const conta = await page.evaluate(() => {
+      const S = SecaoProjecao;
+      for (const c of S.LINHAS_PRE_MARCADAS) {
+        const pre = S.mesesPreMarcados(c, (S.dados.desafio_historico || {})[c] || []);
+        ((S.dados.desafio_apontamentos || {})[c] || []).forEach((a) => (a.meses || []).forEach((k) => pre.delete(k)));
+        if (pre.size && document.querySelector(`[data-apontamentos-abre="${c}"]`)) return c;
+      }
+      return null;
+    });
+    if (conta) {
+      await clicarNoCentro(page, `[data-apontamentos-abre="${conta}"]`);
+      await esperar(page, "!!document.querySelector('[data-ap-pre-marcados]')", 10000);
+      const pre = await page.evaluate((c) => {
+        const S = SecaoProjecao;
+        const marc = [...document.querySelectorAll('[data-ap-form] .gm-barra.gm-marcado')].map((e) => e.dataset.gmMes);
+        return { marc, valor: document.querySelector('#ap-valor').value, travado: document.querySelector('#ap-valor').disabled,
+          esperado: S.comSinal(S.valorDosMeses(S.dados.desafio_historico[c], new Set(marc)).valor),
+          med: S.mediana(S.dados.desafio_historico[c].map((p) => p[2])),
+          vals: S.dados.desafio_historico[c].filter((p) => marc.includes(S.chaveMes(p[0], p[1]))).map((p) => p[2]) };
+      }, conta);
+      t(`${l} o novo apontamento (${conta}) abre com os meses do ano mais de 10% acima da mediana já marcados e totalizados`,
+        pre.marc.length >= 1 && pre.marc.every((k) => /^2026-/.test(k)) && pre.vals.every((v) => v < pre.med * 1.1)
+        && pre.travado && pre.valor === pre.esperado, JSON.stringify(pre));
+      await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
+    }
     // O "ver meses" das oportunidades.
     await page.evaluate(() => { const c = document.querySelector('.painel-oportunidades'); if (c) c.open = true; });
     const temOp = await page.evaluate(() => !!document.querySelector('.painel-oportunidades [data-op-grafico]'));

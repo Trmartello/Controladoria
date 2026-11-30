@@ -323,8 +323,8 @@ final class DesafioApontamento
             $pdo->prepare("DELETE FROM desafio_apontamento WHERE ano = ? AND origem = 'SUGESTAO'")->execute([$ano]);
             $ins = $pdo->prepare(
                 "INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
-                                                  pct_considerar, serie, origem, autor_id, criado_em)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUGESTAO', NULL, NOW())"
+                                                  pct_considerar, meses, serie, origem, autor_id, criado_em)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUGESTAO', NULL, NOW())"
             );
             $gravados = 0;
             $fora = 0;
@@ -351,6 +351,7 @@ final class DesafioApontamento
                 }
                 $ins->execute([$nid, $ano, $cid, mb_substr((string)$p['titulo'], 0, self::MAX_TITULO), $justificativa,
                     round((float)$p['valor'], 2), $conf, self::CONFIANCA[$conf] ?? 50.0,
+                    !empty($p['meses']) ? json_encode(array_values($p['meses'])) : null,
                     !empty($p['serie']) ? json_encode($p['serie']) : null]);
                 $gravados++;
             }

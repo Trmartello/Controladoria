@@ -1045,6 +1045,30 @@ const SecaoProjecao = {
     return { valor: Math.round(-dentro.reduce((s, x) => s + (x - padrao), 0) * 100) / 100, padrao };
   },
 
+  /**
+   * As linhas em que os meses ACIMA DO PADRÃO vêm já marcados (cliente, 2026-11-30: "todos os
+   * valores acima da média já viessem marcados e totalizados […] o usuário só desmarca o que
+   * não faz sentido"): as despesas — não o custo e as deduções, que andam com o volume, nem as
+   * receitas, nem a depreciação e os créditos.
+   */
+  LINHAS_PRE_MARCADAS: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '8.7', '8.8', '8.9', '8.11', '8.12', '8.13', '8.14', '8.15', '9.2', '11.2'],
+  /** Quanto acima da mediana o mês precisa estar para vir marcado (escolha do cliente: 10%). */
+  LIMITE_PRE_MARCA: 0.10,
+
+  /**
+   * Os meses que vêm marcados numa linha: os do ANO CORRENTE (a base do desafio — "só 2026")
+   * mais de 10% acima da mediana de todos os meses do gráfico. Despesa é negativa: acima = mais
+   * negativo que a mediana × 1,10.
+   */
+  mesesPreMarcados(codigo, pontos) {
+    if (!this.LINHAS_PRE_MARCADAS.includes(codigo) || !pontos || pontos.length < 6) return new Set();
+    const med = this.mediana(pontos.map((p) => Number(p[2])));
+    if (med === null || med >= 0) return new Set();
+    const ano = Number(this.dados.ano);
+    return new Set(pontos.filter(([a, , v]) => a === ano && Number(v) < med * (1 + this.LIMITE_PRE_MARCA))
+      .map(([a, m]) => this.chaveMes(a, m)));
+  },
+
   /** "Como fecha o valor": cada mês marcado − padrão, e a soma. */
   comoFechaMeses(pontos, marcados, padrao) {
     const itens = (pontos || []).filter(([a, m]) => marcados.has(this.chaveMes(a, m)))
@@ -1183,10 +1207,17 @@ const SecaoProjecao = {
     const apontado = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
     const desafio = dl ? Number(dl.proposta || 0) : 0;
     const nomeNeg = (document.querySelector('#projecao-negocio')?.selectedOptions[0]?.textContent || '').trim();
-    const st = { abertos: new Set(estado.abertos || []), marcas: estado.marcas || {}, edita: estado.edita || null,
-      novoGrafico: !!estado.novoGrafico, novoMarcas: new Set(estado.novoMarcas || []) };
-    const editando = st.edita ? lista.find((a) => a.id === st.edita) : null;
     const historico = (d.desafio_historico || {})[codigo] || [];
+    // Na primeira abertura, o novo apontamento já vem com os meses acima do padrão marcados e o
+    // gráfico aberto (2026-11-30); depois vale o que o usuário marcou ou desmarcou.
+    const primeira = estado.novoMarcas === undefined;
+    const pre = primeira ? this.mesesPreMarcados(codigo, historico) : null;
+    // Sem repetir o que outro apontamento da conta já marcou (a sugestão do mapeamento, p. ex.).
+    if (pre) ((d.desafio_apontamentos || {})[codigo] || []).forEach((a) => (a.meses || []).forEach((k) => pre.delete(k)));
+    const st = { abertos: new Set(estado.abertos || []), marcas: estado.marcas || {}, edita: estado.edita || null,
+      novoGrafico: primeira ? !!(pre && pre.size) : !!estado.novoGrafico,
+      novoMarcas: new Set(primeira ? [...(pre || [])] : estado.novoMarcas) };
+    const editando = st.edita ? lista.find((a) => a.id === st.edita) : null;
     const pill = (c) => `<span class="ap-pill ap-${c.toLowerCase()}">${Modal.esc((this.CONFIANCA[c] || {}).rotulo || c)}</span>`;
     const linhaAp = (a) => {
       const marcas = new Set(st.marcas[a.id] || a.meses || []);
@@ -1239,6 +1270,9 @@ const SecaoProjecao = {
         </div>
         <textarea class="form-control mt-2" id="ap-just" rows="2" maxlength="4000" placeholder="Justificativa: contas, parâmetro, o porquê do valor…">${Modal.esc(estado.justificativa ?? f.justificativa ?? '')}</textarea>
         ${editando ? '' : `<button type="button" class="ap-vermeses mt-2${st.novoGrafico ? ' aberto' : ''}" data-ap-novo-grafico>📊 ${st.novoGrafico ? 'ocultar o gráfico' : 'marcar os meses no gráfico'}</button>`}
+        ${st.novoGrafico && !editando && primeira && st.novoMarcas.size ? `<div class="small mt-2 ap-pre-marcados" data-ap-pre-marcados>✓ ${st.novoMarcas.size} ${
+  st.novoMarcas.size === 1 ? 'mês' : 'meses'} de ${Modal.esc(d.ano)} mais de 10% acima do padrão já ${st.novoMarcas.size === 1 ? 'veio marcado' : 'vieram marcados'} e
+          totalizados: desmarque o que não fizer sentido, marque outros ou ajuste o valor depois de incluir.</div>` : ''}
         ${st.novoGrafico && !editando ? `<div class="mt-2">${this.graficoMeses({
     titulo: `${codigo} ${this.nomeDaConta(codigo)}`, pontos: historico, destaque: st.novoMarcas,
     padrao: novoCalc ? novoCalc.padrao : null, clicavel: true, legendaDestaque: 'entra no apontamento (acima do padrão)', largura: 1060,
