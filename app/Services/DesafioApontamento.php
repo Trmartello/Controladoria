@@ -370,6 +370,120 @@ final class DesafioApontamento
             'ignorados' => array_values(array_unique($ignorados))];
     }
 
+    /** As sugestões genéricas da linha que a análise por conta reduzida substitui (opção A). */
+    public const GENERICAS_DA_LINHA = ["Meses de % acima do padr%", "Margem bruta abaixo%", "%acima do melhor % da receita"];
+
+    /**
+     * A carga da ANÁLISE POR CONTA REDUZIDA (`database/desafio_reduzidas_*.php`, cliente 2026-11-30):
+     * cada item vira SUGESTÃO marcada "⚠ Verificar com o negócio", com o % da confiança e a marca
+     * `carga`; e, pela OPÇÃO A ("a reduzida substitui a genérica"), nas linhas em que entram itens de
+     * despesa, as sugestões genéricas da linha que ninguém editou cedem o mesmo considerado (fixado em
+     * reais, com a razão na justificativa) — para não contar duas vezes a mesma redução.
+     *
+     * @return array{gravados:int, ignorados:list<string>, genericas:int, cedido:float}
+     */
+    public static function carregarReduzidas(\PDO $pdo, array $a): array
+    {
+        $ano = (int)$a['ano'];
+        $neg = [];
+        foreach ($pdo->query('SELECT id, cod_negocio FROM negocio') as $r) {
+            $neg[(string)$r['cod_negocio']] = (int)$r['id'];
+        }
+        $conta = [];
+        foreach ($pdo->query('SELECT id, codigo FROM dre_conta') as $r) {
+            $conta[(string)$r['codigo']] = (int)$r['id'];
+        }
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('DELETE FROM desafio_apontamento WHERE ano = ? AND carga = ?')->execute([$ano, $a['chave']]);
+            $ins = $pdo->prepare(
+                "INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
+                                                  pct_considerar, origem, autor_id, verificar, carga, criado_em)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'SUGESTAO', NULL, 1, ?, NOW())"
+            );
+            $gravados = 0;
+            $ignorados = [];
+            $porLinha = [];   // considerado novo de despesa por negócio × conta
+            foreach ($a['apontamentos'] as $p) {
+                $nid = $neg[(string)$p['negocio']] ?? null;
+                $cid = $conta[(string)$p['conta']] ?? null;
+                $conf = strtoupper((string)$p['confianca']);
+                if (!$nid || !$cid || !isset(self::CONFIANCA[$conf])) {
+                    $ignorados[] = "{$p['negocio']}/{$p['conta']}";
+                    continue;
+                }
+                $pct = self::CONFIANCA[$conf];
+                $valor = round((float)$p['valor'], 2);
+                $ins->execute([$nid, $ano, $cid, mb_substr((string)$p['titulo'], 0, self::MAX_TITULO), (string)$p['justificativa'],
+                    $valor, $conf, $pct, $a['chave']]);
+                $gravados++;
+                if ($valor > 0) {
+                    $porLinha["{$nid}|{$cid}"] = ($porLinha["{$nid}|{$cid}"] ?? 0) + $valor * $pct / 100;
+                }
+            }
+            // OPÇÃO A: as genéricas da linha cedem o considerado novo (as que ninguém editou).
+            $like = implode(' OR ', array_fill(0, count(self::GENERICAS_DA_LINHA), 'titulo LIKE ?'));
+            $sel = $pdo->prepare(
+                "SELECT id, valor_apontado, pct_considerar FROM desafio_apontamento
+                  WHERE negocio_id = ? AND ano = ? AND conta_id = ? AND origem = 'SUGESTAO' AND carga IS NULL
+                    AND atualizado_em IS NULL AND valor_considerado IS NULL AND valor_apontado > 0 AND ({$like}) ORDER BY id"
+            );
+            $upd = $pdo->prepare(
+                "UPDATE desafio_apontamento SET valor_considerado = ?, justificativa = CONCAT(justificativa, ?) WHERE id = ?"
+            );
+            $genericas = 0;
+            $cedido = 0.0;
+            foreach ($porLinha as $chave => $novo) {
+                [$nid, $cid] = array_map('intval', explode('|', $chave));
+                $sel->execute(array_merge([$nid, $ano, $cid], self::GENERICAS_DA_LINHA));
+                $gs = $sel->fetchAll(\PDO::FETCH_ASSOC);
+                $total = array_sum(array_map(static fn ($g) => (float)$g['valor_apontado'] * (float)$g['pct_considerar'] / 100, $gs));
+                if ($total <= 0.005) {
+                    continue;
+                }
+                $ceder = min($novo, $total);
+                foreach ($gs as $g) {
+                    $antes = (float)$g['valor_apontado'] * (float)$g['pct_considerar'] / 100;
+                    $menos = round($ceder * $antes / $total, 2);
+                    $depois = round(max(0.0, $antes - $menos), 2);
+                    $upd->execute([$depois, ' Análise por conta reduzida (30/11/2026, opção A): os apontamentos das contas reduzidas desta linha '
+                        . 'substituem esta estimativa da linha — o considerado cedeu ' . number_format($antes - $depois, 0, ',', '.')
+                        . ' (de ' . number_format($antes, 0, ',', '.') . ' para ' . number_format($depois, 0, ',', '.') . ').', (int)$g['id']]);
+                    $genericas++;
+                    $cedido += $antes - $depois;
+                }
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        return ['gravados' => $gravados, 'ignorados' => array_values(array_unique($ignorados)), 'genericas' => $genericas,
+            'cedido' => round($cedido, 2)];
+    }
+
+    /**
+     * Corrige textos de uma carga já aplicada, só onde ninguém editou: o título e a justificativa
+     * antigos têm de bater exatamente. (2026-11-30: os pontos da varredura saíram com os valores em
+     * dobro — a soma do negócio com as filiais.)
+     *
+     * @param list<array{negocio:string, conta:string, de_titulo:string, de_justificativa:string, titulo:string, justificativa:string}> $itens
+     */
+    public static function corrigirTextos(\PDO $pdo, int $ano, string $carga, array $itens): int
+    {
+        $up = $pdo->prepare(
+            "UPDATE desafio_apontamento a JOIN negocio n ON n.id = a.negocio_id JOIN dre_conta c ON c.id = a.conta_id
+                SET a.titulo = ?, a.justificativa = ?
+              WHERE a.ano = ? AND a.carga = ? AND n.cod_negocio = ? AND c.codigo = ? AND a.titulo = ? AND a.justificativa = ?"
+        );
+        $n = 0;
+        foreach ($itens as $i) {
+            $up->execute([$i['titulo'], $i['justificativa'], $ano, $carga, $i['negocio'], $i['conta'], $i['de_titulo'], $i['de_justificativa']]);
+            $n += $up->rowCount();
+        }
+        return $n;
+    }
+
     /**
      * A carga dos PONTOS A VERIFICAR COM O NEGÓCIO (`database/desafio_pontos_verificar_*.php`,
      * revisão da administração): regrava os pontos daquela carga (`carga` = a chave) como

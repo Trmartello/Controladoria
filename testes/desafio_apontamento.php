@@ -229,6 +229,40 @@ try {
     Database::executar("DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ? AND (carga = 'prova_pontos' OR origem = 'SUGESTAO'
         OR titulo = 'Prova: pergunta no rateio')", [$agro, $anoPlan]);
 
+    // ── análise por CONTA REDUZIDA, opção A (2026-11-30) ──
+    $c81r = (int)Database::um("SELECT id FROM dre_conta WHERE codigo = '8.1'")['id'];
+    Database::executar("INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca, pct_considerar, origem, criado_em, atualizado_em)
+        VALUES (?, ?, ?, 'Meses de 2026 acima do padrão: prova', 'genérica', 1000, 'MEDIA', 50, 'SUGESTAO', NOW(), NULL),
+               (?, ?, ?, 'Meses de 2026 acima do padrão: prova editada', 'genérica', 1000, 'MEDIA', 50, 'SUGESTAO', NOW(), NOW())",
+        [$agro, $anoPlan, $c81r, $agro, $anoPlan, $c81r]);
+    $cargaRed = ['chave' => 'prova_reduzidas', 'ano' => $anoPlan, 'apontamentos' => [
+        ['negocio' => $cod, 'conta' => '8.1', 'titulo' => 'Reduzir: prova', 'justificativa' => 'x', 'valor' => 400.0, 'confianca' => 'BAIXA'],
+        ['negocio' => $cod, 'conta' => '9.1', 'titulo' => 'Receita que se repete?: prova', 'justificativa' => 'x', 'valor' => -200.0, 'confianca' => 'MEDIA'],
+        ['negocio' => '999', 'conta' => '8.1', 'titulo' => 'fora', 'justificativa' => 'x', 'valor' => 1.0, 'confianca' => 'ALTA'],
+    ]];
+    $rr1 = App\Services\DesafioApontamento::carregarReduzidas($pdo, $cargaRed);
+    $rr2 = App\Services\DesafioApontamento::carregarReduzidas($pdo, $cargaRed);
+    $novas = Database::todos("SELECT titulo, origem, verificar, pct_considerar, carga FROM desafio_apontamento WHERE ano = ? AND carga = 'prova_reduzidas' ORDER BY titulo", [$anoPlan]);
+    $gen = Database::todos("SELECT titulo, valor_considerado, justificativa FROM desafio_apontamento WHERE negocio_id = ? AND ano = ? AND titulo LIKE 'Meses de 2026 acima do padrão: prova%' ORDER BY titulo", [$agro, $anoPlan]);
+    prova('reduzidas: SUGESTÃO marcada "⚠ Verificar" com o % da confiança; regravar não duplica; fora do cadastro é ignorado',
+        $rr1['gravados'] === 2 && $rr2['gravados'] === 2 && $rr1['ignorados'] === ['999/8.1'] && count($novas) === 2
+        && $novas[0]['origem'] === 'SUGESTAO' && (int)$novas[0]['verificar'] === 1 && (float)$novas[0]['pct_considerar'] === 50.0
+        && (float)$novas[1]['pct_considerar'] === 25.0, json_encode([$rr1, $novas]));
+    prova('… opção A: a genérica da linha que ninguém editou cede o considerado novo (500 → 400, com a razão); a editada fica; regravar não cede de novo',
+        $rr1['genericas'] === 1 && abs($rr1['cedido'] - 100) < 0.01 && $rr2['genericas'] === 0
+        && (float)$gen[0]['valor_considerado'] === 400.0 && str_contains($gen[0]['justificativa'], 'opção A') && $gen[1]['valor_considerado'] === null,
+        json_encode([$rr1, $rr2, $gen]));
+    Database::executar("INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca, pct_considerar, origem, carga, criado_em)
+        VALUES (?, ?, ?, 'Prova: A', 'J', 0, 'ALTA', 100, 'ADMIN', 'prova_txt', NOW()), (?, ?, ?, 'Prova: A', 'J editada', 0, 'ALTA', 100, 'ADMIN', 'prova_txt', NOW())",
+        [$agro, $anoPlan, $c81r, $agro, $anoPlan, $c81r]);
+    $nt = App\Services\DesafioApontamento::corrigirTextos($pdo, $anoPlan, 'prova_txt', [['negocio' => $cod, 'conta' => '8.1',
+        'de_titulo' => 'Prova: A', 'de_justificativa' => 'J', 'titulo' => 'Prova: B', 'justificativa' => 'K']]);
+    $tx = Database::todos("SELECT titulo, justificativa FROM desafio_apontamento WHERE carga = 'prova_txt' ORDER BY justificativa");
+    prova('a correção de textos só mexe onde título e justificativa ainda são os originais', $nt === 1
+        && $tx[0]['titulo'] === 'Prova: A' && $tx[0]['justificativa'] === 'J editada' && $tx[1]['titulo'] === 'Prova: B' && $tx[1]['justificativa'] === 'K',
+        json_encode([$nt, $tx]));
+    Database::executar("DELETE FROM desafio_apontamento WHERE ano = ? AND (carga IN ('prova_reduzidas', 'prova_txt') OR titulo LIKE 'Meses de 2026 acima do padrão: prova%')", [$anoPlan]);
+
     // ── recusas ──
     $erros = [
         'título vazio' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => ' ', 'valor' => 1]),
