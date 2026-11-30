@@ -1329,7 +1329,7 @@ const SecaoProjecao = {
         <div class="jc-erro text-danger small mt-1 d-none" data-jc-erro></div>
         <div class="d-flex gap-2 justify-content-end mt-2">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-jc-fechar>Fechar</button>
-          <button type="button" class="btn btn-verde btn-sm" data-jc-salvar>Salvar comentário</button></div>
+          <button type="button" class="btn btn-verde btn-sm" data-jc-salvar>Salvar</button></div>
         <div class="small text-muted mt-2">Só administradores veem. Apontamentos e % considerado mudam só a coluna Desafio; nenhum lançamento do negócio é tocado.</div>
       </div></div>`;
     document.body.appendChild(fundo);
@@ -1361,6 +1361,41 @@ const SecaoProjecao = {
       this.dados = { ...this.dados, ...r };
       this.repintarProposta(document.getElementById('secao-projecao'));
     };
+    // Grava o apontamento do formulário (novo ou em edição); devolve se gravou.
+    const salvarApontamento = async () => {
+      // Só a marca "⚠ Verificar" já basta (cliente, 2026-11-30: "apenas marquei para validar com o
+      // negócio"): sem título vira "Verificar com o negócio"; sem valor e sem mês, valor zero.
+      const verificar = !!fundo.querySelector('#ap-verificar')?.checked;
+      const titulo = fundo.querySelector('#ap-titulo').value.trim() || (verificar ? 'Verificar com o negócio' : '');
+      if (!titulo) { erro('[data-ap-erro]', 'Escreva o apontamento.'); return false; }
+      const pct = numero(fundo.querySelector('#ap-pct').value);
+      const corpo = { titulo, justificativa: fundo.querySelector('#ap-just').value.trim(), confianca: fundo.querySelector('#ap-conf').value,
+        pct: pct === null ? '' : pct, verificar };
+      if (editando) {
+        Object.assign(corpo, { acao: 'editar', id: editando.id, meses: editando.meses || [] });
+        if (!(editando.meses || []).length) corpo.valor = numero(fundo.querySelector('#ap-valor').value);
+      } else {
+        Object.assign(corpo, { negocio_id: this.negocioId, conta: codigo, meses: [...st.novoMarcas] });
+        if (!st.novoMarcas.size) corpo.valor = numero(fundo.querySelector('#ap-valor').value);
+      }
+      if (verificar && !corpo.meses.length && corpo.valor === null) corpo.valor = 0;
+      if (!corpo.meses.length && (corpo.valor === null || !Number.isFinite(corpo.valor))) {
+        erro('[data-ap-erro]', 'Informe o valor apontado (positivo melhora o resultado) ou marque os meses no gráfico.');
+        return false;
+      }
+      try {
+        await gravar(corpo);
+        st.edita = null;
+        st.novoGrafico = false;
+        st.novoMarcas.clear();
+        redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '', verificar: undefined });
+        return true;
+      } catch (e) { erro('[data-ap-erro]', e.message); return false; }
+    };
+    // O formulário do apontamento tem algo para gravar? (o "Salvar" do comentário grava junto)
+    const formularioPreenchido = () => !!(fundo.querySelector('#ap-verificar')?.checked || fundo.querySelector('#ap-titulo')?.value.trim()
+      || (!fundo.querySelector('#ap-valor')?.disabled && fundo.querySelector('#ap-valor')?.value.trim()) || fundo.querySelector('#ap-just')?.value.trim()
+      || st.novoMarcas.size);
     const enviarComentario = async (corpo) => {
       const r = await App.api('/api/projecao/desafio-comentario', corpo);
       this.dados = { ...this.dados, desafio_comentarios: r.desafio_comentarios || {} };
@@ -1419,29 +1454,7 @@ const SecaoProjecao = {
         return;
       }
       if (t.closest('[data-ap-salvar]')) {
-        const titulo = fundo.querySelector('#ap-titulo').value.trim();
-        if (!titulo) { erro('[data-ap-erro]', 'Escreva o apontamento.'); return; }
-        const pct = numero(fundo.querySelector('#ap-pct').value);
-        const corpo = { titulo, justificativa: fundo.querySelector('#ap-just').value.trim(), confianca: fundo.querySelector('#ap-conf').value,
-          pct: pct === null ? '' : pct, verificar: !!fundo.querySelector('#ap-verificar')?.checked };
-        if (editando) {
-          Object.assign(corpo, { acao: 'editar', id: editando.id, meses: editando.meses || [] });
-          if (!(editando.meses || []).length) corpo.valor = numero(fundo.querySelector('#ap-valor').value);
-        } else {
-          Object.assign(corpo, { negocio_id: this.negocioId, conta: codigo, meses: [...st.novoMarcas] });
-          if (!st.novoMarcas.size) corpo.valor = numero(fundo.querySelector('#ap-valor').value);
-        }
-        if (!corpo.meses.length && (corpo.valor === null || !Number.isFinite(corpo.valor))) {
-          erro('[data-ap-erro]', 'Informe o valor apontado (positivo melhora o resultado) ou marque os meses no gráfico.');
-          return;
-        }
-        try {
-          await gravar(corpo);
-          st.edita = null;
-          st.novoGrafico = false;
-          st.novoMarcas.clear();
-          redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '', verificar: undefined });
-        } catch (e) { erro('[data-ap-erro]', e.message); }
+        await salvarApontamento();
         return;
       }
       const exc = t.closest('[data-jc-excluir]');
@@ -1451,9 +1464,18 @@ const SecaoProjecao = {
         return;
       }
       if (t.closest('[data-jc-salvar]')) {
+        // Salvar grava o que estiver preenchido: o apontamento do formulário e/ou o comentário
+        // (2026-11-30: marcar "⚠ Verificar" e clicar em Salvar não gravava nada).
         const texto = fundo.querySelector('#jc-texto').value.trim();
-        if (!texto) { erro('[data-jc-erro]', 'Escreva o comentário.'); return; }
-        try { await enviarComentario({ negocio_id: this.negocioId, conta: codigo, texto }); fechar(); } catch (e) { erro('[data-jc-erro]', e.message); }
+        const comApontamento = formularioPreenchido();
+        if (!texto && !comApontamento) { erro('[data-jc-erro]', 'Escreva o comentário ou preencha o apontamento acima.'); return; }
+        if (texto) {
+          try { await enviarComentario({ negocio_id: this.negocioId, conta: codigo, texto }); } catch (e) { erro('[data-jc-erro]', e.message); return; }
+          if (!comApontamento) { fechar(); return; }
+          fundo.querySelector('#jc-texto').value = '';
+        }
+        // Grava o apontamento e a janela se redesenha com ele na lista (ou mostra o que falta).
+        if (!(await salvarApontamento())) fundo.querySelector('[data-ap-erro]')?.scrollIntoView({ block: 'center' });
       }
     });
     // Teclado nas barras: Enter ou espaço marcam, como o clique.

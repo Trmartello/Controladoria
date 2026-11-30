@@ -39,7 +39,8 @@ confira se a carga/estrutura precisa de algum ajuste manual (nenhum dado lançad
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #178 | 2026-11-30 | Pontos a verificar com o negócio: marca ⚠ nos apontamentos ("✓ Verificado", selo âmbar, quadro e Corporativo), 41 pontos da revisão e da varredura (Copérdia 0,96% → 1,02%), PPR como decisão da empresa | `78f5a7fb41` | (no PR seguinte) | schema.sql, migrate.php, desafio_pontos_verificar_2027.php |
+| #179 | 2026-11-30 | Só a marca "⚠ Verificar" já grava o apontamento (título padrão, valor zero) e o "Salvar" da janela grava o apontamento do formulário junto com o comentário | `bd60c130e3` | (no PR seguinte) | — |
+| #178 | 2026-11-30 | Pontos a verificar com o negócio: marca ⚠ nos apontamentos ("✓ Verificado", selo âmbar, quadro e Corporativo), 41 pontos da revisão e da varredura (Copérdia 0,96% → 1,02%), PPR como decisão da empresa | `78f5a7fb41` | `bd60c130e3` | schema.sql, migrate.php, desafio_pontos_verificar_2027.php |
 | #177 | 2026-11-30 | Mapeamento das oportunidades: 164 apontamentos sugeridos no desafio 2027, com os meses acima do padrão já marcados (Copérdia 0,04% → 0,96%), apaga o desafio digitado antes; considerado editável em reais | `32f9b74030` | `78f5a7fb41` | schema.sql, migrate.php, desafio_apontamentos_2027.php |
 | #176 | 2026-11-29 | Apontamentos do desafio (valor × % considerado, meses marcados no gráfico), quadro abaixo da DRE e Copérdia × 2% no Corporativo; gráfico mês a mês também nas oportunidades; histórico mensal 2024–2025 | `9fe7678bc4` | `32f9b74030` | schema.sql, migrate.php, dre_historico_2024_2025.php |
 | #175 | 2026-11-29 | Comentários na coluna Desafio (triângulo, balão, janela) e risquinho só onde o negócio alterou a proposta | `f859834323` | `9fe7678bc4` | schema.sql |

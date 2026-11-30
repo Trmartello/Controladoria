@@ -12740,6 +12740,21 @@ async function provasApontamentoDesafio(page) {
     const v2 = await page.evaluate(() => ((SecaoProjecao.dados.desafio_apontamentos || {})['11.2'] || []).filter((a) => a.pendente).length);
     t(`${l} "desfazer" devolve a pendência`, v2 === 1, String(v2));
     await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
+    // Só a marca e "Salvar" (cliente, 2026-11-30: "não consegui salvar. apenas marquei para validar
+    // com o negócio. e cliquei em salvar"): grava o ponto "Verificar com o negócio", de valor zero.
+    // Na 2.1, como no caso do cliente: as deduções não vêm com meses pré-marcados (nas despesas, o
+    // formulário novo já abre com eles e o Salvar grava o valor que o campo mostra).
+    const n21 = await page.evaluate(() => ((SecaoProjecao.dados.desafio_apontamentos || {})['2.1'] || []).length);
+    await clicarNoCentro(page, '[data-apontamentos-abre="2.1"]');
+    await esperar(page, "!!document.querySelector('#ap-verificar')", 10000);
+    await page.evaluate(() => { document.querySelector('#ap-verificar').checked = true; });
+    await clicarNoCentro(page, '#janela-comentario-desafio [data-jc-salvar]');
+    await esperar(page, `((SecaoProjecao.dados.desafio_apontamentos || {})['2.1'] || []).length === ${n21 + 1}`, 15000);
+    const so = await page.evaluate(() => ((SecaoProjecao.dados.desafio_apontamentos || {})['2.1'] || []).slice(-1)[0]);
+    t(`${l} só marcar "⚠ Verificar" e clicar em Salvar grava o ponto (título padrão, valor zero, pendente)`,
+      so && so.titulo === 'Verificar com o negócio' && Number(so.valor) === 0 && so.pendente === true, JSON.stringify(so));
+    if (so) await page.evaluate((id) => App.api('/api/projecao/desafio-apontamento', { acao: 'excluir', id }), so.id);
+    await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
     // O "ver meses" das oportunidades.
     await page.evaluate(() => { const c = document.querySelector('.painel-oportunidades'); if (c) c.open = true; });
     const temOp = await page.evaluate(() => !!document.querySelector('.painel-oportunidades [data-op-grafico]'));
