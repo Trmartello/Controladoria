@@ -99,7 +99,8 @@ $res = (float)$t['desafio']['desafio']['resultado'];
 // (−R$ 19.467.419 (27/11, planilha nova do rateio corporativo negócio: R$ 36,94 mi; Cereais +93.892).)
 // (−R$ 19.414.695 (27/11, planilha nova do rateio administrativo: R$ 36,62 mi; Cereais +52.724).)
 // (−R$ 19.210.824 (30/11, planilhas novas dos rateios administrativo e dos negócios; Cereais +203.871).)
-prova('Cereais: o desafio fica −R$ 19.210.824 (os −R$ 245 do resíduo saem)', abs($res + 19210824) < 2, (string)round($res));
+// (−R$ 19.172.175 (30/11, 2ª versão das duas planilhas de rateio; Cereais +38.649).)
+prova('Cereais: o desafio fica −R$ 19.172.175 (os −R$ 245 do resíduo saem)', abs($res + 19172175) < 2, (string)round($res));
 
 // O Corporativo: a 14.1 da proposta é zero.
 $c = (new ReflectionMethod($ctrl, 'montarCorporativo'));

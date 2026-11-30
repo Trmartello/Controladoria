@@ -77,8 +77,11 @@ $carga = Projecao::cargaRateioNegocios($anoPlan);
 // 30/11: −R$ 37.183.765,306, 28 centros — volta o 5112 GERÊNCIA SUINOCULTURA (−709.721,44; regra da planilha de
 // critérios: critério 3, Pecuária, filiais 1, 60, 117 e 124) e o 5163 CENTRAL DE COMPRAS (−116.424), que pela
 // decisão do cliente (30/11) entra pelo critério 8, Agropecuária e Supermercados, todas as filiais.
-prova('a carga é a planilha de 30/11: −R$ 37.183.765,306, inteira (o 5112 pela regra; o 5163 pelo critério 8, Agro e Super)',
-    $carga && perto((float)$carga['total_planilha'], -37183765.306, 0.001) && perto((float)$carga['total'], -37183765.306, 0.001)
+// 2ª planilha de 30/11: −R$ 37.010.465,306 (R$ 173.300,00 a menos), os mesmos 28 centros e regras; 18 centros
+// caíram, os maiores 5170 Mercado-Geral (+50.600), 5192 Engenheiros Agrônomos (+46.080) e 5152 Agropecuária
+// Geral (+33.430); o 5112 ficou em −708.521,44.
+prova('a carga é a 2ª planilha de 30/11: −R$ 37.010.465,306, inteira (o 5112 pela regra; o 5163 pelo critério 8, Agro e Super)',
+    $carga && perto((float)$carga['total_planilha'], -37010465.306, 0.001) && perto((float)$carga['total'], -37010465.306, 0.001)
     && ($carga['fora'] ?? null) === [] && ($carga['centros'][5163]['criterio'] ?? null) === 8 && ($carga['centros'][5163]['negocios'] ?? null) === ['8', '9']
     && ($carga['centros'][5112]['negocios'] ?? null) === ['2'] && ($carga['centros'][5112]['filiais'] ?? null) === [1, 60, 117, 124],
     json_encode([$carga['total_planilha'] ?? null, $carga['total'] ?? null]));
@@ -92,8 +95,8 @@ $neg = $r['negocios'];
 $soma = array_sum(array_column($neg, 'valor'));
 $jan = array_sum(array_map(static fn ($x) => $x['meses'][1], $neg));
 $janPlanilha = array_sum(array_map(static fn ($c) => $c['meses'][1], $carga['centros']));
-prova('os negócios somam o total rateado (−37.183.765,31), e janeiro soma o janeiro da planilha',
-    perto($soma, -37183765.306) && perto($jan, $janPlanilha), round($soma, 2) . ' / ' . round($jan, 2));
+prova('os negócios somam o total rateado (−37.010.465,31), e janeiro soma o janeiro da planilha',
+    perto($soma, -37010465.306) && perto($jan, $janPlanilha), round($soma, 2) . ' / ' . round($jan, 2));
 $centro = static function (int $cc) use ($neg, $cod): array {
     $out = [];
     foreach ($neg as $id => $x) {
@@ -104,32 +107,32 @@ $centro = static function (int $cc) use ($neg, $cod): array {
     return $out;
 };
 // De mão (coluna K, somada no ano): centros de um negócio só vão inteiros a ele.
-prova('centro de um negócio só vai inteiro a ele: 5109 Gerência Cereais → Cereais −504.118,32; 5139 Gerência Indústrias → Rações −251.723,96',
-    array_keys($centro(5109)) == ['1'] && perto($centro(5109)['1'], -504118.32)
-    && array_keys($centro(5139)) == ['6'] && perto($centro(5139)['6'], -251723.96));
-prova('e soma as filiais de origem: 5151 Agropecuária Compra/Venda (Matriz + Central de Compras) → Agro −1.025.310,23; 5170 Mercado-Geral → Super −5.802.301,72',
-    perto($centro(5151)['8'] ?? 0, -1025310.23) && perto($centro(5170)['9'] ?? 0, -5802301.72));
+prova('centro de um negócio só vai inteiro a ele: 5109 Gerência Cereais → Cereais −502.918,32; 5139 Gerência Indústrias → Rações −250.523,96',
+    array_keys($centro(5109)) == ['1'] && perto($centro(5109)['1'], -502918.32)
+    && array_keys($centro(5139)) == ['6'] && perto($centro(5139)['6'], -250523.96));
+prova('e soma as filiais de origem: 5151 Agropecuária Compra/Venda (Matriz + Central de Compras) → Agro −1.016.910,23; 5170 Mercado-Geral → Super −5.751.701,72',
+    perto($centro(5151)['8'] ?? 0, -1016910.23) && perto($centro(5170)['9'] ?? 0, -5751701.72));
 $cc = $centro(5163);
 prova('5163 Central de Compras (decisão do cliente, 30/11): critério 8, só Agro e Super, somando os −116.424 da planilha',
     count($cc) === 2 && isset($cc['8'], $cc['9']) && perto(array_sum($cc), -116424.0), json_encode(array_map('round', $cc)));
 $reg3 = $centro(5185);
-prova('5185 Gerência Regional 3: só Agro e Super, somando os −404.230,72 da planilha',
-    array_keys($reg3) == ['8', '9'] || array_keys($reg3) == ['9', '8'] ? perto(array_sum($reg3), -404230.72) : false, json_encode($reg3));
+prova('5185 Gerência Regional 3: só Agro e Super, somando os −403.130,72 da planilha',
+    array_keys($reg3) == ['8', '9'] || array_keys($reg3) == ['9', '8'] ? perto(array_sum($reg3), -403130.72) : false, json_encode($reg3));
 $tec = $centro(5224);
-prova('5224 Tecnoeste: todos os negócios menos a Usina (17), somando os −468.272,62',
-    !isset($tec['17']) && count($tec) >= 9 && perto(array_sum($tec), -468272.62), json_encode(array_map('round', $tec)));
+prova('5224 Tecnoeste: todos os negócios menos a Usina (17), somando os −466.672,62',
+    !isset($tec['17']) && count($tec) >= 9 && perto(array_sum($tec), -466672.62), json_encode(array_map('round', $tec)));
 $eng = $centro(5192);
 prova('5192 Engenheiros agrônomos (faturamento de Cereais e Agro): só os dois, pela proporção da receita bruta proposta',
-    count($eng) === 2 && isset($eng['1'], $eng['8']) && perto(array_sum($eng), -11250659.79), json_encode(array_map('round', $eng)));
+    count($eng) === 2 && isset($eng['1'], $eng['8']) && perto(array_sum($eng), -11204579.79), json_encode(array_map('round', $eng)));
 $filiaisOk = true;
 foreach ($neg as $x) {
     $filiaisOk = $filiaisOk && perto(array_sum(array_map('array_sum', $x['filiais'])), $x['valor'], 0.05);
 }
 prova('em cada negócio, as filiais somam o rateio dele', $filiaisOk);
-// Pecuária: com o 5112 de volta (planilha de 30/11), leva o 5112 inteiro (−709.721,44) + a parte do Tecnoeste.
+// Pecuária: com o 5112 de volta (planilha de 30/11), leva o 5112 inteiro (−708.521,44) + a parte do Tecnoeste.
 $pec = $ids['2'];
-prova('Pecuária: o rateio dela é o 5112 inteiro (−709.721,44) + a parte do Tecnoeste',
-    perto((float)($neg[$pec]['valor'] ?? 0), -709721.44 + (float)($tec['2'] ?? 0), 0.05),
+prova('Pecuária: o rateio dela é o 5112 inteiro (−708.521,44) + a parte do Tecnoeste',
+    perto((float)($neg[$pec]['valor'] ?? 0), -708521.44 + (float)($tec['2'] ?? 0), 0.05),
     round((float)($neg[$pec]['valor'] ?? 0)) . ' / ' . round((float)($tec['2'] ?? 0)));
 
 // ── 3. Na tela: travada, filiais, Painel, desafio ────────────────────────────
@@ -144,7 +147,7 @@ prova('na filial, a 14.3 é a dela, travada', perto($linha($tf['filial']['linhas
     && $linha($tf['filial']['linhas'], '14.3')['proposta_origem'] === 'RATEIO_NEG');
 $painel = Projecao::resumoDosNegocios(array_keys($neg), $ano, $corte, $anoPlan, ['14.3']);
 prova('o Painel faz a mesma conta (soma da 14.3 = o total rateado)',
-    perto(array_sum(array_map(static fn ($x) => (float)$x['proposta']['14.3'], $painel)), -37183765.306));
+    perto(array_sum(array_map(static fn ($x) => (float)$x['proposta']['14.3'], $painel)), -37010465.306));
 prova('o bloco 12 (Rateios do negócio) soma 14.1 + 14.2 + 14.3, e o desafio carrega a 14.3 travada',
     perto((float)$linha($agro['linhas'], '14')['proposta'], (float)$linha($agro['linhas'], '14.1')['proposta']
         + (float)$linha($agro['linhas'], '14.2')['proposta'] + $l143['proposta'], 1)
@@ -171,7 +174,7 @@ try {
     $r2 = Projecao::rateios($ano, $corte, $anoPlan)['neg']['negocios'];
     prova('ao vivo: o Leite dobra o pessoal, a parte dele no Tecnoeste sobe e o total não muda',
         ($r2[$leite]['centros'][5224] ?? 0) < ($neg[$leite]['centros'][5224] ?? 0)
-        && perto(array_sum(array_column($r2, 'valor')), -37183765.306),
+        && perto(array_sum(array_column($r2, 'valor')), -37010465.306),
         round($neg[$leite]['centros'][5224] ?? 0) . ' → ' . round($r2[$leite]['centros'][5224] ?? 0));
 } finally {
     $pdo->prepare('DELETE FROM projecao_valor WHERE projecao_id = ? AND filial_id = 0 AND conta_id = ?')->execute([$proj['id'], $conta85]);
