@@ -422,37 +422,7 @@ final class DesafioApontamento
                 }
             }
             // OPÇÃO A: as genéricas da linha cedem o considerado novo (as que ninguém editou).
-            $like = implode(' OR ', array_fill(0, count(self::GENERICAS_DA_LINHA), 'titulo LIKE ?'));
-            $sel = $pdo->prepare(
-                "SELECT id, valor_apontado, pct_considerar FROM desafio_apontamento
-                  WHERE negocio_id = ? AND ano = ? AND conta_id = ? AND origem = 'SUGESTAO' AND carga IS NULL
-                    AND atualizado_em IS NULL AND valor_considerado IS NULL AND valor_apontado > 0 AND ({$like}) ORDER BY id"
-            );
-            $upd = $pdo->prepare(
-                "UPDATE desafio_apontamento SET valor_considerado = ?, justificativa = CONCAT(justificativa, ?) WHERE id = ?"
-            );
-            $genericas = 0;
-            $cedido = 0.0;
-            foreach ($porLinha as $chave => $novo) {
-                [$nid, $cid] = array_map('intval', explode('|', $chave));
-                $sel->execute(array_merge([$nid, $ano, $cid], self::GENERICAS_DA_LINHA));
-                $gs = $sel->fetchAll(\PDO::FETCH_ASSOC);
-                $total = array_sum(array_map(static fn ($g) => (float)$g['valor_apontado'] * (float)$g['pct_considerar'] / 100, $gs));
-                if ($total <= 0.005) {
-                    continue;
-                }
-                $ceder = min($novo, $total);
-                foreach ($gs as $g) {
-                    $antes = (float)$g['valor_apontado'] * (float)$g['pct_considerar'] / 100;
-                    $menos = round($ceder * $antes / $total, 2);
-                    $depois = round(max(0.0, $antes - $menos), 2);
-                    $upd->execute([$depois, ' Análise por conta reduzida (30/11/2026, opção A): os apontamentos das contas reduzidas desta linha '
-                        . 'substituem esta estimativa da linha — o considerado cedeu ' . number_format($antes - $depois, 0, ',', '.')
-                        . ' (de ' . number_format($antes, 0, ',', '.') . ' para ' . number_format($depois, 0, ',', '.') . ').', (int)$g['id']]);
-                    $genericas++;
-                    $cedido += $antes - $depois;
-                }
-            }
+            [$genericas, $cedido] = self::cederGenericas($pdo, $ano, $porLinha);
             $pdo->commit();
         } catch (\Throwable $e) {
             $pdo->rollBack();
@@ -460,6 +430,120 @@ final class DesafioApontamento
         }
         return ['gravados' => $gravados, 'ignorados' => array_values(array_unique($ignorados)), 'genericas' => $genericas,
             'cedido' => round($cedido, 2)];
+    }
+
+    /**
+     * OPÇÃO A (cliente, 2026-11-30): nas linhas em que entra considerado novo de despesa
+     * (`$porLinha` = "negócio|conta" => considerado), as sugestões genéricas da linha que ninguém editou
+     * cedem o mesmo valor (fixado em reais, com a razão na justificativa) — sem contar duas vezes.
+     *
+     * @return array{0:int, 1:float} [genéricas alteradas, total cedido]
+     */
+    private static function cederGenericas(\PDO $pdo, int $ano, array $porLinha): array
+    {
+        $like = implode(' OR ', array_fill(0, count(self::GENERICAS_DA_LINHA), 'titulo LIKE ?'));
+        $sel = $pdo->prepare(
+            "SELECT id, valor_apontado, pct_considerar FROM desafio_apontamento
+              WHERE negocio_id = ? AND ano = ? AND conta_id = ? AND origem = 'SUGESTAO' AND carga IS NULL
+                AND atualizado_em IS NULL AND valor_considerado IS NULL AND valor_apontado > 0 AND ({$like}) ORDER BY id"
+        );
+        $upd = $pdo->prepare(
+            "UPDATE desafio_apontamento SET valor_considerado = ?, justificativa = CONCAT(justificativa, ?) WHERE id = ?"
+        );
+        $genericas = 0;
+        $cedido = 0.0;
+        foreach ($porLinha as $chave => $novo) {
+            [$nid, $cid] = array_map('intval', explode('|', $chave));
+            $sel->execute(array_merge([$nid, $ano, $cid], self::GENERICAS_DA_LINHA));
+            $gs = $sel->fetchAll(\PDO::FETCH_ASSOC);
+            $total = array_sum(array_map(static fn ($g) => (float)$g['valor_apontado'] * (float)$g['pct_considerar'] / 100, $gs));
+            if ($total <= 0.005 || $novo <= 0) {
+                continue;
+            }
+            $ceder = min($novo, $total);
+            foreach ($gs as $g) {
+                $antes = (float)$g['valor_apontado'] * (float)$g['pct_considerar'] / 100;
+                $menos = round($ceder * $antes / $total, 2);
+                $depois = round(max(0.0, $antes - $menos), 2);
+                $upd->execute([$depois, ' Análise por conta reduzida (30/11/2026, opção A): os apontamentos das contas reduzidas desta linha '
+                    . 'substituem esta estimativa da linha — o considerado cedeu ' . number_format($antes - $depois, 0, ',', '.')
+                    . ' (de ' . number_format($antes, 0, ',', '.') . ' para ' . number_format($depois, 0, ',', '.') . ').', (int)$g['id']]);
+                $genericas++;
+                $cedido += $antes - $depois;
+            }
+        }
+        return [$genericas, round($cedido, 2)];
+    }
+
+    /**
+     * As MULTAS não se repetem (cliente, 2026-11-30: "multas não deveriam se repetir"): as sugestões
+     * de multa que ninguém editou ("Não recorrente: 3103 …" / "Repete em 2027?: …") passam a "Cortar
+     * em 2027", Alta 100%; as multas que não tinham apontamento (abaixo do mínimo da análise) entram
+     * como sugestão marcada a verificar, a 100%; e as genéricas da linha cedem o aumento (opção A).
+     *
+     * @param array{chave:string, ano:int, reduzidas:list<string>, apontamentos:list<array>} $a
+     * @return array{promovidas:int, gravados:int, genericas:int, cedido:float}
+     */
+    public static function carregarMultas(\PDO $pdo, array $a): array
+    {
+        $ano = (int)$a['ano'];
+        $porLinha = [];
+        $pdo->beginTransaction();
+        try {
+            $promovidas = 0;
+            $sel = $pdo->prepare(
+                "SELECT id, negocio_id, conta_id, titulo, valor_apontado, pct_considerar FROM desafio_apontamento
+                  WHERE ano = ? AND origem = 'SUGESTAO' AND atualizado_em IS NULL AND valor_considerado IS NULL
+                    AND valor_apontado > 0 AND pct_considerar < 100 AND (titulo LIKE ? OR titulo LIKE ?)"
+            );
+            $upd = $pdo->prepare(
+                "UPDATE desafio_apontamento SET titulo = ?, confianca = 'ALTA', pct_considerar = 100, verificar = 1,
+                        justificativa = CONCAT(justificativa, ?) WHERE id = ?"
+            );
+            foreach ($a['reduzidas'] as $red) {
+                $sel->execute([$ano, "Não recorrente: {$red} %", "Repete em 2027?: {$red} %"]);
+                foreach ($sel->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                    $titulo = preg_replace('/^(Não recorrente|Repete em 2027\?): /u', 'Cortar em 2027: ', (string)$r['titulo']);
+                    $upd->execute([mb_substr($titulo, 0, self::MAX_TITULO), ' Multas não se repetem (cliente, 30/11/2026): cortar em 2027, '
+                        . 'considerado a 100% (era ' . rtrim(rtrim(number_format((float)$r['pct_considerar'], 2, ',', ''), '0'), ',') . '%).', (int)$r['id']]);
+                    $k = "{$r['negocio_id']}|{$r['conta_id']}";
+                    $porLinha[$k] = ($porLinha[$k] ?? 0) + (float)$r['valor_apontado'] * (100 - (float)$r['pct_considerar']) / 100;
+                    $promovidas++;
+                }
+            }
+            $neg = [];
+            foreach ($pdo->query('SELECT id, cod_negocio FROM negocio') as $r) {
+                $neg[(string)$r['cod_negocio']] = (int)$r['id'];
+            }
+            $conta = [];
+            foreach ($pdo->query('SELECT id, codigo FROM dre_conta') as $r) {
+                $conta[(string)$r['codigo']] = (int)$r['id'];
+            }
+            $pdo->prepare('DELETE FROM desafio_apontamento WHERE ano = ? AND carga = ?')->execute([$ano, $a['chave']]);
+            $ins = $pdo->prepare(
+                "INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
+                                                  pct_considerar, origem, autor_id, verificar, carga, criado_em)
+                 VALUES (?, ?, ?, ?, ?, ?, 'ALTA', 100, 'SUGESTAO', NULL, 1, ?, NOW())"
+            );
+            $gravados = 0;
+            foreach ($a['apontamentos'] as $p) {
+                $nid = $neg[(string)$p['negocio']] ?? null;
+                $cid = $conta[(string)$p['conta']] ?? null;
+                if (!$nid || !$cid) {
+                    continue;
+                }
+                $valor = round((float)$p['valor'], 2);
+                $ins->execute([$nid, $ano, $cid, mb_substr((string)$p['titulo'], 0, self::MAX_TITULO), (string)$p['justificativa'], $valor, $a['chave']]);
+                $gravados++;
+                $porLinha["{$nid}|{$cid}"] = ($porLinha["{$nid}|{$cid}"] ?? 0) + $valor;
+            }
+            [$genericas, $cedido] = self::cederGenericas($pdo, $ano, $porLinha);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        return ['promovidas' => $promovidas, 'gravados' => $gravados, 'genericas' => $genericas, 'cedido' => $cedido];
     }
 
     /**

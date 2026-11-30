@@ -8075,12 +8075,13 @@ async function provasDesafioEExpansores(page, largura) {
   // E −R$ 11.587.575 (−2,16%) (30/11, os apontamentos sugeridos do mapeamento: +R$ 7,83 mi considerados).
   // E −R$ 11.237.575 (−2,10%) (30/11, pontos a verificar da revisão: brindes de R$ 350 mil a 100%).
   // E −R$ 11.215.156 (−2,09%) (30/11, análise por conta reduzida, opção A: +R$ 22 mil líquidos).
+  // E −R$ 11.211.747 (−2,09%) (30/11, multas não se repetem: federais, municipais e por atraso a 100%).
   // Desde 2026-11-25 o cartão mostra o faturamento SEM a CBS, como a DRE de 2027 (o
   // desafio continua R$ 555.517.764 na API, no formato da carga, com o PIS/COFINS). Desde
   // 2026-11-27 quem tira a CBS é o servidor (`escada.cbs`), a mesma da linha CBS da DRE.
-  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.215.156 de resultado, margem −2,09%`,
+  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.211.747 de resultado, margem −2,09%`,
     api.des && Math.round(api.des.receita_bruta) === 555517764 && Math.abs(tela.rob - Math.round(555517764 - api.cbsDes)) <= 1
-    && tela.rob < 555517764 && tela.rl === -11215156 && /2,09%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
+    && tela.rob < 555517764 && tela.rl === -11211747 && /2,09%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
   t(`${l} o faturamento da coluna Proposta do cartão é a linha 1 da DRE (sem a CBS)`,
     Math.abs(tela.robProposta - Math.round(api.l1)) <= 1, `${tela.robProposta} × ${api.l1}`);
   // Em tempo real (2026-11-25: "precisa atualizar em tempo real, enquanto preenche a
@@ -8215,11 +8216,12 @@ async function provasDesafioEExpansores(page, largura) {
   // cada DRE): 3.680.001.039 − 19.933.225 de CBS do desafio = 3.660.067.814.
   // Desde 2026-11-30 com os apontamentos sugeridos do mapeamento: +1.431.270 (0,04%) → +34.060.391 (0,96%);
   // e com os pontos a verificar da revisão (brindes 350 mil, hedge 900 mil, estoque 750 mil): +36.060.391 (1,02%);
-  // e com a análise por conta reduzida, opção A (a reduzida substitui a genérica da linha): +40.133.356 (1,13%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.133.356, margem +1,13%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.133\.356$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,83 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,83 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // e com a análise por conta reduzida, opção A (a reduzida substitui a genérica da linha): +40.133.356 (1,13%);
+  // e com as multas a 100% (não se repetem): +40.246.929 (1,13%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.246.929, margem +1,13%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.246\.929$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,72 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,72 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.

@@ -39,7 +39,8 @@ confira se a carga/estrutura precisa de algum ajuste manual (nenhum dado lançad
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #182 | 2026-11-30 | Janela dos apontamentos: o formulário do novo apontamento fica atrás do botão "+ Novo apontamento" (aberto direto só em linha sem apontamento), com Cancelar | `b845f579d2` | (no PR seguinte) | — |
+| #183 | 2026-11-30 | Multas não se repetem: as multas fiscais (estaduais, federais, municipais) e por atraso viram "Cortar em 2027" a 100% — 3 promovidas, 9 novas sem valor mínimo; a genérica da linha cede o aumento (Copérdia R$ 40,13 → 40,25 mi) | `72861c4a5b` | (no PR seguinte) | migrate.php, desafio_multas_2027.php |
+| #182 | 2026-11-30 | Janela dos apontamentos: o formulário do novo apontamento fica atrás do botão "+ Novo apontamento" (aberto direto só em linha sem apontamento), com Cancelar | `b845f579d2` | `72861c4a5b` | — |
 | #181 | 2026-11-30 | Análise por conta reduzida: 168 apontamentos marcados a verificar (cortar, repete?, reduzir pela mediana das filiais, receita que não se repete); opção A — a genérica da linha cede o considerado (Copérdia 1,02% → 1,13%); textos dos 19 pontos da varredura corrigidos (valores em dobro) | `b5ad33095c` | `b845f579d2` | migrate.php, desafio_reduzidas_2027.php, desafio_pontos_verificar_2027.php, desafio_pontos_verificar_2027_correcao.php |
 | #180 | 2026-11-30 | Apontamentos: cada clique no gráfico já grava (sem "Gravar os meses"), "↺ Reiniciar análise" zera o valor e volta o % da confiança, % rápido 100/75/50/25 e a origem do valor (meses, sugestão ou digitado) | `b2e1ceaee3` | `b5ad33095c` | — |
 | #179 | 2026-11-30 | Só a marca "⚠ Verificar" já grava o apontamento (título padrão, valor zero) e o "Salvar" da janela grava o apontamento do formulário junto com o comentário | `bd60c130e3` | `b2e1ceaee3` | — |

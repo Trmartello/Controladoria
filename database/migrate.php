@@ -1207,6 +1207,14 @@ if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
         echo 'migrate: fora do cadastro nas reduzidas: ' . implode(', ', $r['ignorados']) . ".\n";
     }
 }
+// MULTAS NÃO SE REPETEM (2026-11-30): depois das reduzidas — promove as de multa a 100% e inclui as
+// que faltavam; as genéricas da linha cedem o aumento.
+$a = require __DIR__ . '/desafio_multas_2027.php';
+if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $r = App\Services\DesafioApontamento::carregarMultas($pdo, $a);
+    App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Multas {$a['ano']}: {$r['promovidas']} promovida(s), {$r['gravados']} nova(s), {$r['genericas']} genérica(s) cederam {$r['cedido']}");
+    echo "migrate: {$a['chave']} — {$r['promovidas']} promovida(s) a 100%, {$r['gravados']} nova(s); {$r['genericas']} genérica(s) cederam " . number_format($r['cedido'], 2, ',', '.') . ".\n";
+}
 $a = require __DIR__ . '/dre_nivel3_12m_2026_10.php';
 if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
     $r = App\Services\CargaNivel3::aplicar12m($pdo, $a);

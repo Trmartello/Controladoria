@@ -442,6 +442,15 @@ mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem
 **apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
 sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
 avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+**Multas não se repetem** (cliente, 2026-11-30: "verifique também se as multas estão sendo mapeadas,
+porque multas não deveriam se repetir"). Carga `database/desafio_multas_2027.php`
+(`DesafioApontamento::carregarMultas`): as sugestões de multa (reduzidas 3103 estaduais, 3095/9095
+federais, 3109 municipais, 3314 por atraso) que ninguém editou e estavam como não recorrentes viram
+**"Cortar em 2027", Alta 100%**, marcadas a verificar (3: Pecuária, Supermercados e UBS, de 50%); as que não
+tinham apontamento (abaixo do mínimo da análise por reduzida) entram a 100% **sem valor mínimo** (9); a
+genérica da linha cede o aumento (`cederGenericas`, a opção A extraída de `carregarReduzidas`). A 3413
+(indenização/multa comercial/reposição) **fica como pergunta** — mistura reposição de mercadoria. Copérdia
+R$ 40,13 mi → **R$ 40,25 mi (1,13%)**, faltam R$ 30,72 mi.
 **Novo apontamento atrás de um botão** (cliente, 2026-11-30: "apenas deixe um botão para adicionar
 mais um apontamento […] pensando em otimizar a tela"): com apontamentos na linha, a janela mostra só
 **"+ Novo apontamento"** (`data-ap-novo-abrir`); o clique abre o formulário com o cursor no título e um
@@ -4879,11 +4888,11 @@ falta de massa ensina a ignorar o vermelho.
 `configuracao.diagnostico_somente_leitura` = '0' (e `apresentacao_mostra_analises` = '0' ou ausente), `projecao_valor` = 1 (a Receita 1.1 da Pecuária,
 VALOR 731.798.725,00 — a bateria a troca e só devolve no fim; se ela parar no meio, recoloque),
 `diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0,
-`desafio_comentario` = 0 e `desafio_apontamento` = **373: 332 SUGESTAO** (164 do mapeamento + 168 da
-análise por reduzida, estas com `verificar` = 1) **e 41 ADMIN com `verificar` = 1**, nenhum verificado
-(2026-11-30); se sumirem, apague as marcas `desafio_apontamentos_2027`, `desafio_pontos_verificar_2027`,
-`desafio_pontos_verificar_2027_correcao` e `desafio_reduzidas_2027` de `carga_conteudo` e rode o
-migrate, que as regrava na ordem (sugestões, pontos, correção, reduzidas).
+`desafio_comentario` = 0 e `desafio_apontamento` = **382: 341 SUGESTAO** (164 do mapeamento + 168 da
+análise por reduzida + 9 multas, estas duas com `verificar` = 1) **e 41 ADMIN com `verificar` = 1**,
+nenhum verificado (2026-11-30); se sumirem, apague as marcas `desafio_apontamentos_2027`,
+`desafio_pontos_verificar_2027`, `desafio_pontos_verificar_2027_correcao`, `desafio_reduzidas_2027` e
+`desafio_multas_2027` de `carga_conteudo` e rode o migrate, que as regrava na ordem.
 **Nunca rode uma suíte PHP com a saída cortada (`| head`)**: o `head` fecha o cano, o PHP morre com
 SIGPIPE no próximo `echo` e o `finally` NÃO roda. Em 2026-11-27, `simulador_diretriz.php | head -8`
 deixou um usuário de prova, um lançamento de teste e o **modo apresentação ligado** — e a bateria
