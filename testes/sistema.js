@@ -12681,12 +12681,54 @@ async function provasApontamentoDesafio(page) {
       const marcadas = await page.$$eval(`[data-ap-graf-row="${sug.id}"] .gm-barra.gm-marcado`, (x) => x.map((e) => e.dataset.gmMes));
       t(`${l} a sugestão "meses acima do padrão" vem com os meses do ano já marcados no gráfico`,
         marcadas.length === sug.meses.length && marcadas.every((k) => sug.meses.includes(k)) && marcadas.every((k) => /^2026-/.test(k)), JSON.stringify([marcadas, sug.meses]));
+      // Cada clique GRAVA (cliente, 2026-11-30: "conforme eu for clicando, ele já deve considerar
+      // um valor […] para no final só dizer daquele valor quanto queremos aceitar").
+      const d85a = await page.evaluate(() => SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta);
       await page.click(`[data-ap-graf-row="${sug.id}"] [data-gm-mes="${sug.meses[0]}"]`);
-      await esperar(page, `!!document.querySelector('[data-ap-gravar-meses="${sug.id}"]')`, 5000);
-      const recalc = await page.evaluate((a) => ({ botao: document.querySelector(`[data-ap-gravar-meses="${a.id}"]`).textContent,
-        esperado: SecaoProjecao.comSinal(SecaoProjecao.valorDosMeses(a.serie.pontos, new Set(a.meses.slice(1))).valor) }), sug);
-      t(`${l} desmarcar um mês recalcula o valor (o usuário grava ou desfaz)`, recalc.botao.includes(recalc.esperado), JSON.stringify(recalc));
+      await esperar(page, `!!document.querySelector('[data-ap-desfazer-meses="${sug.id}"]')`, 15000);
+      const recalc = await page.evaluate((a) => {
+        const g = SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === a.id);
+        return { meses: g.meses, valor: g.valor, considerado: g.considerado, pct: g.pct,
+          esperado: SecaoProjecao.valorDosMeses(a.serie.pontos, new Set(a.meses.slice(1))).valor,
+          d85: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta,
+          origem: document.querySelector(`tr[data-ap-id="${a.id}"] .ap-origem-valor`)?.textContent || '',
+          botaoGravar: !!document.querySelector('[data-ap-gravar-meses]') };
+      }, sug);
+      t(`${l} desmarcar um mês já grava: o valor apontado, o considerado e a coluna Desafio mudam na hora, sem botão de gravar`,
+        recalc.meses.length === sug.meses.length - 1 && Math.abs(recalc.valor - recalc.esperado) < 0.02
+        && Math.abs(recalc.considerado - recalc.valor * recalc.pct / 100) < 0.02
+        && Math.abs((recalc.d85 - d85a) - (recalc.considerado - sug.considerado)) < 0.05 && !recalc.botaoGravar
+        && recalc.origem === (sug.meses.length - 1 === 1 ? 'de 1 mês marcado' : `de ${sug.meses.length - 1} meses marcados`), JSON.stringify(recalc));
+      await page.click(`[data-ap-pct-rapido="${sug.id}"][data-pct="75"]`);
+      await esperar(page, `SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === ${sug.id}).pct === 75`, 15000);
+      const r75 = await page.evaluate((i) => {
+        const g = SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === i);
+        return { pct: g.pct, valor: g.valor, considerado: g.considerado,
+          ativo: document.querySelector(`[data-ap-pct-rapido="${i}"].ativo`)?.dataset.pct };
+      }, sug.id);
+      t(`${l} o botão 75 do % rápido considera 75% do valor apontado`,
+        r75.pct === 75 && Math.abs(r75.considerado - r75.valor * 0.75) < 0.02 && r75.ativo === '75', JSON.stringify(r75));
+      await page.click(`[data-ap-reiniciar="${sug.id}"]`);
+      await esperar(page, `!(SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === ${sug.id}).meses || []).length`, 15000);
+      const zero = await page.evaluate((i) => {
+        const g = SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === i);
+        return { valor: g.valor, considerado: g.considerado, pct: g.pct, pctConf: SecaoProjecao.CONFIANCA[g.confianca].pct,
+          marcadas: document.querySelectorAll(`[data-ap-graf-row="${i}"] .gm-marcado`).length,
+          reiniciar: !!document.querySelector(`[data-ap-reiniciar="${i}"]`), desfazer: !!document.querySelector(`[data-ap-desfazer-meses="${i}"]`) };
+      }, sug.id);
+      t(`${l} "Reiniciar análise" desmarca todos os meses, zera o valor e volta o % ao da confiança (o Desfazer continua disponível)`,
+        Number(zero.valor) === 0 && Number(zero.considerado) === 0 && zero.marcadas === 0 && !zero.reiniciar && zero.desfazer
+        && zero.pct === zero.pctConf, JSON.stringify(zero));
       await page.click(`[data-ap-desfazer-meses="${sug.id}"]`);
+      await esperar(page, `!document.querySelector('[data-ap-desfazer-meses="${sug.id}"]')`, 15000);
+      const volta = await page.evaluate((i) => {
+        const g = SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === i);
+        return { meses: g.meses, valor: g.valor, pct: g.pct, considerado: g.considerado,
+          d85: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta };
+      }, sug.id);
+      t(`${l} "Desfazer" devolve os meses, o valor, o % e o desafio de antes do primeiro clique`,
+        JSON.stringify([...volta.meses].sort()) === JSON.stringify([...sug.meses].sort()) && Math.abs(volta.valor - sug.valor) < 0.02
+        && volta.pct === sug.pct && Math.abs(volta.considerado - sug.considerado) < 0.02 && Math.abs(volta.d85 - d85a) < 0.02, JSON.stringify([volta, sug.valor, sug.pct]));
     }
     await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
     const conta = await page.evaluate(() => {

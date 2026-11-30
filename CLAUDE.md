@@ -442,6 +442,16 @@ mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem
 **apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
 sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
 avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+**Cada clique no gráfico GRAVA** (cliente, 2026-11-30: "conforme eu for clicando, ele já deve
+considerar o valor […] para no final só dizer daquele valor quanto queremos aceitar, 75, 25 ou um
+percentual que o usuário possa digitar"): no gráfico de um apontamento, marcar ou desmarcar um mês grava
+na hora os meses e o valor (não há mais "Gravar os meses"); desmarcar o último = valor zero.
+**"↺ Reiniciar análise"** (`data-ap-reiniciar`, sempre que o valor ≠ 0: meses, sugestão ou digitado)
+desmarca tudo, zera valor e considerado e volta o % ao da confiança; **"Desfazer"** volta ao estado de
+antes do primeiro clique (`st.original`, por apontamento, enquanto a janela está aberta). **% rápido**
+100/75/50/25 abaixo do % (`data-ap-pct-rapido`, o ativo em verde; o campo segue digitável). Sob o valor
+apontado, a origem: "de N meses marcados", "sugestão (N meses)" ou "digitado". A régua segue a mediana
+dos meses não marcados (o cliente escolheu mantê-la em vez de média + desvio padrão).
 **Pontos a VERIFICAR COM O NEGÓCIO** (cliente, 2026-11-30, revisão da administração por negócio:
 "precisamos confirmar com o negócio. Garanta que essas informações estejam destacadas nos
 apontamentos"): `desafio_apontamento.verificar` (+ `verificado_em`, `verificado_por`, `carga`).

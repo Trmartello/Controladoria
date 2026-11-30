@@ -5276,3 +5276,11 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
   padding: 0 0 0 26px; color: inherit; font: inherit; cursor: pointer; }
 .tabela-projecao .celula-desafio-travada .n-apont { position: absolute; left: 2px; top: 50%; transform: translateY(-50%);
   min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #00753d; color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
+
+/* % rápido do apontamento (2026-11-30): 100/75/50/25 abaixo do campo do %. */
+.ap-pct-rapido { display: flex; gap: 3px; justify-content: flex-end; margin-top: 4px; }
+.ap-pct-rapido button { border: 1px solid #b9d8c4; background: #fff; color: #00753d; border-radius: 10px; font-size: 11px;
+  font-weight: 600; line-height: 1; padding: 3px 6px; cursor: pointer; }
+.ap-pct-rapido button:hover { background: #e7f3eb; }
+.ap-pct-rapido button.ativo { background: #00753d; border-color: #00753d; color: #fff; }
+.ap-origem-valor { font-size: 11px; color: #6b7a73; font-weight: 400; white-space: nowrap; }
