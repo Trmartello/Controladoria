@@ -5218,6 +5218,7 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .ap-vermeses:focus-visible { outline: 2px solid #00a356; outline-offset: 1px; }
 .tabela-apontamentos tr.ap-grafico > td, .tabela-oportunidades-quadro tr.op-grafico > td { background: #fbfdfb !important; padding: 10px 14px 12px !important; }
 .ap-novo { border: 1px dashed #8fc2a6; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.ap-novo-fechado { margin: 2px 0 12px; }
 .ap-pre-marcados { background: #f1f8f3; border-left: 4px solid #00753d; border-radius: 6px; padding: 6px 10px; color: #1d3a32; }
 .ap-grade { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin-top: 6px; }
 .ap-ok { color: #5f746e; font-style: italic; }
@@ -5252,7 +5253,7 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
   .ap-grade { grid-template-columns: 1fr 1fr; }
 }
 @media print {
-  .ap-vermeses, .ap-novo { display: none !important; }
+  .ap-vermeses, .ap-novo, .ap-novo-fechado { display: none !important; }
 }
 /* Com os apontamentos sugeridos (2026-11-30) todo negócio tem o selo "ajustado" no desafio do
    Corporativo: embaixo do nome, para a tabela caber em 1850 px sem rolar de lado. */
