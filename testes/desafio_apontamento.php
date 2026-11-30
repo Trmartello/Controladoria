@@ -17,8 +17,13 @@
 
 $GLOBALS['config'] = require __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../app/Core/Database.php';
+require_once __DIR__ . '/../app/Services/Projecao.php';
+require_once __DIR__ . '/../app/Services/DesafioApontamento.php';
 
 use App\Core\Database;
+
+// O desafio PADRÃO, sem os apontamentos (sugeridos ou não): suspensos e devolvidos no fim.
+require __DIR__ . '/apoio/suspender_apontamentos.php';
 
 $ok = 0;
 $bad = [];
@@ -133,6 +138,47 @@ try {
     prova('com meses marcados o valor sai deles, no servidor: o quanto passam da mediana dos não marcados (o valor mandado é ignorado)',
         abs(($ap4['valor'] ?? 0) - $esperado) < 0.02 && ($ap4['meses'] ?? []) === $marcar, json_encode([$ap4['valor'] ?? null, $esperado, $marcar]));
 
+    // ── o considerado em reais (2026-11-30: "o usuário pode redefinir o percentual ou o valor absoluto") ──
+    $r5 = $apontar(['negocio_id' => $agro, 'conta' => '8.7', 'titulo' => 'Prova: fixo', 'valor' => 1000000, 'confianca' => 'MEDIA', 'considerado' => 300000]);
+    $ap5 = $r5['dados']['desafio_apontamentos']['8.7'][0] ?? [];
+    $d5a = $col($r5['dados'] ?? []);
+    prova('o considerado digitado em reais manda: 300.000 de 1.000.000 (o % vira referência, 30%)',
+        abs(($ap5['considerado'] ?? 0) - 300000) < 0.01 && !empty($ap5['considerado_fixo']) && abs(($ap5['pct_efetivo'] ?? 0) - 30) < 0.01
+        && abs($d5a['8.7'] - $col($r4['dados'] ?? [])['8.7'] - 300000) < 0.01, json_encode($ap5));
+    $r6 = $apontar(['acao' => 'editar', 'id' => $ap5['id'], 'titulo' => 'Prova: fixo', 'valor' => 1000000, 'confianca' => 'MEDIA', 'pct' => 80, 'considerado' => null]);
+    $ap6 = $r6['dados']['desafio_apontamentos']['8.7'][0] ?? [];
+    prova('digitar o % de novo (considerado vazio) volta ao valor × %: 80% = 800.000',
+        abs(($ap6['considerado'] ?? 0) - 800000) < 0.01 && empty($ap6['considerado_fixo']), json_encode($ap6));
+    $apontar(['acao' => 'excluir', 'id' => $ap5['id']]);
+
+    // ── a carga das sugestões ──
+    $pdo = Database::conn();
+    Database::executar("INSERT INTO negocio_item_avaliacao (negocio_id, ano, conta, decisao, avaliado_em) VALUES (?, ?, 'PROVA:REPETE', 'CONSIDERAR', NOW()),
+        (?, ?, 'PROVA:NAO', 'DESCONSIDERAR', NOW())", [$agro, $anoPlan, $agro, $anoPlan]);
+    $c81 = (int)Database::um("SELECT id FROM dre_conta WHERE codigo = '8.1'")['id'];
+    Database::executar("INSERT INTO negocio_desafio_valor (negocio_id, ano, conta_id, entrada, valor, ajustado_em) VALUES (?, ?, ?, 'VALOR', -1, NOW())",
+        [$agro, $anoPlan, $c81]);
+    $cod = (string)Database::um('SELECT cod_negocio FROM negocio WHERE id = ?', [$agro])['cod_negocio'];
+    $rc = App\Services\DesafioApontamento::carregarSugestoes($pdo, ['ano' => $anoPlan, 'apontamentos' => [
+        ['negocio' => $cod, 'conta' => '8.1', 'titulo' => 'Prova: repete', 'justificativa' => 'x', 'valor' => 100, 'confianca' => 'MEDIA', 'avaliacao' => 'PROVA:REPETE'],
+        ['negocio' => $cod, 'conta' => '8.1', 'titulo' => 'Prova: não repete', 'justificativa' => 'x', 'valor' => 200, 'confianca' => 'MEDIA', 'avaliacao' => 'PROVA:NAO'],
+        ['negocio' => $cod, 'conta' => '8.2', 'titulo' => 'Prova: baixa', 'justificativa' => 'x', 'valor' => 300, 'confianca' => 'BAIXA',
+            'serie' => ['pontos' => [[2026, 1, -1.0]], 'destaque' => ['2026-01']]],
+        ['negocio' => '999', 'conta' => '8.1', 'titulo' => 'Prova: fora', 'justificativa' => 'x', 'valor' => 1, 'confianca' => 'ALTA'],
+    ]]);
+    $gravadas = Database::todos("SELECT titulo, confianca, pct_considerar, origem, autor_id, serie FROM desafio_apontamento
+        WHERE negocio_id = ? AND ano = ? AND origem = 'SUGESTAO' ORDER BY titulo", [$agro, $anoPlan]);
+    prova('a carga das sugestões: "Considerar" do negócio tira a sugestão, "Desconsiderar" a leva a Alta (100%), Baixa = 25%, negócio fora do cadastro é ignorado',
+        $rc['gravados'] === 2 && $rc['fora'] === 1 && $rc['altas'] === 1 && $rc['ignorados'] === ['999/8.1']
+        && count($gravadas) === 2 && $gravadas[0]['titulo'] === 'Prova: baixa' && (float)$gravadas[0]['pct_considerar'] === 25.0
+        && $gravadas[1]['confianca'] === 'ALTA' && (float)$gravadas[1]['pct_considerar'] === 100.0 && $gravadas[0]['autor_id'] === null
+        && str_contains((string)$gravadas[0]['serie'], 'destaque'), json_encode([$rc, $gravadas]));
+    prova('… e apaga o desafio digitado antes pelos administradores naquele ano (autorizado)',
+        $rc['apagados_desafio'] === 1 && !Database::um('SELECT 1 FROM negocio_desafio_valor WHERE ano = ?', [$anoPlan]));
+    Database::executar("DELETE FROM negocio_item_avaliacao WHERE conta LIKE 'PROVA:%'");
+    Database::executar("DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ? AND origem = 'SUGESTAO'", [$agro, $anoPlan]);
+    $desf0 = $digital('negocio_desafio_valor');
+
     // ── recusas ──
     $erros = [
         'título vazio' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => ' ', 'valor' => 1]),
@@ -215,6 +261,7 @@ try {
 } finally {
     Database::executar('DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ?', [$agro, $anoPlan]);
     Database::executar('DELETE FROM usuario WHERE email = ?', [$email]);
+    Database::executar("DELETE FROM negocio_item_avaliacao WHERE conta LIKE 'PROVA:%'");
     $http('POST', '/api/configuracoes', ['chave' => 'diagnostico_somente_leitura', 'valor' => 0], $cab);
 }
 

@@ -1192,6 +1192,10 @@ const SecaoProjecao = {
       const marcas = new Set(st.marcas[a.id] || a.meses || []);
       const pontos = this.pontosDoApontamento(a, codigo);
       const calc = marcas.size ? this.valorDosMeses(pontos, marcas) : null;
+      // A sugestão do mapeamento traz os meses que ela destaca (e o padrão) na própria série:
+      // só exibição — o valor dela não sai de meses marcados.
+      const destaqueSerie = !marcas.size && a.serie && Array.isArray(a.serie.destaque) ? new Set(a.serie.destaque) : null;
+      const padraoSerie = destaqueSerie && a.serie.padrao !== undefined && a.serie.padrao !== null ? Number(a.serie.padrao) : null;
       const mudou = JSON.stringify([...marcas].sort()) !== JSON.stringify([...(a.meses || [])].sort());
       const aberto = st.abertos.has(a.id);
       return `<tr data-ap-id="${a.id}">
@@ -1201,15 +1205,21 @@ const SecaoProjecao = {
         <td><select class="form-select form-select-sm ap-conf" data-ap-conf="${a.id}" aria-label="Confiança">
           ${Object.entries(this.CONFIANCA).map(([k, c]) => `<option value="${k}"${a.confianca === k ? ' selected' : ''}>${c.rotulo}</option>`).join('')}</select></td>
         <td class="text-end">${this.comSinal(a.valor)}</td>
-        <td class="text-end"><input type="text" class="ap-pct" data-ap-pct="${a.id}" value="${String(a.pct).replace('.', ',')}%" inputmode="decimal" aria-label="% a considerar"></td>
-        <td class="text-end fw-bold">${this.comSinal(a.considerado)}</td>
+        <td class="text-end"><input type="text" class="ap-pct${a.considerado_fixo ? ' ap-pct-ref' : ''}" data-ap-pct="${a.id}"
+          value="${a.pct_efetivo === null || a.pct_efetivo === undefined ? '' : `${String(a.pct_efetivo).replace('.', ',')}%`}" inputmode="decimal"
+          aria-label="% a considerar" title="${a.considerado_fixo ? 'O considerado foi fixado em reais; este % é o que ele representa. Digite um % para voltar ao cálculo pelo percentual.' : '% do valor apontado que entra no desafio'}"></td>
+        <td class="text-end"><input type="text" class="ap-cons${a.considerado_fixo ? ' ap-cons-fixo' : ''}" data-ap-cons="${a.id}" value="${this.comSinal(a.considerado)}"
+          inputmode="decimal" aria-label="Considerado em reais" title="${a.considerado_fixo ? 'Considerado fixado em reais. ' : ''}Digite o valor em reais para fixar o considerado; o % passa a ser só referência."></td>
         <td class="text-nowrap"><button type="button" class="btn btn-link btn-sm p-0" data-ap-editar="${a.id}">editar</button>
           <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-danger" data-ap-excluir="${a.id}">excluir</button></td></tr>
         ${aberto ? `<tr class="ap-grafico" data-ap-graf-row="${a.id}"><td colspan="6">${this.graficoMeses({
     titulo: (a.serie && a.serie.rotulo) || `${codigo} ${this.nomeDaConta(codigo)}`,
-    pontos, destaque: marcas, padrao: calc ? calc.padrao : null, clicavel: true, legendaDestaque: 'entra no apontamento (acima do padrão)',
+    pontos, destaque: destaqueSerie || marcas, padrao: calc ? calc.padrao : padraoSerie, clicavel: true,
+    contexto: destaqueSerie ? new Set(pontos.filter((p) => !destaqueSerie.has(this.chaveMes(p[0], p[1])) && p[0] < Number(d.ano)).map((p) => this.chaveMes(p[0], p[1]))) : null,
+    legendaDestaque: destaqueSerie ? 'meses que formam o valor sugerido' : 'entra no apontamento (acima do padrão)',
     rodape: `${calc ? `Como fecha o valor: ${this.comoFechaMeses(pontos, marcas, calc.padrao)} → valor apontado <strong>${this.comSinal(calc.valor)}</strong>. `
-      : 'Nenhum mês marcado: o valor apontado foi digitado. '}<span class="text-muted">👆 Clique nas barras para marcar ou desmarcar os meses; o padrão é a mediana dos meses não marcados e o mês marcado continua valendo o padrão.</span>
+      : destaqueSerie ? `Destaque da sugestão: ${Modal.esc((a.serie && a.serie.explica) || 'os meses que formam o valor (ver a justificativa)')}. `
+        : 'Nenhum mês marcado: o valor apontado foi digitado. '}<span class="text-muted">👆 Clique nas barras para marcar ou desmarcar os meses; o padrão é a mediana dos meses não marcados e o mês marcado continua valendo o padrão.</span>
       ${mudou ? `<div class="mt-2"><button type="button" class="btn btn-verde btn-sm" data-ap-gravar-meses="${a.id}"${marcas.size && !calc ? ' disabled' : ''}>Gravar os meses${calc ? ` (${this.comSinal(calc.valor)})` : ''}</button>
         <button type="button" class="btn btn-outline-secondary btn-sm ms-1" data-ap-desfazer-meses="${a.id}">Desfazer</button></div>` : ''}`,
   })}</td></tr>` : ''}`;
@@ -1308,7 +1318,7 @@ const SecaoProjecao = {
       this.repintarProposta(document.getElementById('secao-projecao'));
     };
     const corpoDe = (a, mudar) => ({ acao: 'editar', id: a.id, titulo: a.titulo, justificativa: a.justificativa, valor: a.valor,
-      confianca: a.confianca, pct: a.pct, meses: a.meses || [], ...mudar });
+      confianca: a.confianca, pct: a.pct, considerado: a.considerado_fixo ? a.considerado : null, meses: a.meses || [], ...mudar });
     const alternarMes = (k, conj) => { if (conj.has(k)) conj.delete(k); else conj.add(k); };
     fundo.addEventListener('click', async (ev) => {
       if (ev.target === fundo || ev.target.closest('[data-jc-fechar]')) { fechar(); return; }
@@ -1398,6 +1408,16 @@ const SecaoProjecao = {
     fundo.addEventListener('change', async (ev) => {
       const conf = ev.target.closest('[data-ap-conf]');
       const pctInp = ev.target.closest('[data-ap-pct]');
+      const consInp = ev.target.closest('[data-ap-cons]');
+      if (consInp) {
+        // O considerado em REAIS (2026-11-30: "o usuário pode redefinir o percentual ou o valor
+        // absoluto"): digitado, fixa; vazio volta ao valor × %.
+        const a = lista.find((x) => x.id === Number(consInp.dataset.apCons));
+        const v = numero(consInp.value);
+        if (v !== null && !Number.isFinite(v)) { this.avisar('Considerado inválido: informe um valor em reais.'); consInp.value = this.comSinal(a.considerado); return; }
+        try { await gravar(corpoDe(a, { considerado: v })); redesenhar(); } catch (e) { this.avisar(e.message); }
+        return;
+      }
       const novaConf = ev.target.closest('#ap-conf');
       if (novaConf) {
         const p = fundo.querySelector('#ap-pct');
@@ -1408,11 +1428,11 @@ const SecaoProjecao = {
       const id = Number((conf || pctInp).dataset.apConf || (conf || pctInp).dataset.apPct);
       const a = lista.find((x) => x.id === id);
       try {
-        if (conf) await gravar(corpoDe(a, { confianca: conf.value, pct: this.CONFIANCA[conf.value].pct }));
+        if (conf) await gravar(corpoDe(a, { confianca: conf.value, pct: this.CONFIANCA[conf.value].pct, considerado: null }));
         else {
           const p = numero(pctInp.value);
           if (p === null || !Number.isFinite(p) || p < 0 || p > 100) { this.avisar('O % a considerar vai de 0 a 100.'); pctInp.value = `${String(a.pct).replace('.', ',')}%`; return; }
-          await gravar(corpoDe(a, { pct: p }));
+          await gravar(corpoDe(a, { pct: p, considerado: null }));
         }
         redesenhar();
       } catch (e) { this.avisar(e.message); }

@@ -1423,7 +1423,9 @@ CREATE TABLE IF NOT EXISTS desafio_comentario (
 -- o % a considerar. A célula do Desafio = proposta padrão + Σ(valor apontado × %). `meses` são os
 -- meses marcados no gráfico ("2026-03"), de onde o valor sai: só o que passa do padrão (a
 -- mediana dos meses não marcados). `serie` é opcional: a série que o apontamento mostra quando
--- não é a da linha da DRE (uma conta reduzida, por exemplo). Não é lançamento de negócio.
+-- não é a da linha da DRE (uma conta reduzida, por exemplo). `valor_considerado` (2026-11-30:
+-- "o usuário pode redefinir o percentual ou o valor absoluto") fixa o considerado em reais; nulo
+-- = valor × %. Não é lançamento de negócio.
 CREATE TABLE IF NOT EXISTS desafio_apontamento (
   id              INT AUTO_INCREMENT PRIMARY KEY,
   negocio_id      INT NOT NULL,
@@ -1434,6 +1436,7 @@ CREATE TABLE IF NOT EXISTS desafio_apontamento (
   valor_apontado  DECIMAL(18,2) NOT NULL,
   confianca       ENUM('ALTA','MEDIA','BAIXA') NOT NULL DEFAULT 'MEDIA',
   pct_considerar  DECIMAL(5,2) NOT NULL DEFAULT 50.00,
+  valor_considerado DECIMAL(18,2) NULL,
   meses           TEXT NULL,
   serie           MEDIUMTEXT NULL,
   origem          ENUM('ADMIN','SUGESTAO') NOT NULL DEFAULT 'ADMIN',

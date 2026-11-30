@@ -20,6 +20,9 @@ require_once __DIR__ . '/../app/Services/DesafioApontamento.php';
 
 use App\Core\Database;
 
+// O desafio PADRÃO, sem os apontamentos (sugeridos ou não): suspensos e devolvidos no fim.
+require __DIR__ . '/apoio/suspender_apontamentos.php';
+
 $ok = 0;
 $bad = [];
 function prova(string $nome, bool $cond, string $extra = ''): void

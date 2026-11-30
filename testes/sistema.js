@@ -8065,12 +8065,13 @@ async function provasDesafioEExpansores(page, largura) {
   // E −R$ 19.561.311 (−3,65%) (25/11, planilha nova do rateio corporativo negócio: R$ 37,68 mi, sem o 5112).
   // E −R$ 19.467.419 (−3,63%) (27/11, planilha nova do rateio corporativo negócio: R$ 36,94 mi).
   // E −R$ 19.414.695 (−3,62%) (27/11, planilha nova do rateio administrativo: R$ 36,62 mi).
+  // E −R$ 11.703.036 (−2,18%) (30/11, os apontamentos sugeridos do mapeamento: +R$ 7,71 mi considerados).
   // Desde 2026-11-25 o cartão mostra o faturamento SEM a CBS, como a DRE de 2027 (o
   // desafio continua R$ 555.517.764 na API, no formato da carga, com o PIS/COFINS). Desde
   // 2026-11-27 quem tira a CBS é o servidor (`escada.cbs`), a mesma da linha CBS da DRE.
-  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 19.414.695 de resultado, margem −3,62%`,
+  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.703.036 de resultado, margem −2,18%`,
     api.des && Math.round(api.des.receita_bruta) === 555517764 && Math.abs(tela.rob - Math.round(555517764 - api.cbsDes)) <= 1
-    && tela.rob < 555517764 && tela.rl === -19414695 && /3,62%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
+    && tela.rob < 555517764 && tela.rl === -11703036 && /2,18%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
   t(`${l} o faturamento da coluna Proposta do cartão é a linha 1 da DRE (sem a CBS)`,
     Math.abs(tela.robProposta - Math.round(api.l1)) <= 1, `${tela.robProposta} × ${api.l1}`);
   // Em tempo real (2026-11-25: "precisa atualizar em tempo real, enquanto preenche a
@@ -8128,8 +8129,11 @@ async function provasDesafioEExpansores(page, largura) {
       await page.selectOption('#ap-conf', 'ALTA');
       await page.click('[data-ap-salvar]');
     } else {
+      // Só o apontamento da prova: a carga do mapeamento (2026-11-30) também tem sugestões aqui.
+      const id = await page.evaluate(() => ((SecaoProjecao.dados.desafio_apontamentos || {})['8.1'] || [])
+        .find((a) => a.titulo.startsWith('Prova da bateria'))?.id);
       page.once('dialog', (dg) => dg.accept());
-      await page.click('#janela-comentario-desafio [data-ap-excluir]');
+      await page.click(`#janela-comentario-desafio [data-ap-excluir="${id}"]`);
     }
     await resp;
     await page.waitForTimeout(400);
@@ -8143,13 +8147,18 @@ async function provasDesafioEExpansores(page, largura) {
         ajustado: SecaoProjecao.dados.desafio.desafio.ajustado };
     });
   };
+  // O estado de antes (com as sugestões da carga do mapeamento, a célula já pode estar "lançada").
+  const antesDesafio = await page.evaluate(() => ({
+    lancado: !!document.querySelector('.tabela-projecao .celula-desafio[data-conta="8.1"].desafio-lancado'),
+    ajustado: !!SecaoProjecao.dados.desafio.desafio.ajustado }));
   const comDesafio = await desafioDre('-1.000.000');
   t(`${l} desafio na DRE: apontamento de R$ 1 mi a mais de despesas com vendas (confiança Alta = 100%) desce R$ 1 mi no resultado do cartão e da coluna`,
     Math.abs(comDesafio.rl - (tela.rl - 1000000)) <= 1 && Math.abs(comDesafio.l18 - comDesafio.rl) <= 1 && comDesafio.lancado && comDesafio.ajustado,
     JSON.stringify([comDesafio, tela.rl]));
   const semDesafio = await desafioDre('');
-  t(`${l} apagar devolve a proposta padrão no desafio`, semDesafio.rl === tela.rl && !semDesafio.lancado && !semDesafio.ajustado,
-    JSON.stringify(semDesafio));
+  t(`${l} apagar devolve o desafio de antes (a proposta padrão + as sugestões da carga)`,
+    semDesafio.rl === tela.rl && semDesafio.ajustado === antesDesafio.ajustado,
+    JSON.stringify([semDesafio, antesDesafio]));
   t(`${l} a nota diz de onde saiu e lembra a meta de 2% de margem líquida`,
     /driver de volume a definir/.test(tela.nota) && /2% de margem líquida/.test(tela.nota) && /recalculado da base/.test(tela.nota), tela.nota.slice(0, 160));
 
@@ -8189,10 +8198,11 @@ async function provasDesafioEExpansores(page, largura) {
   // administrativo (25/11: R$ 21,48 mi de créditos na Contabilidade) → −1.509.709,86 → −1.509.710. E −1.087.145 (25/11: a base do pessoal sem a 3419, a 3398 e a 3339 projetadas para o ano).
   // A receita bruta do total sai SEM o PIS/COFINS desde 2026-11-27 (= a soma da linha 1 de
   // cada DRE): 3.680.001.039 − 19.933.225 de CBS do desafio = 3.660.067.814.
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +1.431.270, margem +0,04%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^1\.431\.270$/.test(corp.rlTotal) && /^0,04%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 69,54 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 69,54 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // Desde 2026-11-30 com os apontamentos sugeridos do mapeamento: +1.431.270 (0,04%) → +27.429.506 (0,77%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +27.429.506, margem +0,77%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^27\.429\.506$/.test(corp.rlTotal) && /^0,77%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 43,54 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 43,54 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
@@ -12568,7 +12578,8 @@ async function provasApontamentoDesafio(page) {
     const antes = await page.evaluate(() => {
       const bloco = document.getElementById('projecao-dre-bloco');
       const card = document.querySelector('.painel-apontamentos');
-      return { r18: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta,
+      return { n: ((SecaoProjecao.dados.desafio_apontamentos || {})['8.5'] || []).length,
+        r18: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta,
         d85: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta,
         abaixo: !!(bloco && card && (bloco.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)) };
     });
@@ -12601,9 +12612,10 @@ async function provasApontamentoDesafio(page) {
     const resp = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
     await page.click('[data-ap-salvar]');
     await resp;
-    await esperar(page, "(SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).length === 1", 10000);
+    await esperar(page, `(SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).length === ${antes.n + 1}`, 10000);
     const depois = await page.evaluate(() => {
-      const a = SecaoProjecao.dados.desafio_apontamentos['8.5'][0];
+      // Só o da prova: a carga do mapeamento (2026-11-30) tem sugestões na 8.5 (o PPR).
+      const a = SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.titulo.startsWith('Prova da bateria'));
       return { a, d85: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta,
         r18: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta,
         selo: document.querySelector('[data-apontamentos-abre="8.5"] .n-apont')?.textContent,
@@ -12612,24 +12624,36 @@ async function provasApontamentoDesafio(page) {
     t(`${l} incluir grava o mês, o valor e 50% (confiança Média): célula, resultado e quadro mostram o considerado`,
       depois.a.meses.length === 1 && Math.abs(depois.a.valor - marcado.calc.valor) < 0.02 && depois.a.pct === 50
       && Math.abs(depois.d85 - antes.d85 - depois.a.considerado) < 0.02 && Math.abs(depois.r18 - antes.r18 - depois.a.considerado) < 0.02
-      && depois.selo === '1' && /pessoal do último mês/.test(depois.quadro || ''), JSON.stringify(depois));
-    await page.click('[data-ap-grafico]');
-    await esperar(page, "!!document.querySelector('[data-ap-graf-row] .gm-marcado')", 5000);
-    await page.fill('[data-ap-pct]', '100%');
+      && depois.selo === String(antes.n + 1) && /pessoal do último mês/.test(depois.quadro || ''), JSON.stringify(depois));
+    const id = depois.a.id;
+    await page.click(`[data-ap-grafico="${id}"]`);
+    await esperar(page, `!!document.querySelector('[data-ap-graf-row="${id}"] .gm-marcado')`, 5000);
+    await page.fill(`[data-ap-pct="${id}"]`, '100%');
     const resp2 = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
-    await page.press('[data-ap-pct]', 'Tab');
+    await page.press(`[data-ap-pct="${id}"]`, 'Tab');
     await resp2;
-    await esperar(page, "SecaoProjecao.dados.desafio_apontamentos['8.5'][0].pct === 100", 10000);
+    await esperar(page, `SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === ${id}).pct === 100`, 10000);
     const cem = await page.evaluate(() => SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta);
     t(`${l} mudar o % na linha regrava: a 100% entra o valor apontado inteiro`, Math.abs(cem - antes.d85 - depois.a.valor) < 0.02,
       JSON.stringify([cem, antes.d85, depois.a.valor]));
+    // O considerado em reais (2026-11-30): digitado, fixa; o % vira referência.
+    await page.fill(`[data-ap-cons="${id}"]`, '100.000');
+    const respC = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
+    await page.press(`[data-ap-cons="${id}"]`, 'Tab');
+    await respC;
+    await esperar(page, `SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === ${id}).considerado_fixo`, 10000);
+    const fixo = await page.evaluate((i) => ({ a: SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === i),
+      d85: SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '8.5').proposta,
+      ref: document.querySelector(`[data-ap-pct="${i}"]`)?.classList.contains('ap-pct-ref') }), id);
+    t(`${l} digitar o considerado em reais fixa o valor (100.000) e o % vira referência`,
+      Math.abs(fixo.a.considerado - 100000) < 0.01 && fixo.ref && Math.abs(fixo.d85 - antes.d85 - 100000) < 0.02, JSON.stringify(fixo));
     page.once('dialog', (dg) => dg.accept());
     const resp3 = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
-    await page.click('#janela-comentario-desafio [data-ap-excluir]');
+    await page.click(`#janela-comentario-desafio [data-ap-excluir="${id}"]`);
     await resp3;
-    await esperar(page, "!(SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).length", 10000);
+    await esperar(page, `(SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).length === ${antes.n}`, 10000);
     const fim = await page.evaluate(() => SecaoProjecao.dados.desafio_linhas.find((x) => x.codigo === '18').proposta);
-    t(`${l} excluir devolve o desafio padrão`, Math.abs(fim - antes.r18) < 0.02, JSON.stringify([fim, antes.r18]));
+    t(`${l} excluir devolve o desafio de antes`, Math.abs(fim - antes.r18) < 0.02, JSON.stringify([fim, antes.r18]));
     await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
     // O "ver meses" das oportunidades.
     await page.evaluate(() => { const c = document.querySelector('.painel-oportunidades'); if (c) c.open = true; });

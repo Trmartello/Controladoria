@@ -39,7 +39,8 @@ confira se a carga/estrutura precisa de algum ajuste manual (nenhum dado lançad
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #176 | 2026-11-29 | Apontamentos do desafio (valor × % considerado, meses marcados no gráfico), quadro abaixo da DRE e Copérdia × 2% no Corporativo; gráfico mês a mês também nas oportunidades; histórico mensal 2024–2025 | `9fe7678bc4` | (no PR seguinte) | schema.sql, migrate.php, dre_historico_2024_2025.php |
+| #177 | 2026-11-30 | Mapeamento das oportunidades: 158 apontamentos sugeridos no desafio 2027 (Copérdia 0,04% → 0,77%), apaga o desafio digitado antes; considerado editável em reais | `32f9b74030` | (no PR seguinte) | schema.sql, migrate.php, desafio_apontamentos_2027.php |
+| #176 | 2026-11-29 | Apontamentos do desafio (valor × % considerado, meses marcados no gráfico), quadro abaixo da DRE e Copérdia × 2% no Corporativo; gráfico mês a mês também nas oportunidades; histórico mensal 2024–2025 | `9fe7678bc4` | `32f9b74030` | schema.sql, migrate.php, dre_historico_2024_2025.php |
 | #175 | 2026-11-29 | Comentários na coluna Desafio (triângulo, balão, janela) e risquinho só onde o negócio alterou a proposta | `f859834323` | `9fe7678bc4` | schema.sql |
 | #174 | 2026-11-29 | Só documentação: regra permanente da distribuição dos rateios ao vivo | `be01f7617d` | `f859834323` | — |
 | #173 | 2026-11-27 | DRE nas cores da marca: zebra verde-clara, borda verde no hover, setinhas verdes e a coluna Desafio em verde (sem o azul) | `b722f813ed` | `be01f7617d` | — |

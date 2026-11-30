@@ -62,11 +62,15 @@ final class DesafioApontamento
     {
         $valor = (float)$l['valor_apontado'];
         $pct = (float)$l['pct_considerar'];
+        $fixo = isset($l['valor_considerado']) && $l['valor_considerado'] !== null ? (float)$l['valor_considerado'] : null;
         return [
             'id' => (int)$l['id'], 'codigo' => (string)$l['codigo'],
             'titulo' => (string)$l['titulo'], 'justificativa' => (string)($l['justificativa'] ?? ''),
             'valor' => $valor, 'confianca' => (string)$l['confianca'], 'pct' => $pct,
-            'considerado' => self::considerado($valor, $pct),
+            'considerado' => self::considerado($valor, $pct, $fixo),
+            // O considerado digitado em reais (nulo = valor × %), e o % que ele dá.
+            'considerado_fixo' => $fixo !== null,
+            'pct_efetivo' => $fixo !== null ? (abs($valor) >= 0.005 ? round($fixo / $valor * 100, 2) : null) : $pct,
             'meses' => json_decode((string)($l['meses'] ?? ''), true) ?: [],
             'serie' => json_decode((string)($l['serie'] ?? ''), true) ?: null,
             'origem' => (string)$l['origem'], 'autor' => $l['autor'] ?? null,
@@ -74,10 +78,14 @@ final class DesafioApontamento
         ];
     }
 
-    /** O que entra no desafio: o valor apontado × o % a considerar, em reais. */
-    public static function considerado(float $valor, float $pct): float
+    /**
+     * O que entra no desafio: o valor apontado × o % a considerar, em reais — ou o considerado
+     * digitado em reais, quando o administrador o fixou (2026-11-30: "o usuário pode redefinir o
+     * percentual ou o valor absoluto").
+     */
+    public static function considerado(float $valor, float $pct, ?float $fixo = null): float
     {
-        return round($valor * $pct / 100, 2);
+        return $fixo !== null ? round($fixo, 2) : round($valor * $pct / 100, 2);
     }
 
     /**
@@ -89,12 +97,13 @@ final class DesafioApontamento
     {
         $out = [];
         foreach (Database::todos(
-            'SELECT c.codigo, a.valor_apontado, a.pct_considerar
+            'SELECT c.codigo, a.valor_apontado, a.pct_considerar, a.valor_considerado
                FROM desafio_apontamento a JOIN dre_conta c ON c.id = a.conta_id
               WHERE a.negocio_id = ? AND a.ano = ?',
             [$negocioId, $ano]
         ) as $l) {
-            $out[$l['codigo']] = ($out[$l['codigo']] ?? 0.0) + self::considerado((float)$l['valor_apontado'], (float)$l['pct_considerar']);
+            $out[$l['codigo']] = ($out[$l['codigo']] ?? 0.0) + self::considerado((float)$l['valor_apontado'], (float)$l['pct_considerar'],
+                $l['valor_considerado'] !== null ? (float)$l['valor_considerado'] : null);
         }
         return array_filter($out, static fn ($v) => abs($v) >= 0.005);
     }
@@ -279,15 +288,91 @@ final class DesafioApontamento
         return ['valores' => $n, 'negocios' => $negs, 'ignorados' => array_values(array_unique($ignorados))];
     }
 
+    /**
+     * A carga dos APONTAMENTOS SUGERIDOS (`database/desafio_apontamentos_*.php`, o mapeamento das
+     * oportunidades): apaga o desafio digitado antes pelos administradores naquele ano
+     * (`negocio_desafio_valor`; autorizado pelo cliente em 29/11) e as sugestões de uma carga
+     * anterior, e grava cada apontamento como SUGESTAO, com o % da confiança. O que o negócio
+     * avaliou no quadro de oportunidades manda: "Considerar" (vai se repetir) tira a sugestão;
+     * "Desconsiderar" a leva a confiança Alta. Os apontamentos dos administradores ficam.
+     *
+     * @return array{gravados:int, fora:int, altas:int, apagados_desafio:int, ignorados:list<string>}
+     */
+    public static function carregarSugestoes(\PDO $pdo, array $a): array
+    {
+        $ano = (int)$a['ano'];
+        $neg = [];
+        foreach ($pdo->query('SELECT id, cod_negocio FROM negocio') as $r) {
+            $neg[(string)$r['cod_negocio']] = (int)$r['id'];
+        }
+        $conta = [];
+        foreach ($pdo->query('SELECT id, codigo FROM dre_conta') as $r) {
+            $conta[(string)$r['codigo']] = (int)$r['id'];
+        }
+        $aval = [];
+        $st = $pdo->prepare('SELECT negocio_id, conta, decisao FROM negocio_item_avaliacao WHERE ano = ?');
+        $st->execute([$ano]);
+        foreach ($st as $r) {
+            $aval[(int)$r['negocio_id']][(string)$r['conta']] = (string)$r['decisao'];
+        }
+        $pdo->beginTransaction();
+        try {
+            $del = $pdo->prepare('DELETE FROM negocio_desafio_valor WHERE ano = ?');
+            $del->execute([$ano]);
+            $apagados = $del->rowCount();
+            $pdo->prepare("DELETE FROM desafio_apontamento WHERE ano = ? AND origem = 'SUGESTAO'")->execute([$ano]);
+            $ins = $pdo->prepare(
+                "INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
+                                                  pct_considerar, serie, origem, autor_id, criado_em)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUGESTAO', NULL, NOW())"
+            );
+            $gravados = 0;
+            $fora = 0;
+            $altas = 0;
+            $ignorados = [];
+            foreach ($a['apontamentos'] as $p) {
+                $nid = $neg[(string)$p['negocio']] ?? null;
+                $cid = $conta[(string)$p['conta']] ?? null;
+                if (!$nid || !$cid) {
+                    $ignorados[] = "{$p['negocio']}/{$p['conta']}";
+                    continue;
+                }
+                $conf = (string)$p['confianca'];
+                $justificativa = (string)$p['justificativa'];
+                $decisao = !empty($p['avaliacao']) ? ($aval[$nid][(string)$p['avaliacao']] ?? null) : null;
+                if ($decisao === 'CONSIDERAR') {
+                    $fora++;
+                    continue;
+                }
+                if ($decisao === 'DESCONSIDERAR' && $conf !== 'ALTA') {
+                    $conf = 'ALTA';
+                    $altas++;
+                    $justificativa .= ' Na carga, o negócio já tinha marcado Desconsiderar (não se repete): confiança Alta.';
+                }
+                $ins->execute([$nid, $ano, $cid, mb_substr((string)$p['titulo'], 0, self::MAX_TITULO), $justificativa,
+                    round((float)$p['valor'], 2), $conf, self::CONFIANCA[$conf] ?? 50.0,
+                    !empty($p['serie']) ? json_encode($p['serie']) : null]);
+                $gravados++;
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        return ['gravados' => $gravados, 'fora' => $fora, 'altas' => $altas, 'apagados_desafio' => $apagados,
+            'ignorados' => array_values(array_unique($ignorados))];
+    }
+
     /** Grava um apontamento novo e devolve o id. */
     public static function criar(int $negocioId, int $ano, int $contaId, array $d, int $autorId): int
     {
         return (int)Database::executar(
             'INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
-                                              pct_considerar, meses, serie, origem, autor_id, criado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+                                              pct_considerar, valor_considerado, meses, serie, origem, autor_id, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
             [$negocioId, $ano, $contaId, $d['titulo'], $d['justificativa'] ?: null, round((float)$d['valor'], 2),
-                $d['confianca'], round((float)$d['pct'], 2), $d['meses'] ? json_encode($d['meses']) : null,
+                $d['confianca'], round((float)$d['pct'], 2), isset($d['considerado']) && $d['considerado'] !== null ? round((float)$d['considerado'], 2) : null,
+                $d['meses'] ? json_encode($d['meses']) : null,
                 !empty($d['serie']) ? json_encode($d['serie']) : null, ($d['origem'] ?? 'ADMIN') === 'SUGESTAO' ? 'SUGESTAO' : 'ADMIN', $autorId]
         );
     }
@@ -297,8 +382,9 @@ final class DesafioApontamento
     {
         Database::executar(
             'UPDATE desafio_apontamento SET titulo = ?, justificativa = ?, valor_apontado = ?, confianca = ?, pct_considerar = ?,
-                    meses = ?, atualizado_em = NOW() WHERE id = ?',
+                    valor_considerado = ?, meses = ?, atualizado_em = NOW() WHERE id = ?',
             [$d['titulo'], $d['justificativa'] ?: null, round((float)$d['valor'], 2), $d['confianca'], round((float)$d['pct'], 2),
+                isset($d['considerado']) && $d['considerado'] !== null ? round((float)$d['considerado'], 2) : null,
                 $d['meses'] ? json_encode($d['meses']) : null, $id]
         );
     }
