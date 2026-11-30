@@ -450,7 +450,12 @@ Marcado e sem `verificado_em` = **pendente** (`pendente` no `formatar`): linha a
 true|false; "desfazer" volta a pendência; não mexe no valor), selo âmbar (`n-apont-verificar`) na
 célula do Desafio, linha amarela e "⚠ Verificar" + título no quadro abaixo da DRE, contagem no resumo
 e coluna **"A verificar"** no Corporativo (`desafio_apontamentos_negocios[].verificar`). Checkbox
-"⚠ Verificar com o negócio" no formulário (criar/editar). **Linhas travadas** (rateios, depreciação
+"⚠ Verificar com o negócio" no formulário (criar/editar); **só a marca basta** (2026-11-30: "não
+consegui salvar. apenas marquei para validar com o negócio. e cliquei em salvar"): sem título vira
+"Verificar com o negócio", sem valor e sem mês vira valor zero (nas despesas o formulário novo já abre
+com os meses pré-marcados e grava o valor que o campo mostra). O botão de baixo da janela é **"Salvar"**
+(era "Salvar comentário") e grava o que estiver preenchido: o comentário e/ou o apontamento do
+formulário (`formularioPreenchido` → `salvarApontamento`); vazio, pede um dos dois. **Linhas travadas** (rateios, depreciação
 carregada) aceitam só a pendência de **valor zero** (sem meses e sem considerado): a célula travada
 com apontamento vira botão (`celula-desafio-travada`). Carga `database/desafio_pontos_verificar_2027.php`
 (`DesafioApontamento::carregarPontos`, idempotente pela marca `carga`): **41 pontos** ADMIN sem autor,
