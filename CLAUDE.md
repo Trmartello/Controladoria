@@ -442,6 +442,26 @@ mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem
 **apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
 sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
 avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+**Pontos a VERIFICAR COM O NEGÓCIO** (cliente, 2026-11-30, revisão da administração por negócio:
+"precisamos confirmar com o negócio. Garanta que essas informações estejam destacadas nos
+apontamentos"): `desafio_apontamento.verificar` (+ `verificado_em`, `verificado_por`, `carga`).
+Marcado e sem `verificado_em` = **pendente** (`pendente` no `formatar`): linha amarela com
+"⚠ Verificar com o negócio" e botão **"✓ Verificado"** na janela (`acao: 'verificado'`, `verificado`
+true|false; "desfazer" volta a pendência; não mexe no valor), selo âmbar (`n-apont-verificar`) na
+célula do Desafio, linha amarela e "⚠ Verificar" + título no quadro abaixo da DRE, contagem no resumo
+e coluna **"A verificar"** no Corporativo (`desafio_apontamentos_negocios[].verificar`). Checkbox
+"⚠ Verificar com o negócio" no formulário (criar/editar). **Linhas travadas** (rateios, depreciação
+carregada) aceitam só a pendência de **valor zero** (sem meses e sem considerado): a célula travada
+com apontamento vira botão (`celula-desafio-travada`). Carga `database/desafio_pontos_verificar_2027.php`
+(`DesafioApontamento::carregarPontos`, idempotente pela marca `carga`): **41 pontos** ADMIN sem autor,
+Alta 100% — os **22 da revisão** (com valor só Cereais brindes +350 mil, Agro hedge +900 mil e Agro
+acerto de estoque +750 mil: "100% já, marcado a verificar") e **19 da varredura** da Controladoria
+(contas reduzidas jan–out/2026 × jan–out/2025 sem apontamento próprio, todos aprovados como perguntas
+de valor zero; ficaram de fora a taxa de cartão — reclassificação dos descontos concedidos na mesma
+11.2 —, PIS/COFINS de não sócio, AVP do Agro e receitas já sugeridas como risco). A mesma carga põe nas
+10 sugestões do PPR o título "1 PPR em 2027 — decisão da empresa (diretriz 1,5)" e o prefixo da decisão
+("valor fixo para toda a empresa; o negócio não ajusta"), uma vez só, **sem** a marca. Copérdia:
+**R$ 36,06 mi (1,02%)**, faltam R$ 34,91 mi para os 2%.
 As suítes que provam o **desafio padrão** (`desafio`, `desafio_ajuste`, `desafio_drivers`,
 `rateio_matriz`, `desafio_apontamento`) suspendem os apontamentos e os devolvem no fim
 (`testes/apoio/suspender_apontamentos.php`, fora do laço `testes/*.php`); a bateria não tem banco e
@@ -4818,9 +4838,10 @@ falta de massa ensina a ignorar o vermelho.
 `configuracao.diagnostico_somente_leitura` = '0' (e `apresentacao_mostra_analises` = '0' ou ausente), `projecao_valor` = 1 (a Receita 1.1 da Pecuária,
 VALOR 731.798.725,00 — a bateria a troca e só devolve no fim; se ela parar no meio, recoloque),
 `diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0,
-`desafio_comentario` = 0 e `desafio_apontamento` = **164, todos SUGESTAO** (a carga do mapeamento,
-2026-11-30; se sumirem, apague a marca `desafio_apontamentos_2027` de `carga_conteudo` e rode o
-migrate, que as regrava).
+`desafio_comentario` = 0 e `desafio_apontamento` = **205: 164 SUGESTAO** (a carga do mapeamento) **e
+41 ADMIN com `verificar` = 1, todos pendentes** (os pontos a verificar), 2026-11-30; se sumirem, apague
+as marcas `desafio_apontamentos_2027` e `desafio_pontos_verificar_2027` de `carga_conteudo` e rode o
+migrate, que as regrava na ordem (as sugestões primeiro).
 **Nunca rode uma suíte PHP com a saída cortada (`| head`)**: o `head` fecha o cano, o PHP morre com
 SIGPIPE no próximo `echo` e o `finally` NÃO roda. Em 2026-11-27, `simulador_diretriz.php | head -8`
 deixou um usuário de prova, um lançamento de teste e o **modo apresentação ligado** — e a bateria

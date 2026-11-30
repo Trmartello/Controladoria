@@ -5188,6 +5188,8 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 /* A célula do Desafio virou botão (o valor = padrão + considerado; o clique abre os apontamentos). */
 .tabela-projecao button.celula-valor.celula-desafio { display: block; width: 100%; text-align: right; cursor: pointer;
   position: relative; color: inherit; font: inherit; }
+/* Com o selo, o número recua: em valores de 13 dígitos o selo cobria o sinal e o primeiro dígito. */
+.tabela-projecao button.celula-valor.celula-desafio:has(.n-apont) { padding-left: 24px; }
 .tabela-projecao button.celula-desafio .n-apont { position: absolute; left: 4px; top: 50%; transform: translateY(-50%);
   min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #00753d; color: #fff;
   font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
@@ -5255,3 +5257,22 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 /* Com os apontamentos sugeridos (2026-11-30) todo negócio tem o selo "ajustado" no desafio do
    Corporativo: embaixo do nome, para a tabela caber em 1850 px sem rolar de lado. */
 .tabela-desafio-corp .desafio-ajustado-marca { display: block; width: fit-content; margin-top: 2px; }
+
+/* Pontos a VERIFICAR COM O NEGÓCIO (2026-11-30): amarelo-âmbar, até alguém marcar "Verificado". */
+.ap-verificar { display: inline-block; background: #ffe8a3; color: #6b4e00; border: 1px solid #e0b84a; border-radius: 999px;
+  padding: 0 9px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.ap-verificado { display: inline-block; color: #00753d; font-size: 12.5px; font-weight: 700; }
+.ap-btn-verificado { margin-left: 6px; padding: 0 9px; font-size: 12.5px; font-weight: 700; color: #00753d; background: #f1f8f3; border: 1px solid #8fc2a6; border-radius: 6px; }
+.ap-btn-verificado:hover { border-color: #00a356; }
+.tabela-apontamentos tr.ap-linha-verificar > td { background: #fff8e1 !important; }
+.tabela-apontamentos tr.ap-linha-verificar > td:first-child { box-shadow: inset 4px 0 0 #e0a800; }
+.tabela-apontamentos-quadro tr.ap-linha-verificar > td { background: #fff8e1 !important; }
+.tabela-apontamentos-quadro tr.ap-linha-verificar > td:first-child { box-shadow: inset 4px 0 0 #e0a800; }
+.ap-check-verificar { display: flex; align-items: center; gap: 6px; font-weight: 700; color: #6b4e00; }
+.ap-verificar-num { color: #8a6100; font-weight: 700; }
+.tabela-projecao button.celula-desafio .n-apont.n-apont-verificar,
+.tabela-projecao .celula-desafio-travada .n-apont.n-apont-verificar { background: #e0a800; color: #3b2a00; }
+.tabela-projecao .celula-desafio-travada { position: relative; display: block; width: 100%; text-align: right; background: none; border: 0;
+  padding: 0 0 0 26px; color: inherit; font: inherit; cursor: pointer; }
+.tabela-projecao .celula-desafio-travada .n-apont { position: absolute; left: 2px; top: 50%; transform: translateY(-50%);
+  min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #00753d; color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }

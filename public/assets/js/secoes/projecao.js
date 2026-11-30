@@ -938,7 +938,7 @@ const SecaoProjecao = {
           title="Desafio de ${d.ano_planejamento} (só administradores) = proposta padrão + apontamentos considerados.${lista.length
     ? ` ${lista.length} apontamento${lista.length === 1 ? '' : 's'}.` : ''} Clique para ver e lançar os apontamentos.${marca.dica}"
           aria-label="Desafio de ${d.ano_planejamento} para ${Modal.esc(l.nome)}: ${this.moeda(dl.proposta)}. Abrir os apontamentos">${this.moeda(dl.proposta)}${
-  lista.length ? `<span class="n-apont" aria-hidden="true">${lista.length}</span>` : ''}</button></td>`;
+  lista.length ? `<span class="n-apont${lista.some((a) => a.pendente) ? ' n-apont-verificar' : ''}" aria-hidden="true">${lista.length}</span>` : ''}</button></td>`;
     }
     let txt;
     if (dl.percentual) {
@@ -947,6 +947,13 @@ const SecaoProjecao = {
       txt = alvo && base ? this.pct(alvo.proposta / base) : '';
     } else {
       txt = dl.proposta === null || dl.proposta === undefined ? '—' : this.moeda(dl.proposta);
+    }
+    // Linha travada com pontos a verificar (rateio, 2026-11-30): o número abre a janela.
+    const listaTrav = !d.corporativo ? ((d.desafio_apontamentos || {})[l.codigo] || []) : [];
+    if (listaTrav.length) {
+      return `<td class="text-end celula-desafio-td text-muted" data-desafio-conta="${Modal.esc(l.codigo)}"><button type="button" class="celula-desafio-travada"
+        data-apontamentos-abre="${Modal.esc(l.codigo)}" title="Linha travada: ${listaTrav.length} ponto(s) registrado(s). Clique para ver.">${txt}<span class="n-apont${
+  listaTrav.some((a) => a.pendente) ? ' n-apont-verificar' : ''}" aria-hidden="true">${listaTrav.length}</span></button></td>`;
     }
     return `<td class="text-end celula-desafio-td ${l.nivel === 1 ? 'fw-bold' : 'text-muted'}" data-desafio-conta="${Modal.esc(l.codigo)}">${txt}</td>`;
   },
@@ -1229,8 +1236,13 @@ const SecaoProjecao = {
       const padraoSerie = destaqueSerie && a.serie.padrao !== undefined && a.serie.padrao !== null ? Number(a.serie.padrao) : null;
       const mudou = JSON.stringify([...marcas].sort()) !== JSON.stringify([...(a.meses || [])].sort());
       const aberto = st.abertos.has(a.id);
-      return `<tr data-ap-id="${a.id}">
-        <td><strong>${Modal.esc(a.titulo)}</strong>${a.justificativa ? `<br><span class="ap-just">${this.textoComentario(a.justificativa)}</span>` : ''}
+      const marcaVerificar = a.verificar ? (a.pendente
+        ? `<span class="ap-verificar" title="Ponto levantado para confirmar com o negócio">⚠ Verificar com o negócio</span>
+           <button type="button" class="btn btn-sm ap-btn-verificado" data-ap-verificado="${a.id}">✓ Verificado</button>`
+        : `<span class="ap-verificado">✓ Verificado${a.verificado_por ? ` por ${Modal.esc(a.verificado_por)}` : ''}${a.verificado_em ? ` em ${this.quandoComentario(a.verificado_em).slice(0, 10)}` : ''}</span>
+           <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-ap-desverificar="${a.id}">desfazer</button>`) : '';
+      return `<tr data-ap-id="${a.id}"${a.pendente ? ' class="ap-linha-verificar"' : ''}>
+        <td>${marcaVerificar ? `<div class="mb-1">${marcaVerificar}</div>` : ''}<strong>${Modal.esc(a.titulo)}</strong>${a.justificativa ? `<br><span class="ap-just">${this.textoComentario(a.justificativa)}</span>` : ''}
           <br><span class="ap-quem">${a.origem === 'SUGESTAO' ? 'Sugestão da Controladoria' : Modal.esc(a.autor || 'Administrador')} · ${this.quandoComentario(a.em)}${a.meses && a.meses.length ? ` · ${a.meses.length} ${a.meses.length === 1 ? 'mês marcado' : 'meses marcados'}` : ''}</span>
           <br><button type="button" class="ap-vermeses${aberto ? ' aberto' : ''}" data-ap-grafico="${a.id}">📊 ${aberto ? 'ocultar meses' : 'ver meses'}</button></td>
         <td><select class="form-select form-select-sm ap-conf" data-ap-conf="${a.id}" aria-label="Confiança">
@@ -1269,6 +1281,8 @@ const SecaoProjecao = {
             value="${Modal.esc(estado.pct ?? (f.pct !== undefined ? `${String(f.pct).replace('.', ',')}%` : '50%'))}" aria-label="% a considerar">
         </div>
         <textarea class="form-control mt-2" id="ap-just" rows="2" maxlength="4000" placeholder="Justificativa: contas, parâmetro, o porquê do valor…">${Modal.esc(estado.justificativa ?? f.justificativa ?? '')}</textarea>
+        <label class="ap-check-verificar mt-2"><input type="checkbox" id="ap-verificar"${(estado.verificar ?? f.verificar) ? ' checked' : ''}> ⚠ Verificar com o negócio
+          <span class="text-muted small">(ponto a confirmar; fica destacado até alguém marcar "Verificado")</span></label>
         ${editando ? '' : `<button type="button" class="ap-vermeses mt-2${st.novoGrafico ? ' aberto' : ''}" data-ap-novo-grafico>📊 ${st.novoGrafico ? 'ocultar o gráfico' : 'marcar os meses no gráfico'}</button>`}
         ${st.novoGrafico && !editando && primeira && st.novoMarcas.size ? `<div class="small mt-2 ap-pre-marcados" data-ap-pre-marcados>✓ ${st.novoMarcas.size} ${
   st.novoMarcas.size === 1 ? 'mês' : 'meses'} de ${Modal.esc(d.ano)} mais de 10% acima do padrão já ${st.novoMarcas.size === 1 ? 'veio marcado' : 'vieram marcados'} e
@@ -1330,6 +1344,7 @@ const SecaoProjecao = {
       titulo: fundo.querySelector('#ap-titulo')?.value, valor: fundo.querySelector('#ap-valor')?.disabled ? undefined : fundo.querySelector('#ap-valor')?.value,
       confianca: fundo.querySelector('#ap-conf')?.value, pct: fundo.querySelector('#ap-pct')?.value,
       justificativa: fundo.querySelector('#ap-just')?.value, comentario: fundo.querySelector('#jc-texto')?.value,
+      verificar: fundo.querySelector('#ap-verificar')?.checked,
     });
     const redesenhar = (extra = {}) => {
       document.removeEventListener('keydown', esc);
@@ -1380,8 +1395,16 @@ const SecaoProjecao = {
       }
       if (t.closest('[data-ap-novo-grafico]')) { st.novoGrafico = !st.novoGrafico; if (!st.novoGrafico) st.novoMarcas.clear(); redesenhar(); return; }
       if (t.closest('[data-ap-desfazer-meses]')) { delete st.marcas[Number(t.closest('[data-ap-desfazer-meses]').dataset.apDesfazerMeses)]; redesenhar(); return; }
-      if (t.closest('[data-ap-editar]')) { st.edita = Number(t.closest('[data-ap-editar]').dataset.apEditar); redesenhar({ titulo: undefined, valor: undefined, confianca: undefined, pct: undefined, justificativa: undefined }); return; }
-      if (t.closest('[data-ap-cancelar]')) { st.edita = null; redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '' }); return; }
+      if (t.closest('[data-ap-editar]')) { st.edita = Number(t.closest('[data-ap-editar]').dataset.apEditar); redesenhar({ titulo: undefined, valor: undefined, confianca: undefined, pct: undefined, justificativa: undefined, verificar: undefined }); return; }
+      if (t.closest('[data-ap-cancelar]')) { st.edita = null; redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '', verificar: undefined }); return; }
+      // Confirmar com o negócio (ou desfazer) um ponto a verificar (2026-11-30).
+      const ver = t.closest('[data-ap-verificado], [data-ap-desverificar]');
+      if (ver) {
+        const sim = !!ver.dataset.apVerificado;
+        try { await gravar({ acao: 'verificado', id: Number(ver.dataset.apVerificado || ver.dataset.apDesverificar), verificado: sim }); redesenhar(); }
+        catch (e) { this.avisar(e.message); }
+        return;
+      }
       const gm = t.closest('[data-ap-gravar-meses]');
       if (gm) {
         const id = Number(gm.dataset.apGravarMeses);
@@ -1400,7 +1423,7 @@ const SecaoProjecao = {
         if (!titulo) { erro('[data-ap-erro]', 'Escreva o apontamento.'); return; }
         const pct = numero(fundo.querySelector('#ap-pct').value);
         const corpo = { titulo, justificativa: fundo.querySelector('#ap-just').value.trim(), confianca: fundo.querySelector('#ap-conf').value,
-          pct: pct === null ? '' : pct };
+          pct: pct === null ? '' : pct, verificar: !!fundo.querySelector('#ap-verificar')?.checked };
         if (editando) {
           Object.assign(corpo, { acao: 'editar', id: editando.id, meses: editando.meses || [] });
           if (!(editando.meses || []).length) corpo.valor = numero(fundo.querySelector('#ap-valor').value);
@@ -1417,7 +1440,7 @@ const SecaoProjecao = {
           st.edita = null;
           st.novoGrafico = false;
           st.novoMarcas.clear();
-          redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '' });
+          redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '', verificar: undefined });
         } catch (e) { erro('[data-ap-erro]', e.message); }
         return;
       }
@@ -1486,8 +1509,10 @@ const SecaoProjecao = {
     if (!this.temColunaDesafio(d)) return '';
     if (d.corporativo) return this.cartaoApontamentosCorporativo(d);
     const aps = d.desafio_apontamentos || {};
-    const linhas = (d.desafio_linhas || []).filter((x) => x.nivel === 2 && !x.percentual && !x.informativa && !x.proposta_travada
+    const linhas = (d.desafio_linhas || []).filter((x) => x.nivel === 2 && !x.percentual && !x.informativa
+      && (!x.proposta_travada || (aps[x.codigo] || []).length)
       && x.proposta !== null && x.proposta !== undefined && (Math.abs(Number(x.proposta)) >= 1 || (aps[x.codigo] || []).length));
+    let tv = 0;
     let tn = 0;
     let ta = 0;
     let tc = 0;
@@ -1503,10 +1528,14 @@ const SecaoProjecao = {
       const zero = (a) => Math.abs(Number(a.valor)) < 0.5;
       const ehOk = (a) => zero(a) && /^considerado ok/i.test(a.titulo);
       const ok = lista.length && lista.every(ehOk);
-      const situacao = !lista.length ? '<span class="text-muted">— sem análise</span>'
+      const pend = lista.filter((a) => a.pendente);
+      tv += pend.length;
+      const situacao = pend.length ? `<span class="ap-verificar">⚠ Verificar</span> ${Modal.esc(pend.map((a) => a.titulo).join('; '))}${
+        lista.some((a) => !a.pendente && !ehOk(a)) ? ` · ${Modal.esc(lista.filter((a) => !a.pendente && !ehOk(a)).map((a) => a.titulo).join('; '))}` : ''}`
+        : !lista.length ? '<span class="text-muted">— sem análise</span>'
         : ok ? `<span class="ap-ok">✓ ${Modal.esc(lista.map((a) => a.titulo.replace(/^considerado ok:?\s*/i, '')).join('; ')).replace(/^/, 'considerado ok: ')}</span>`
           : Modal.esc(lista.filter((a) => !ehOk(a)).map((a) => a.titulo).join('; '));
-      return `<tr data-ap-linha="${Modal.esc(x.codigo)}" class="ap-linha-clicavel" title="Abrir os apontamentos de ${Modal.esc(x.codigo)}">
+      return `<tr data-ap-linha="${Modal.esc(x.codigo)}" class="ap-linha-clicavel${pend.length ? ' ap-linha-verificar' : ''}" title="Abrir os apontamentos de ${Modal.esc(x.codigo)}">
         <td>${Modal.esc(x.codigo)} ${Modal.esc(this.nomeDaConta(x.codigo))}</td>
         <td class="text-end">${this.moeda(Number(x.proposta) - c)}</td>
         <td class="text-end">${lista.length}</td>
@@ -1518,7 +1547,7 @@ const SecaoProjecao = {
     const v = d.desafio_visao || {};
     const p = d.desafio_visao_padrao || {};
     const marg = (o) => (o['3'] ? o['18'] / o['3'] : null);
-    const resumo = `${tn} apontamento${tn === 1 ? '' : 's'} · considerado ${this.mi(tc, true)} · margem ${this.pct(marg(p), 2)} → ${this.pct(marg(v), 2)}`;
+    const resumo = `${tn} apontamento${tn === 1 ? '' : 's'}${tv ? ` · ⚠ ${tv} a verificar com o negócio` : ''} · considerado ${this.mi(tc, true)} · margem ${this.pct(marg(p), 2)} → ${this.pct(marg(v), 2)}`;
     return this.expansor('apontamentos', 'painel-apontamentos', `Apontamentos do desafio — ${d.ano_planejamento}`, resumo, `
       <div class="small text-muted mb-2">Cada linha da DRE com o que foi considerado e por quê. Desafio da conta = padrão + considerado.
         Clique na linha (ou na célula da coluna Desafio) para abrir os apontamentos.</div>
@@ -1557,14 +1586,16 @@ const SecaoProjecao = {
       rp += Number(p['18'] || 0);
       rc += Number(v['18'] || 0);
       cons += Number(n.considerado || 0);
-      return { id, rl: Number(v['3'] || 0), padrao: Number(p['18'] || 0), resultado: Number(v['18'] || 0), considerado: Number(n.considerado || 0), n: n.apontamentos };
+      return { id, rl: Number(v['3'] || 0), padrao: Number(p['18'] || 0), resultado: Number(v['18'] || 0), considerado: Number(n.considerado || 0), n: n.apontamentos,
+        verificar: Number(n.verificar || 0) };
     }).sort((a, b) => b.rl - a.rl);
     const meta = 0.02 * rl;
     const falta = meta - rc;
     const todos = d.negocios_consolidados && ids.length >= d.negocios_consolidados && !d.agrupamento;
     const corpo = linhas.map((x) => `<tr data-ap-negocio="${x.id}">
         <td>${Modal.esc(nome(x.id))}</td><td class="text-end">${this.moeda(x.rl)}</td><td class="text-end">${this.moeda(x.padrao)}</td>
-        <td class="text-end">${x.n}</td><td class="text-end fw-bold${x.considerado > 0.5 ? ' text-success' : x.considerado < -0.5 ? ' text-danger' : ''}">${this.comSinal(x.considerado)}</td>
+        <td class="text-end">${x.n}</td><td class="text-end${x.verificar ? ' ap-verificar-num' : ''}">${x.verificar ? `⚠ ${x.verificar}` : '—'}</td>
+        <td class="text-end fw-bold${x.considerado > 0.5 ? ' text-success' : x.considerado < -0.5 ? ' text-danger' : ''}">${this.comSinal(x.considerado)}</td>
         <td class="text-end">${this.moeda(x.resultado)}</td><td class="text-end">${this.pct(x.rl ? x.resultado / x.rl : null, 2)}</td></tr>`).join('');
     const titulo = `Apontamentos do desafio — ${todos ? 'Copérdia' : 'negócios selecionados'} ${d.ano_planejamento}`;
     const resumo = `resultado ${this.mi(rc)} · margem ${this.pct(rl ? rc / rl : null, 2)} · meta 2% ${this.mi(meta)}`;
@@ -1573,10 +1604,11 @@ const SecaoProjecao = {
         Abra um negócio para ver e lançar os apontamentos de cada linha.</div>
       <div class="table-responsive"><table class="table table-sm align-middle tabela-padrao tabela-apontamentos-corp mb-1">
         <thead><tr><th>Negócio</th><th class="text-end">Receita líquida</th><th class="text-end">Resultado padrão</th><th class="text-end">Apont.</th>
-          <th class="text-end">Considerado</th><th class="text-end">Resultado com apontamentos</th><th class="text-end">Margem</th></tr></thead>
+          <th class="text-end">A verificar</th><th class="text-end">Considerado</th><th class="text-end">Resultado com apontamentos</th><th class="text-end">Margem</th></tr></thead>
         <tbody>${corpo}
           <tr class="linha-total" data-ap-negocio="total"><td>${todos ? 'Copérdia' : 'Total'}</td><td class="text-end">${this.moeda(rl)}</td><td class="text-end">${this.moeda(rp)}</td>
-            <td class="text-end">${linhas.reduce((s, x) => s + x.n, 0)}</td><td class="text-end">${this.comSinal(cons)}</td><td class="text-end">${this.moeda(rc)}</td>
+            <td class="text-end">${linhas.reduce((s, x) => s + x.n, 0)}</td><td class="text-end">${linhas.reduce((s, x) => s + x.verificar, 0) || '—'}</td>
+            <td class="text-end">${this.comSinal(cons)}</td><td class="text-end">${this.moeda(rc)}</td>
             <td class="text-end">${this.pct(rl ? rc / rl : null, 2)}</td></tr></tbody></table></div>
       <div class="ap-tiles mt-2">
         <div class="ap-tile"><div class="small text-muted">Meta: 2% da receita líquida</div><div class="ap-num" data-ap-meta>${this.moeda(meta)}</div></div>

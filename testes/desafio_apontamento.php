@@ -179,6 +179,56 @@ try {
     Database::executar("DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ? AND origem = 'SUGESTAO'", [$agro, $anoPlan]);
     $desf0 = $digital('negocio_desafio_valor');
 
+    // ── pontos A VERIFICAR COM O NEGÓCIO (2026-11-30) ──
+    Database::executar("INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca, pct_considerar, origem, criado_em)
+        VALUES (?, ?, ?, 'PPR de 1,0 salário em vez de 1,5', 'texto da sugestão', 1000, 'ALTA', 100, 'SUGESTAO', NOW())",
+        [$agro, $anoPlan, (int)Database::um("SELECT id FROM dre_conta WHERE codigo = '8.5'")['id']]);
+    $cargaPontos = ['chave' => 'prova_pontos', 'ano' => $anoPlan,
+        'ppr' => ['titulo' => 'Prova: 1 PPR, decisão da empresa', 'prefixo' => 'Decisão (prova). '],
+        'pontos' => [
+            ['negocio' => $cod, 'conta' => '4.1', 'valor' => 750000.0, 'titulo' => 'Prova: ponto com valor', 'justificativa' => 'x'],
+            ['negocio' => $cod, 'conta' => '14.3', 'valor' => 0.0, 'titulo' => 'Prova: rateio a verificar', 'justificativa' => 'x'],
+            ['negocio' => '999', 'conta' => '8.1', 'valor' => 0.0, 'titulo' => 'Prova: fora', 'justificativa' => 'x'],
+        ]];
+    $rp1 = App\Services\DesafioApontamento::carregarPontos($pdo, $cargaPontos);
+    $rp2 = App\Services\DesafioApontamento::carregarPontos($pdo, $cargaPontos);
+    $pts = Database::todos("SELECT titulo, valor_apontado, confianca, pct_considerar, origem, autor_id, verificar, carga FROM desafio_apontamento
+        WHERE ano = ? AND carga = 'prova_pontos' ORDER BY titulo", [$anoPlan]);
+    $ppr = Database::um("SELECT titulo, justificativa FROM desafio_apontamento WHERE negocio_id = ? AND ano = ? AND origem = 'SUGESTAO'", [$agro, $anoPlan]);
+    prova('a carga dos pontos a verificar: do administrador, sem autor, marcados, a 100%; regravar não duplica; fora do cadastro é ignorado',
+        $rp1['gravados'] === 2 && $rp2['gravados'] === 2 && $rp1['ignorados'] === ['999/8.1'] && count($pts) === 2
+        && $pts[0]['titulo'] === 'Prova: ponto com valor' && (float)$pts[0]['pct_considerar'] === 100.0 && $pts[0]['confianca'] === 'ALTA'
+        && $pts[0]['origem'] === 'ADMIN' && $pts[0]['autor_id'] === null && (int)$pts[0]['verificar'] === 1 && (int)$pts[1]['verificar'] === 1,
+        json_encode([$rp1, $rp2, $pts]));
+    prova('… e o texto do PPR vira o da decisão da empresa uma vez só (a carga de novo não repete o prefixo)',
+        $rp1['ppr'] === 1 && $rp2['ppr'] === 0 && $ppr['titulo'] === 'Prova: 1 PPR, decisão da empresa'
+        && $ppr['justificativa'] === 'Decisão (prova). texto da sugestão', json_encode([$rp1['ppr'], $rp2['ppr'], $ppr]));
+    $tp = $j($http('GET', "/api/projecao?negocio_id={$agro}"))['dados'] ?? [];
+    $p41 = array_values(array_filter($tp['desafio_apontamentos']['4.1'] ?? [], static fn ($a) => $a['titulo'] === 'Prova: ponto com valor'))[0] ?? [];
+    $p143 = $tp['desafio_apontamentos']['14.3'][0] ?? [];
+    prova('na tela, o ponto vem marcado e pendente; o de valor entra no desafio (+750.000) e o do rateio não mexe no número',
+        !empty($p41['verificar']) && !empty($p41['pendente']) && abs(($p41['considerado'] ?? 0) - 750000) < 0.01
+        && !empty($p143['pendente']) && abs((float)($p143['considerado'] ?? 1)) < 0.01
+        && ($tp['desafio_considerados']['4.1'] ?? 0) >= 750000 - 0.01 && abs((float)($tp['desafio_considerados']['14.3'] ?? 0)) < 0.01,
+        json_encode([$p41['pendente'] ?? null, $p143['considerado'] ?? null]));
+    $corpP = $j($http('GET', '/api/projecao?corporativo=1'))['dados']['desafio_apontamentos_negocios'][(string)$agro] ?? [];
+    prova('o Corporativo conta os pontos a verificar do negócio', ($corpP['verificar'] ?? null) === 2, json_encode($corpP['verificar'] ?? null));
+    $rv = $apontar(['acao' => 'verificado', 'id' => $p41['id'] ?? 0, 'verificado' => true]);
+    $v41 = array_values(array_filter($rv['dados']['desafio_apontamentos']['4.1'] ?? [], static fn ($a) => $a['titulo'] === 'Prova: ponto com valor'))[0] ?? [];
+    prova('"✓ Verificado" tira a pendência e registra quem e quando, sem mexer no valor',
+        !empty($v41['verificar']) && empty($v41['pendente']) && !empty($v41['verificado_em']) && !empty($v41['verificado_por'])
+        && abs(($v41['considerado'] ?? 0) - 750000) < 0.01, json_encode($v41));
+    $rv = $apontar(['acao' => 'verificado', 'id' => $p41['id'] ?? 0, 'verificado' => false]);
+    $v41 = array_values(array_filter($rv['dados']['desafio_apontamentos']['4.1'] ?? [], static fn ($a) => $a['titulo'] === 'Prova: ponto com valor'))[0] ?? [];
+    prova('… e desfazer volta a pendência', !empty($v41['pendente']) && empty($v41['verificado_em']));
+    $rt = $apontar(['negocio_id' => $agro, 'conta' => '14.3', 'titulo' => 'Prova: pergunta no rateio', 'valor' => 0, 'verificar' => true]);
+    $rt2 = $apontar(['negocio_id' => $agro, 'conta' => '14.3', 'titulo' => 'x', 'valor' => 0, 'considerado' => 5]);
+    $nt = array_values(array_filter($rt['dados']['desafio_apontamentos']['14.3'] ?? [], static fn ($a) => $a['titulo'] === 'Prova: pergunta no rateio'))[0] ?? [];
+    prova('no rateio travado o administrador lança a pendência de valor zero, marcada; com considerado, recusa',
+        empty($rt['erro']) && !empty($nt['pendente']) && !empty($rt2['erro']), json_encode([$rt['erro'] ?? null, $rt2['erro'] ?? null]));
+    Database::executar("DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ? AND (carga = 'prova_pontos' OR origem = 'SUGESTAO'
+        OR titulo = 'Prova: pergunta no rateio')", [$agro, $anoPlan]);
+
     // ── recusas ──
     $erros = [
         'título vazio' => $apontar(['negocio_id' => $agro, 'conta' => '8.1', 'titulo' => ' ', 'valor' => 1]),

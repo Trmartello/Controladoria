@@ -8073,12 +8073,13 @@ async function provasDesafioEExpansores(page, largura) {
   // E −R$ 19.467.419 (−3,63%) (27/11, planilha nova do rateio corporativo negócio: R$ 36,94 mi).
   // E −R$ 19.414.695 (−3,62%) (27/11, planilha nova do rateio administrativo: R$ 36,62 mi).
   // E −R$ 11.587.575 (−2,16%) (30/11, os apontamentos sugeridos do mapeamento: +R$ 7,83 mi considerados).
+  // E −R$ 11.237.575 (−2,10%) (30/11, pontos a verificar da revisão: brindes de R$ 350 mil a 100%).
   // Desde 2026-11-25 o cartão mostra o faturamento SEM a CBS, como a DRE de 2027 (o
   // desafio continua R$ 555.517.764 na API, no formato da carga, com o PIS/COFINS). Desde
   // 2026-11-27 quem tira a CBS é o servidor (`escada.cbs`), a mesma da linha CBS da DRE.
-  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.587.575 de resultado, margem −2,16%`,
+  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.237.575 de resultado, margem −2,10%`,
     api.des && Math.round(api.des.receita_bruta) === 555517764 && Math.abs(tela.rob - Math.round(555517764 - api.cbsDes)) <= 1
-    && tela.rob < 555517764 && tela.rl === -11587575 && /2,16%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
+    && tela.rob < 555517764 && tela.rl === -11237575 && /2,10%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
   t(`${l} o faturamento da coluna Proposta do cartão é a linha 1 da DRE (sem a CBS)`,
     Math.abs(tela.robProposta - Math.round(api.l1)) <= 1, `${tela.robProposta} × ${api.l1}`);
   // Em tempo real (2026-11-25: "precisa atualizar em tempo real, enquanto preenche a
@@ -8211,11 +8212,12 @@ async function provasDesafioEExpansores(page, largura) {
   // administrativo (25/11: R$ 21,48 mi de créditos na Contabilidade) → −1.509.709,86 → −1.509.710. E −1.087.145 (25/11: a base do pessoal sem a 3419, a 3398 e a 3339 projetadas para o ano).
   // A receita bruta do total sai SEM o PIS/COFINS desde 2026-11-27 (= a soma da linha 1 de
   // cada DRE): 3.680.001.039 − 19.933.225 de CBS do desafio = 3.660.067.814.
-  // Desde 2026-11-30 com os apontamentos sugeridos do mapeamento: +1.431.270 (0,04%) → +34.060.391 (0,96%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +34.060.391, margem +0,96%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^34\.060\.391$/.test(corp.rlTotal) && /^0,96%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 36,91 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 36,91 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // Desde 2026-11-30 com os apontamentos sugeridos do mapeamento: +1.431.270 (0,04%) → +34.060.391 (0,96%);
+  // e com os pontos a verificar da revisão (brindes 350 mil, hedge 900 mil, estoque 750 mil): +36.060.391 (1,02%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +36.060.391, margem +1,02%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^36\.060\.391$/.test(corp.rlTotal) && /^1,02%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 34,91 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 34,91 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
@@ -12712,6 +12714,32 @@ async function provasApontamentoDesafio(page) {
         && pre.travado && pre.valor === pre.esperado, JSON.stringify(pre));
       await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
     }
+    // ⚠ VERIFICAR COM O NEGÓCIO (revisão de 30/11): o hedge da 11.2 é o único ponto da linha.
+    const v0 = await page.evaluate(() => {
+      const lista = (SecaoProjecao.dados.desafio_apontamentos || {})['11.2'] || [];
+      const cel = document.querySelector('[data-apontamentos-abre="11.2"] .n-apont');
+      const corpo = document.querySelector('.painel-apontamentos');
+      return { pend: lista.filter((a) => a.pendente).length, selo: !!cel && cel.classList.contains('n-apont-verificar'),
+        quadro: !!corpo && /⚠ Verificar/.test(corpo.textContent) && !!corpo.querySelector('.ap-linha-verificar') };
+    });
+    t(`${l} o ponto a verificar da revisão aparece: selo âmbar na célula e "⚠ Verificar" no quadro abaixo da DRE`,
+      v0.pend === 1 && v0.selo && v0.quadro, JSON.stringify(v0));
+    await clicarNoCentro(page, '[data-apontamentos-abre="11.2"]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-verificado]')", 10000);
+    const j0 = await page.evaluate(() => ({ marca: !!document.querySelector('#janela-comentario-desafio .ap-linha-verificar .ap-verificar'),
+      check: !!document.querySelector('#ap-verificar') }));
+    await clicarNoCentro(page, '#janela-comentario-desafio [data-ap-verificado]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-desverificar]')", 15000);
+    const v1 = await page.evaluate(() => ({ pend: ((SecaoProjecao.dados.desafio_apontamentos || {})['11.2'] || []).filter((a) => a.pendente).length,
+      selo: !!document.querySelector('[data-apontamentos-abre="11.2"] .n-apont.n-apont-verificar'),
+      txt: document.querySelector('#janela-comentario-desafio .ap-verificado')?.textContent || '' }));
+    t(`${l} na janela, o ponto vem marcado; "✓ Verificado" tira a pendência e registra quem confirmou`,
+      j0.marca && j0.check && v1.pend === 0 && !v1.selo && /Verificado por/.test(v1.txt), JSON.stringify({ j0, v1 }));
+    await clicarNoCentro(page, '#janela-comentario-desafio [data-ap-desverificar]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-verificado]')", 15000);
+    const v2 = await page.evaluate(() => ((SecaoProjecao.dados.desafio_apontamentos || {})['11.2'] || []).filter((a) => a.pendente).length);
+    t(`${l} "desfazer" devolve a pendência`, v2 === 1, String(v2));
+    await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
     // O "ver meses" das oportunidades.
     await page.evaluate(() => { const c = document.querySelector('.painel-oportunidades'); if (c) c.open = true; });
     const temOp = await page.evaluate(() => !!document.querySelector('.painel-oportunidades [data-op-grafico]'));

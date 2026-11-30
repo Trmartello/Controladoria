@@ -1145,6 +1145,16 @@ if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
 // ou o valor absoluto"): nulo = valor apontado × %.
 garantirColuna($pdo, 'desafio_apontamento', 'valor_considerado',
     'ALTER TABLE desafio_apontamento ADD COLUMN valor_considerado DECIMAL(18,2) NULL AFTER pct_considerar');
+// Os PONTOS A VERIFICAR COM O NEGÓCIO (2026-11-30): a marca, quem confirmou e quando, e a carga
+// que gravou a linha.
+garantirColuna($pdo, 'desafio_apontamento', 'verificar',
+    'ALTER TABLE desafio_apontamento ADD COLUMN verificar TINYINT(1) NOT NULL DEFAULT 0 AFTER valor_considerado');
+garantirColuna($pdo, 'desafio_apontamento', 'verificado_em',
+    'ALTER TABLE desafio_apontamento ADD COLUMN verificado_em DATETIME NULL AFTER verificar');
+garantirColuna($pdo, 'desafio_apontamento', 'verificado_por',
+    'ALTER TABLE desafio_apontamento ADD COLUMN verificado_por INT NULL AFTER verificado_em');
+garantirColuna($pdo, 'desafio_apontamento', 'carga',
+    'ALTER TABLE desafio_apontamento ADD COLUMN carga VARCHAR(40) NULL AFTER verificado_por');
 // O HISTÓRICO MENSAL de 2024–2025 por negócio e linha (2026-11-29), só para os gráficos dos
 // apontamentos do desafio e das oportunidades: tabela própria, que nenhum cálculo lê.
 require_once __DIR__ . '/../app/Services/DesafioApontamento.php';
@@ -1166,6 +1176,17 @@ if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
     echo "migrate: apontamentos sugeridos {$a['chave']} — {$r['gravados']} gravado(s), {$r['fora']} fora por \"Considerar\", {$r['altas']} subiram a Alta por \"Desconsiderar\", {$r['apagados_desafio']} desafio(s) digitado(s) apagado(s).\n";
     if ($r['ignorados']) {
         echo 'migrate: fora do cadastro nos apontamentos sugeridos: ' . implode(', ', $r['ignorados']) . ".\n";
+    }
+}
+// Os PONTOS A VERIFICAR COM O NEGÓCIO (revisão da administração, 2026-11-30): uma vez, depois
+// das sugestões (o texto do PPR delas muda aqui).
+$a = require __DIR__ . '/desafio_pontos_verificar_2027.php';
+if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $r = App\Services\DesafioApontamento::carregarPontos($pdo, $a);
+    App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Pontos a verificar {$a['ano']}: {$r['gravados']} gravado(s), {$r['ppr']} PPR");
+    echo "migrate: pontos a verificar {$a['chave']} — {$r['gravados']} gravado(s), {$r['ppr']} sugestão(ões) do PPR com o texto da decisão.\n";
+    if ($r['ignorados']) {
+        echo 'migrate: fora do cadastro nos pontos a verificar: ' . implode(', ', $r['ignorados']) . ".\n";
     }
 }
 $a = require __DIR__ . '/dre_nivel3_12m_2026_10.php';

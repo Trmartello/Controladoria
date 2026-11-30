@@ -44,10 +44,11 @@ final class DesafioApontamento
     {
         $out = [];
         foreach (Database::todos(
-            'SELECT a.*, c.codigo, u.nome AS autor
+            'SELECT a.*, c.codigo, u.nome AS autor, v.nome AS verificado_nome
                FROM desafio_apontamento a
                JOIN dre_conta c ON c.id = a.conta_id
                LEFT JOIN usuario u ON u.id = a.autor_id
+               LEFT JOIN usuario v ON v.id = a.verificado_por
               WHERE a.negocio_id = ? AND a.ano = ?
               ORDER BY a.criado_em, a.id',
             [$negocioId, $ano]
@@ -74,6 +75,11 @@ final class DesafioApontamento
             'meses' => json_decode((string)($l['meses'] ?? ''), true) ?: [],
             'serie' => json_decode((string)($l['serie'] ?? ''), true) ?: null,
             'origem' => (string)$l['origem'], 'autor' => $l['autor'] ?? null,
+            // A VERIFICAR COM O NEGÓCIO (2026-11-30): marcado e ainda não confirmado = pendente.
+            'verificar' => !empty($l['verificar']),
+            'pendente' => !empty($l['verificar']) && empty($l['verificado_em']),
+            'verificado_em' => $l['verificado_em'] ?? null, 'verificado_por' => $l['verificado_nome'] ?? null,
+            'carga' => $l['carga'] ?? null,
             'em' => (string)$l['criado_em'], 'atualizado_em' => $l['atualizado_em'] ?? null,
         ];
     }
@@ -364,17 +370,75 @@ final class DesafioApontamento
             'ignorados' => array_values(array_unique($ignorados))];
     }
 
+    /**
+     * A carga dos PONTOS A VERIFICAR COM O NEGÓCIO (`database/desafio_pontos_verificar_*.php`,
+     * revisão da administração): regrava os pontos daquela carga (`carga` = a chave) como
+     * apontamentos do administrador, sem autor, marcados `verificar` e a 100% (Alta); e põe nas
+     * sugestões do PPR o texto da decisão da empresa.
+     *
+     * @return array{gravados:int, ppr:int, ignorados:list<string>}
+     */
+    public static function carregarPontos(\PDO $pdo, array $a): array
+    {
+        $ano = (int)$a['ano'];
+        $neg = [];
+        foreach ($pdo->query('SELECT id, cod_negocio FROM negocio') as $r) {
+            $neg[(string)$r['cod_negocio']] = (int)$r['id'];
+        }
+        $conta = [];
+        foreach ($pdo->query('SELECT id, codigo FROM dre_conta') as $r) {
+            $conta[(string)$r['codigo']] = (int)$r['id'];
+        }
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('DELETE FROM desafio_apontamento WHERE ano = ? AND carga = ?')->execute([$ano, $a['chave']]);
+            $ins = $pdo->prepare(
+                "INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
+                                                  pct_considerar, origem, autor_id, verificar, carga, criado_em)
+                 VALUES (?, ?, ?, ?, ?, ?, 'ALTA', 100, 'ADMIN', NULL, 1, ?, NOW())"
+            );
+            $gravados = 0;
+            $ignorados = [];
+            foreach ($a['pontos'] as $p) {
+                $nid = $neg[(string)$p['negocio']] ?? null;
+                $cid = $conta[(string)$p['conta']] ?? null;
+                if (!$nid || !$cid) {
+                    $ignorados[] = "{$p['negocio']}/{$p['conta']}";
+                    continue;
+                }
+                $ins->execute([$nid, $ano, $cid, mb_substr((string)$p['titulo'], 0, self::MAX_TITULO), (string)$p['justificativa'],
+                    round((float)$p['valor'], 2), $a['chave']]);
+                $gravados++;
+            }
+            $ppr = 0;
+            if (!empty($a['ppr'])) {
+                $up = $pdo->prepare(
+                    "UPDATE desafio_apontamento SET titulo = ?, justificativa = CONCAT(?, justificativa)
+                      WHERE ano = ? AND origem = 'SUGESTAO' AND (titulo LIKE 'PPR de 1,0 sal%' OR titulo = ?)
+                        AND LEFT(justificativa, CHAR_LENGTH(?)) <> ?"
+                );
+                $up->execute([$a['ppr']['titulo'], $a['ppr']['prefixo'], $ano, $a['ppr']['titulo'], $a['ppr']['prefixo'], $a['ppr']['prefixo']]);
+                $ppr = $up->rowCount();
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        return ['gravados' => $gravados, 'ppr' => $ppr, 'ignorados' => array_values(array_unique($ignorados))];
+    }
+
     /** Grava um apontamento novo e devolve o id. */
     public static function criar(int $negocioId, int $ano, int $contaId, array $d, int $autorId): int
     {
         return (int)Database::executar(
             'INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca,
-                                              pct_considerar, valor_considerado, meses, serie, origem, autor_id, criado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
+                                              pct_considerar, valor_considerado, meses, serie, origem, autor_id, verificar, criado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())',
             [$negocioId, $ano, $contaId, $d['titulo'], $d['justificativa'] ?: null, round((float)$d['valor'], 2),
                 $d['confianca'], round((float)$d['pct'], 2), isset($d['considerado']) && $d['considerado'] !== null ? round((float)$d['considerado'], 2) : null,
                 $d['meses'] ? json_encode($d['meses']) : null,
-                !empty($d['serie']) ? json_encode($d['serie']) : null, ($d['origem'] ?? 'ADMIN') === 'SUGESTAO' ? 'SUGESTAO' : 'ADMIN', $autorId]
+                !empty($d['serie']) ? json_encode($d['serie']) : null, ($d['origem'] ?? 'ADMIN') === 'SUGESTAO' ? 'SUGESTAO' : 'ADMIN', $autorId, !empty($d['verificar']) ? 1 : 0]
         );
     }
 
@@ -394,11 +458,26 @@ final class DesafioApontamento
     public static function um(int $id): ?array
     {
         $l = Database::um(
-            'SELECT a.*, c.codigo, u.nome AS autor FROM desafio_apontamento a JOIN dre_conta c ON c.id = a.conta_id
-              LEFT JOIN usuario u ON u.id = a.autor_id WHERE a.id = ?',
+            'SELECT a.*, c.codigo, u.nome AS autor, v.nome AS verificado_nome FROM desafio_apontamento a JOIN dre_conta c ON c.id = a.conta_id
+              LEFT JOIN usuario u ON u.id = a.autor_id LEFT JOIN usuario v ON v.id = a.verificado_por WHERE a.id = ?',
             [$id]
         );
         return $l ? self::formatar($l) + ['negocio_id' => (int)$l['negocio_id'], 'ano' => (int)$l['ano']] : null;
+    }
+
+    /** Confirma (ou desfaz a confirmação de) um ponto a verificar com o negócio. */
+    public static function marcarVerificado(int $id, bool $verificado, int $usuarioId): void
+    {
+        Database::executar(
+            'UPDATE desafio_apontamento SET verificado_em = ?, verificado_por = ? WHERE id = ?',
+            [$verificado ? date('Y-m-d H:i:s') : null, $verificado ? $usuarioId : null, $id]
+        );
+    }
+
+    /** Liga ou desliga a marca "verificar com o negócio" (sem apagar a confirmação já feita). */
+    public static function marcarAVerificar(int $id, bool $verificar): void
+    {
+        Database::executar('UPDATE desafio_apontamento SET verificar = ? WHERE id = ?', [$verificar ? 1 : 0, $id]);
     }
 
     /** Exclui um apontamento; devolve se existia. */
