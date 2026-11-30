@@ -1771,6 +1771,13 @@ class ProjecaoController
         } else {
             $pct = (float)$pctBruto;
         }
+        // O considerado em REAIS (2026-11-30): com ele, o % fica só como referência; vazio ou
+        // ausente volta ao valor × %.
+        $consBruto = $corpo['considerado'] ?? null;
+        if ($consBruto !== null && $consBruto !== '' && !is_numeric($consBruto)) {
+            Json::erro('Informe o considerado em reais (número).', 422);
+        }
+        $considerado = $consBruto === null || $consBruto === '' ? null : (float)$consBruto;
         $meses = DesafioApontamento::lerMeses($corpo['meses'] ?? null);
         if ($meses === null) {
             Json::erro('Meses inválidos (formato 2026-03).', 422);
@@ -1798,7 +1805,7 @@ class ProjecaoController
             Json::erro('Esta linha é travada (rateio ou depreciação carregada) e não recebe apontamento.', 422);
         }
         $dados = ['titulo' => $titulo, 'justificativa' => $justificativa, 'valor' => $valor, 'confianca' => $confianca,
-            'pct' => $pct, 'meses' => $meses, 'origem' => 'ADMIN'];
+            'pct' => $pct, 'considerado' => $considerado, 'meses' => $meses, 'origem' => 'ADMIN'];
         if ($existente) {
             DesafioApontamento::editar($existente['id'], $dados);
         } else {

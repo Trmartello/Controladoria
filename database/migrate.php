@@ -1141,6 +1141,10 @@ if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
         echo 'migrate: filial(is) fora do cadastro de hoje (ficam só no total do negócio): ' . implode(', ', $r['filiais_ignoradas']) . ".\n";
     }
 }
+// O considerado em REAIS de um apontamento (2026-11-30: "o usuário pode redefinir o percentual
+// ou o valor absoluto"): nulo = valor apontado × %.
+garantirColuna($pdo, 'desafio_apontamento', 'valor_considerado',
+    'ALTER TABLE desafio_apontamento ADD COLUMN valor_considerado DECIMAL(18,2) NULL AFTER pct_considerar');
 // O HISTÓRICO MENSAL de 2024–2025 por negócio e linha (2026-11-29), só para os gráficos dos
 // apontamentos do desafio e das oportunidades: tabela própria, que nenhum cálculo lê.
 require_once __DIR__ . '/../app/Services/DesafioApontamento.php';
@@ -1151,6 +1155,17 @@ if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
     echo "migrate: histórico mensal {$a['chave']} — {$r['negocios']} negócio(s), {$r['valores']} valor(es).\n";
     if ($r['ignorados']) {
         echo 'migrate: fora do cadastro no histórico: ' . implode(', ', $r['ignorados']) . ".\n";
+    }
+}
+// Os APONTAMENTOS SUGERIDOS do desafio 2027 (o mapeamento das oportunidades, 2026-11-30): uma
+// vez, depois das tabelas; apaga o desafio digitado antes pelos administradores (autorizado).
+$a = require __DIR__ . '/desafio_apontamentos_2027.php';
+if (!App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $r = App\Services\DesafioApontamento::carregarSugestoes($pdo, $a);
+    App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Apontamentos sugeridos {$a['ano']}: {$r['gravados']} gravado(s), {$r['fora']} fora (Considerar)");
+    echo "migrate: apontamentos sugeridos {$a['chave']} — {$r['gravados']} gravado(s), {$r['fora']} fora por \"Considerar\", {$r['altas']} subiram a Alta por \"Desconsiderar\", {$r['apagados_desafio']} desafio(s) digitado(s) apagado(s).\n";
+    if ($r['ignorados']) {
+        echo 'migrate: fora do cadastro nos apontamentos sugeridos: ' . implode(', ', $r['ignorados']) . ".\n";
     }
 }
 $a = require __DIR__ . '/dre_nivel3_12m_2026_10.php';

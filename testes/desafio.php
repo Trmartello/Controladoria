@@ -32,6 +32,9 @@ require_once __DIR__ . '/../app/Services/DesafioApontamento.php';
 require_once __DIR__ . '/../app/Controllers/ProjecaoController.php';
 
 use App\Core\Database;
+
+// O desafio PADRÃO, sem os apontamentos (sugeridos ou não): suspensos e devolvidos no fim.
+require __DIR__ . '/apoio/suspender_apontamentos.php';
 use App\Services\CargaDesafio;
 use App\Services\Projecao;
 

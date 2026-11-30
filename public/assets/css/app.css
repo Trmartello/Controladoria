@@ -5206,6 +5206,9 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .ap-pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 700; }
 .tabela-apontamentos .ap-conf { min-width: 7.5rem; }
 .tabela-apontamentos .ap-pct { width: 72px; text-align: right; border: 1px solid #8fc2a6; border-radius: 5px; padding: 1px 6px; background: #fff; }
+.tabela-apontamentos .ap-pct.ap-pct-ref { color: #5f746e; font-style: italic; background: #f7faf8; }
+.tabela-apontamentos .ap-cons { width: 118px; text-align: right; font-weight: 700; border: 1px solid #8fc2a6; border-radius: 5px; padding: 1px 6px; background: #fff; }
+.tabela-apontamentos .ap-cons.ap-cons-fixo { background: #fff1c9; border-color: #d9c06a; }
 .ap-vermeses { display: inline-flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 12.5px; font-weight: 700;
   color: #00753d; background: #f1f8f3; border: 1px solid #8fc2a6; border-radius: 6px; padding: 1px 9px; cursor: pointer; }
 .ap-vermeses:hover { border-color: #00a356; }
@@ -5213,6 +5216,7 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .ap-vermeses:focus-visible { outline: 2px solid #00a356; outline-offset: 1px; }
 .tabela-apontamentos tr.ap-grafico > td, .tabela-oportunidades-quadro tr.op-grafico > td { background: #fbfdfb !important; padding: 10px 14px 12px !important; }
 .ap-novo { border: 1px dashed #8fc2a6; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.ap-pre-marcados { background: #f1f8f3; border-left: 4px solid #00753d; border-radius: 6px; padding: 6px 10px; color: #1d3a32; }
 .ap-grade { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin-top: 6px; }
 .ap-ok { color: #5f746e; font-style: italic; }
 .tabela-apontamentos-quadro tr.ap-linha-clicavel { cursor: pointer; }
@@ -5248,3 +5252,6 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 @media print {
   .ap-vermeses, .ap-novo { display: none !important; }
 }
+/* Com os apontamentos sugeridos (2026-11-30) todo negócio tem o selo "ajustado" no desafio do
+   Corporativo: embaixo do nome, para a tabela caber em 1850 px sem rolar de lado. */
+.tabela-desafio-corp .desafio-ajustado-marca { display: block; width: fit-content; margin-top: 2px; }

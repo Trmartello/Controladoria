@@ -414,6 +414,41 @@ marcados). A tela traz `desafio_apontamentos`, `desafio_considerados`, `desafio_
 `desafio_historico` (só ADMIN, só no negócio). O selo "ajustado" do cartão do desafio acende também
 com apontamento. A API antiga do desafio digitado (`/api/projecao/desafio`, `negocio_desafio_valor`)
 continua e soma por baixo; a tela não a usa mais.
+**Considerado em reais** (2026-11-30: "na hora de aplicar o usuário pode redefinir o percentual ou o
+valor absoluto"): `desafio_apontamento.valor_considerado` (nulo = valor × %); na janela, a coluna
+Considerado é campo (`data-ap-cons`, fixado = fundo amarelo) e o % vira referência
+(`pct_efetivo`, em itálico); digitar um % ou trocar a confiança volta ao valor × %.
+**Mapeamento das oportunidades — apontamentos SUGERIDOS 2027** (carga
+`database/desafio_apontamentos_2027.php`, uma vez por `carga_conteudo`,
+`DesafioApontamento::carregarSugestoes`; gerada das telas do sistema, só leitura): 164 sugestões
+(SUGESTAO, sem autor) com o % da confiança escolhido pelo cliente (Alta 100, Média 50, Baixa 25):
+**meses de 2026 acima do padrão JÁ MARCADOS** nas despesas (abaixo), itens não recorrentes de 2026 e
+meses fora do padrão nas receitas (Média; com a série e os meses destacados para o gráfico), PPR com
+0,5 salário a menos (Alta, "aplicar o cálculo de 0,5 salários a menos"), margem
+bruta abaixo da melhor de jan–out 2024–2025 (Baixa), despesa/receita líquida acima do melhor ano
+(Baixa/Média), "Considerado ok" (valor zero, com o motivo) e "A avaliar" (valor zero: Rações 8.1 mudou
+de patamar em 2026; UBS margem bruta instável; e as linhas que mudaram de patamar). Desafio da
+Copérdia: R$ 1,43 mi (0,04%) → **R$ 34,06 mi (0,96%)**; a meta de 2% é R$ 70,97 mi (faltam R$ 36,91
+mi). **Meses acima do padrão já marcados** (cliente, 2026-11-30: "todos os valores acima da média já
+viessem marcados e totalizados […] o usuário só desmarca o que entende que não faz sentido, ou marca
+novos, ou ajusta o valor total"; critério escolhido: **mais de 10% acima da mediana**, contando **só os
+meses de 2026**, a base do desafio): nas despesas `LINHAS_PRE_MARCADAS` (8.x menos 8.10, 8.16 e 8.17;
+9.2; 11.2 — não no custo e nas deduções, que andam com o volume, nem nas receitas), a sugestão vem
+com `meses` marcados de verdade e o valor da régua da janela (`valorDosMeses`: o excesso sobre a
+mediana dos não marcados), sobre a série da linha sem os itens não recorrentes apontados à parte
+(`serie.pontos`); desmarcar recalcula. Na janela, o **novo apontamento** abre com o gráfico aberto e
+esses meses marcados (`mesesPreMarcados`), menos os que outro apontamento da conta já marcou. Linha que
+mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem marcação. A carga
+**apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
+sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
+avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+As suítes que provam o **desafio padrão** (`desafio`, `desafio_ajuste`, `desafio_drivers`,
+`rateio_matriz`, `desafio_apontamento`) suspendem os apontamentos e os devolvem no fim
+(`testes/apoio/suspender_apontamentos.php`, fora do laço `testes/*.php`); a bateria não tem banco e
+roda com as sugestões — as âncoras dela (Cereais −11.587.575, −2,16%; Copérdia +34.060.391, 0,96%,
+faltam R$ 36,91 mi) já as contam, e as provas que lançam e apagam mexem só no próprio apontamento.
+No Corporativo, o selo "ajustado" do desafio fica embaixo do nome (todo negócio o tem com as sugestões;
+ao lado, a tabela passava 42 px de 1850).
 **Histórico mensal** (`dre_historico_mes`, carga `database/dre_historico_2024_2025.php`, uma vez por
 `carga_conteudo`): Qlik *DRE - Gerencial Filiais*, nível 2, jan/24–dez/25, por negócio — só para os
 gráficos, **nenhum cálculo lê**. Os rateios (14.x) ficaram fora: naquele app a 14.3 traz a 16.1
@@ -4782,7 +4817,10 @@ falta de massa ensina a ignorar o vermelho.
 **Banco limpo antes e depois de toda rodada** (base local): `usuario` = 1 (só o admin),
 `configuracao.diagnostico_somente_leitura` = '0' (e `apresentacao_mostra_analises` = '0' ou ausente), `projecao_valor` = 1 (a Receita 1.1 da Pecuária,
 VALOR 731.798.725,00 — a bateria a troca e só devolve no fim; se ela parar no meio, recoloque),
-`diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0.
+`diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0,
+`desafio_comentario` = 0 e `desafio_apontamento` = **164, todos SUGESTAO** (a carga do mapeamento,
+2026-11-30; se sumirem, apague a marca `desafio_apontamentos_2027` de `carga_conteudo` e rode o
+migrate, que as regrava).
 **Nunca rode uma suíte PHP com a saída cortada (`| head`)**: o `head` fecha o cano, o PHP morre com
 SIGPIPE no próximo `echo` e o `finally` NÃO roda. Em 2026-11-27, `simulador_diretriz.php | head -8`
 deixou um usuário de prova, um lançamento de teste e o **modo apresentação ligado** — e a bateria

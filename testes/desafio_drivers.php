@@ -28,6 +28,9 @@ spl_autoload_register(static function (string $classe): void {
 });
 
 use App\Core\Database;
+
+// O desafio PADRÃO, sem os apontamentos (sugeridos ou não): suspensos e devolvidos no fim.
+require __DIR__ . '/apoio/suspender_apontamentos.php';
 use App\Services\CargaDesafio;
 use App\Services\DesafioCota;
 use App\Services\DesafioDrivers;

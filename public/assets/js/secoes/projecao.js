@@ -1045,6 +1045,30 @@ const SecaoProjecao = {
     return { valor: Math.round(-dentro.reduce((s, x) => s + (x - padrao), 0) * 100) / 100, padrao };
   },
 
+  /**
+   * As linhas em que os meses ACIMA DO PADRÃO vêm já marcados (cliente, 2026-11-30: "todos os
+   * valores acima da média já viessem marcados e totalizados […] o usuário só desmarca o que
+   * não faz sentido"): as despesas — não o custo e as deduções, que andam com o volume, nem as
+   * receitas, nem a depreciação e os créditos.
+   */
+  LINHAS_PRE_MARCADAS: ['8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '8.7', '8.8', '8.9', '8.11', '8.12', '8.13', '8.14', '8.15', '9.2', '11.2'],
+  /** Quanto acima da mediana o mês precisa estar para vir marcado (escolha do cliente: 10%). */
+  LIMITE_PRE_MARCA: 0.10,
+
+  /**
+   * Os meses que vêm marcados numa linha: os do ANO CORRENTE (a base do desafio — "só 2026")
+   * mais de 10% acima da mediana de todos os meses do gráfico. Despesa é negativa: acima = mais
+   * negativo que a mediana × 1,10.
+   */
+  mesesPreMarcados(codigo, pontos) {
+    if (!this.LINHAS_PRE_MARCADAS.includes(codigo) || !pontos || pontos.length < 6) return new Set();
+    const med = this.mediana(pontos.map((p) => Number(p[2])));
+    if (med === null || med >= 0) return new Set();
+    const ano = Number(this.dados.ano);
+    return new Set(pontos.filter(([a, , v]) => a === ano && Number(v) < med * (1 + this.LIMITE_PRE_MARCA))
+      .map(([a, m]) => this.chaveMes(a, m)));
+  },
+
   /** "Como fecha o valor": cada mês marcado − padrão, e a soma. */
   comoFechaMeses(pontos, marcados, padrao) {
     const itens = (pontos || []).filter(([a, m]) => marcados.has(this.chaveMes(a, m)))
@@ -1183,15 +1207,26 @@ const SecaoProjecao = {
     const apontado = lista.reduce((s, a) => s + Number(a.valor || 0), 0);
     const desafio = dl ? Number(dl.proposta || 0) : 0;
     const nomeNeg = (document.querySelector('#projecao-negocio')?.selectedOptions[0]?.textContent || '').trim();
-    const st = { abertos: new Set(estado.abertos || []), marcas: estado.marcas || {}, edita: estado.edita || null,
-      novoGrafico: !!estado.novoGrafico, novoMarcas: new Set(estado.novoMarcas || []) };
-    const editando = st.edita ? lista.find((a) => a.id === st.edita) : null;
     const historico = (d.desafio_historico || {})[codigo] || [];
+    // Na primeira abertura, o novo apontamento já vem com os meses acima do padrão marcados e o
+    // gráfico aberto (2026-11-30); depois vale o que o usuário marcou ou desmarcou.
+    const primeira = estado.novoMarcas === undefined;
+    const pre = primeira ? this.mesesPreMarcados(codigo, historico) : null;
+    // Sem repetir o que outro apontamento da conta já marcou (a sugestão do mapeamento, p. ex.).
+    if (pre) ((d.desafio_apontamentos || {})[codigo] || []).forEach((a) => (a.meses || []).forEach((k) => pre.delete(k)));
+    const st = { abertos: new Set(estado.abertos || []), marcas: estado.marcas || {}, edita: estado.edita || null,
+      novoGrafico: primeira ? !!(pre && pre.size) : !!estado.novoGrafico,
+      novoMarcas: new Set(primeira ? [...(pre || [])] : estado.novoMarcas) };
+    const editando = st.edita ? lista.find((a) => a.id === st.edita) : null;
     const pill = (c) => `<span class="ap-pill ap-${c.toLowerCase()}">${Modal.esc((this.CONFIANCA[c] || {}).rotulo || c)}</span>`;
     const linhaAp = (a) => {
       const marcas = new Set(st.marcas[a.id] || a.meses || []);
       const pontos = this.pontosDoApontamento(a, codigo);
       const calc = marcas.size ? this.valorDosMeses(pontos, marcas) : null;
+      // A sugestão do mapeamento traz os meses que ela destaca (e o padrão) na própria série:
+      // só exibição — o valor dela não sai de meses marcados.
+      const destaqueSerie = !marcas.size && a.serie && Array.isArray(a.serie.destaque) ? new Set(a.serie.destaque) : null;
+      const padraoSerie = destaqueSerie && a.serie.padrao !== undefined && a.serie.padrao !== null ? Number(a.serie.padrao) : null;
       const mudou = JSON.stringify([...marcas].sort()) !== JSON.stringify([...(a.meses || [])].sort());
       const aberto = st.abertos.has(a.id);
       return `<tr data-ap-id="${a.id}">
@@ -1201,15 +1236,21 @@ const SecaoProjecao = {
         <td><select class="form-select form-select-sm ap-conf" data-ap-conf="${a.id}" aria-label="Confiança">
           ${Object.entries(this.CONFIANCA).map(([k, c]) => `<option value="${k}"${a.confianca === k ? ' selected' : ''}>${c.rotulo}</option>`).join('')}</select></td>
         <td class="text-end">${this.comSinal(a.valor)}</td>
-        <td class="text-end"><input type="text" class="ap-pct" data-ap-pct="${a.id}" value="${String(a.pct).replace('.', ',')}%" inputmode="decimal" aria-label="% a considerar"></td>
-        <td class="text-end fw-bold">${this.comSinal(a.considerado)}</td>
+        <td class="text-end"><input type="text" class="ap-pct${a.considerado_fixo ? ' ap-pct-ref' : ''}" data-ap-pct="${a.id}"
+          value="${a.pct_efetivo === null || a.pct_efetivo === undefined ? '' : `${String(a.pct_efetivo).replace('.', ',')}%`}" inputmode="decimal"
+          aria-label="% a considerar" title="${a.considerado_fixo ? 'O considerado foi fixado em reais; este % é o que ele representa. Digite um % para voltar ao cálculo pelo percentual.' : '% do valor apontado que entra no desafio'}"></td>
+        <td class="text-end"><input type="text" class="ap-cons${a.considerado_fixo ? ' ap-cons-fixo' : ''}" data-ap-cons="${a.id}" value="${this.comSinal(a.considerado)}"
+          inputmode="decimal" aria-label="Considerado em reais" title="${a.considerado_fixo ? 'Considerado fixado em reais. ' : ''}Digite o valor em reais para fixar o considerado; o % passa a ser só referência."></td>
         <td class="text-nowrap"><button type="button" class="btn btn-link btn-sm p-0" data-ap-editar="${a.id}">editar</button>
           <button type="button" class="btn btn-link btn-sm p-0 ms-2 text-danger" data-ap-excluir="${a.id}">excluir</button></td></tr>
         ${aberto ? `<tr class="ap-grafico" data-ap-graf-row="${a.id}"><td colspan="6">${this.graficoMeses({
     titulo: (a.serie && a.serie.rotulo) || `${codigo} ${this.nomeDaConta(codigo)}`,
-    pontos, destaque: marcas, padrao: calc ? calc.padrao : null, clicavel: true, legendaDestaque: 'entra no apontamento (acima do padrão)',
+    pontos, destaque: destaqueSerie || marcas, padrao: calc ? calc.padrao : padraoSerie, clicavel: true,
+    contexto: destaqueSerie ? new Set(pontos.filter((p) => !destaqueSerie.has(this.chaveMes(p[0], p[1])) && p[0] < Number(d.ano)).map((p) => this.chaveMes(p[0], p[1]))) : null,
+    legendaDestaque: destaqueSerie ? 'meses que formam o valor sugerido' : 'entra no apontamento (acima do padrão)',
     rodape: `${calc ? `Como fecha o valor: ${this.comoFechaMeses(pontos, marcas, calc.padrao)} → valor apontado <strong>${this.comSinal(calc.valor)}</strong>. `
-      : 'Nenhum mês marcado: o valor apontado foi digitado. '}<span class="text-muted">👆 Clique nas barras para marcar ou desmarcar os meses; o padrão é a mediana dos meses não marcados e o mês marcado continua valendo o padrão.</span>
+      : destaqueSerie ? `Destaque da sugestão: ${Modal.esc((a.serie && a.serie.explica) || 'os meses que formam o valor (ver a justificativa)')}. `
+        : 'Nenhum mês marcado: o valor apontado foi digitado. '}<span class="text-muted">👆 Clique nas barras para marcar ou desmarcar os meses; o padrão é a mediana dos meses não marcados e o mês marcado continua valendo o padrão.</span>
       ${mudou ? `<div class="mt-2"><button type="button" class="btn btn-verde btn-sm" data-ap-gravar-meses="${a.id}"${marcas.size && !calc ? ' disabled' : ''}>Gravar os meses${calc ? ` (${this.comSinal(calc.valor)})` : ''}</button>
         <button type="button" class="btn btn-outline-secondary btn-sm ms-1" data-ap-desfazer-meses="${a.id}">Desfazer</button></div>` : ''}`,
   })}</td></tr>` : ''}`;
@@ -1229,6 +1270,9 @@ const SecaoProjecao = {
         </div>
         <textarea class="form-control mt-2" id="ap-just" rows="2" maxlength="4000" placeholder="Justificativa: contas, parâmetro, o porquê do valor…">${Modal.esc(estado.justificativa ?? f.justificativa ?? '')}</textarea>
         ${editando ? '' : `<button type="button" class="ap-vermeses mt-2${st.novoGrafico ? ' aberto' : ''}" data-ap-novo-grafico>📊 ${st.novoGrafico ? 'ocultar o gráfico' : 'marcar os meses no gráfico'}</button>`}
+        ${st.novoGrafico && !editando && primeira && st.novoMarcas.size ? `<div class="small mt-2 ap-pre-marcados" data-ap-pre-marcados>✓ ${st.novoMarcas.size} ${
+  st.novoMarcas.size === 1 ? 'mês' : 'meses'} de ${Modal.esc(d.ano)} mais de 10% acima do padrão já ${st.novoMarcas.size === 1 ? 'veio marcado' : 'vieram marcados'} e
+          totalizados: desmarque o que não fizer sentido, marque outros ou ajuste o valor depois de incluir.</div>` : ''}
         ${st.novoGrafico && !editando ? `<div class="mt-2">${this.graficoMeses({
     titulo: `${codigo} ${this.nomeDaConta(codigo)}`, pontos: historico, destaque: st.novoMarcas,
     padrao: novoCalc ? novoCalc.padrao : null, clicavel: true, legendaDestaque: 'entra no apontamento (acima do padrão)', largura: 1060,
@@ -1308,7 +1352,7 @@ const SecaoProjecao = {
       this.repintarProposta(document.getElementById('secao-projecao'));
     };
     const corpoDe = (a, mudar) => ({ acao: 'editar', id: a.id, titulo: a.titulo, justificativa: a.justificativa, valor: a.valor,
-      confianca: a.confianca, pct: a.pct, meses: a.meses || [], ...mudar });
+      confianca: a.confianca, pct: a.pct, considerado: a.considerado_fixo ? a.considerado : null, meses: a.meses || [], ...mudar });
     const alternarMes = (k, conj) => { if (conj.has(k)) conj.delete(k); else conj.add(k); };
     fundo.addEventListener('click', async (ev) => {
       if (ev.target === fundo || ev.target.closest('[data-jc-fechar]')) { fechar(); return; }
@@ -1398,6 +1442,16 @@ const SecaoProjecao = {
     fundo.addEventListener('change', async (ev) => {
       const conf = ev.target.closest('[data-ap-conf]');
       const pctInp = ev.target.closest('[data-ap-pct]');
+      const consInp = ev.target.closest('[data-ap-cons]');
+      if (consInp) {
+        // O considerado em REAIS (2026-11-30: "o usuário pode redefinir o percentual ou o valor
+        // absoluto"): digitado, fixa; vazio volta ao valor × %.
+        const a = lista.find((x) => x.id === Number(consInp.dataset.apCons));
+        const v = numero(consInp.value);
+        if (v !== null && !Number.isFinite(v)) { this.avisar('Considerado inválido: informe um valor em reais.'); consInp.value = this.comSinal(a.considerado); return; }
+        try { await gravar(corpoDe(a, { considerado: v })); redesenhar(); } catch (e) { this.avisar(e.message); }
+        return;
+      }
       const novaConf = ev.target.closest('#ap-conf');
       if (novaConf) {
         const p = fundo.querySelector('#ap-pct');
@@ -1408,11 +1462,11 @@ const SecaoProjecao = {
       const id = Number((conf || pctInp).dataset.apConf || (conf || pctInp).dataset.apPct);
       const a = lista.find((x) => x.id === id);
       try {
-        if (conf) await gravar(corpoDe(a, { confianca: conf.value, pct: this.CONFIANCA[conf.value].pct }));
+        if (conf) await gravar(corpoDe(a, { confianca: conf.value, pct: this.CONFIANCA[conf.value].pct, considerado: null }));
         else {
           const p = numero(pctInp.value);
           if (p === null || !Number.isFinite(p) || p < 0 || p > 100) { this.avisar('O % a considerar vai de 0 a 100.'); pctInp.value = `${String(a.pct).replace('.', ',')}%`; return; }
-          await gravar(corpoDe(a, { pct: p }));
+          await gravar(corpoDe(a, { pct: p, considerado: null }));
         }
         redesenhar();
       } catch (e) { this.avisar(e.message); }
