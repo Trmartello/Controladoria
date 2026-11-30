@@ -3918,6 +3918,16 @@ const SecaoProjecao = {
     if (barra) el.style.setProperty('--altura-barra-dre', `${barra.offsetHeight}px`);
     const tribBotao = el.querySelector('#projecao-tributos-botao');
     if (tribBotao && virgem(tribBotao)) tribBotao.addEventListener('click', () => this.alternarTributos());
+    const chaveAdm = el.querySelector('#projecao-adm-historico');
+    if (chaveAdm && virgem(chaveAdm)) {
+      chaveAdm.addEventListener('change', async () => {
+        chaveAdm.disabled = true;
+        try {
+          await App.api('/api/projecao/visao-adm', { historico: chaveAdm.checked });
+          await this.carregar();
+        } catch (e) { this.avisar(e.message); chaveAdm.checked = !chaveAdm.checked; chaveAdm.disabled = false; }
+      });
+    }
     // O seletor da visão do ano (Corporativo): delegado, porque o cartão se repinta.
     if (!el.dataset.ligouSimulador) {
       el.dataset.ligouSimulador = '1';
@@ -4371,6 +4381,17 @@ const SecaoProjecao = {
     }
   },
 
+  /** O aviso da visão do ADM pelo histórico: de onde vem o % e que não é a distribuição oficial. */
+  avisoAdmHistorico(h) {
+    const nomes = { 8: 'Agropecuárias', 1: 'Cereais', 6: 'Fábrica de Rações', 9: 'Supermercados', 2: 'Pecuária', 4: 'Leite',
+      11: 'P. Combustíveis', 13: 'UBS', 7: 'UTM', 12: 'P. Resf. Leite' };
+    const lista = Object.entries(h.pct).sort((a, b) => b[1] - a[1])
+      .map(([c, p]) => `${nomes[c] || c} ${this.pct(p, 2)}`).join(' · ');
+    return `<div class="aviso-adm-historico small mb-1 d-print-none"><strong>Visão: rateio administrativo (16.1) pelo histórico de ${Modal.esc(h.rotulo)}</strong>
+      — proposta e desafio 2027 com o total do ADM dividido pelo % que cada negócio recebeu: ${Modal.esc(lista)}.
+      A distribuição oficial continua a da planilha de critérios; desligue a chave para voltar a ela.</div>`;
+  },
+
   botaoNivel(d) {
     if (App.modoDossie) return '';
     const nivel = this.nivelDreAtual();
@@ -4386,7 +4407,13 @@ const SecaoProjecao = {
           ${tribAberto ? '▾ Fechar antes × depois' : '⇄ Reforma tributária: antes × depois'}
         </button>`
       : '';
-    return `<div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-1 d-print-none barra-dre">
+    // VISÃO "Distribuição ADM pelo histórico" (cliente, 2026-11-30): de cada usuário, na sessão.
+    const hist = d && d.adm_historico;
+    const chaveAdm = `<label class="form-check form-switch mb-0 me-auto chave-adm-historico" title="Distribui o rateio administrativo (16.1) da proposta e do desafio 2027 pelo % que cada negócio recebeu do ADM no histórico, em vez da planilha de critérios. Só muda a sua tela.">
+          <input class="form-check-input" type="checkbox" role="switch" id="projecao-adm-historico"${hist ? ' checked' : ''}>
+          <span class="form-check-label small">Distribuição ADM pelo histórico</span></label>`;
+    return `${hist ? this.avisoAdmHistorico(hist) : ''}<div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-1 d-print-none barra-dre">
+        ${chaveAdm}
         ${botaoTributos}
         <button type="button" id="projecao-imprimir-dre" class="btn btn-sm btn-success"
           title="Imprime (ou salva em PDF) a DRE da proposta com todas as subcontas abertas">

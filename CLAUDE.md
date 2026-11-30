@@ -442,6 +442,16 @@ mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem
 **apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
 sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
 avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+**Visão "Distribuição ADM pelo histórico"** (cliente, 2026-11-30: "uma segunda visão ele mudaria os
+valores do rateio corp adm com base nesse percentual"). Chave à esquerda da barra da DRE
+(`#projecao-adm-historico`), **todos os perfis, na SESSÃO de cada um** (`$_SESSION['adm_historico']`,
+`POST /api/projecao/visao-adm`); nada é gravado. Ligada, `Projecao::rateioAdmDe` troca a parte de cada
+negócio (proporção do critério) pelo % da tabela do cliente em `database/rateio_adm_historico.php` (2026
+jan–out; 2024 e 2025 também guardados; normalizado a 100%; Usina 0): muda o 16.1 da proposta e do desafio
+2027 e o que deriva dele, no negócio e no Corporativo; o total e a divisão entre as filiais não mudam;
+realizado e projeção de 2026 também não. Aviso âmbar com os %. A API traz `adm_historico` (ano, rótulo,
+pct por cód. do negócio). **Não é congelamento** da distribuição (recusado): a oficial segue ao vivo. Os %
+da tabela diferem do realizado do sistema (Agro 34,48% × 36,84%): a fonte é a tabela do cliente.
 **Multas não se repetem** (cliente, 2026-11-30: "verifique também se as multas estão sendo mapeadas,
 porque multas não deveriam se repetir"). Carga `database/desafio_multas_2027.php`
 (`DesafioApontamento::carregarMultas`): as sugestões de multa (reduzidas 3103 estaduais, 3095/9095

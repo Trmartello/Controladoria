@@ -12591,6 +12591,35 @@ async function abrirNovoApontamento(page) {
   await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
 }
 
+/**
+ * VISÃO "Distribuição ADM pelo histórico" (cliente, 2026-11-30): a chave acima da DRE redistribui o 16.1
+ * pelo % histórico (2026 jan–out da tabela do cliente), só na sessão de quem liga; desligar volta ao oficial.
+ */
+async function provasAdmHistorico(page) {
+  const l = 'ADM pelo histórico:';
+  await page.evaluate(() => App.mostrarSecao('projecao'));
+  await esperar(page, "!!document.querySelector('#projecao-negocio')", 20000);
+  await page.evaluate(() => {
+    const s = document.querySelector('#projecao-negocio');
+    s.value = [...s.options].find((o) => o.textContent.includes('CEREAIS')).value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await esperar(page, "!!document.querySelector('#projecao-adm-historico') && (SecaoProjecao.dados.negocio || {}).cod_negocio !== undefined", 40000);
+  const v = () => page.evaluate(() => ({ p: (SecaoProjecao.dados.linhas.find((x) => x.codigo === '16.1') || {}).proposta,
+    aviso: !!document.querySelector('.aviso-adm-historico'), chave: !!document.querySelector('#projecao-adm-historico:checked') }));
+  const a = await v();
+  await page.click('#projecao-adm-historico');
+  await esperar(page, "!!document.querySelector('.aviso-adm-historico')", 30000);
+  const b = await v();
+  const txt = await page.evaluate(() => document.querySelector('.aviso-adm-historico').textContent);
+  await page.click('#projecao-adm-historico');
+  await esperar(page, "!document.querySelector('.aviso-adm-historico')", 30000);
+  const c = await v();
+  t(`${l} a chave acima da DRE liga a visão (aviso com os % de 2026, Cereais 21,64%), muda o 16.1 e desligar volta ao oficial`,
+    !a.aviso && !a.chave && b.aviso && b.chave && Math.abs(b.p - a.p) > 1 && /Cereais 21,64%/.test(txt) && !c.aviso && Math.abs(c.p - a.p) < 0.01,
+    JSON.stringify({ a, b, c }));
+}
+
 async function provasApontamentoDesafio(page) {
   const l = 'Apontamentos do Desafio:';
   await page.evaluate(() => App.mostrarSecao('projecao'));
@@ -12876,6 +12905,7 @@ async function provasApontamentoDesafio(page) {
   await provasRisquinhoDesafio(page);
   await provasComentarioDesafio(page);
   await provasApontamentoDesafio(page);
+  await provasAdmHistorico(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');

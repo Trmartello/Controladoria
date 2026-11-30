@@ -160,6 +160,21 @@ try {
 prova('depois de desfazer, o rateio volta ao de antes', perto(Projecao::rateioAdm($ano, $corte, $anoPlan)['negocios'][$leite]['valor'],
     $r['negocios'][$leite]['valor']));
 
+// ── 3b. VISÃO "Distribuição ADM pelo histórico" (cliente, 2026-11-30) ────────
+// Números de mão da tabela do cliente ("% do total do ano", 2026 jan–out): Agro 34,48%, Cereais 21,64%.
+Projecao::$forcarAdmHistorico = true;
+$h = Projecao::rateioAdm($ano, $corte, $anoPlan);
+Projecao::$forcarAdmHistorico = null;
+$somaH = array_sum(array_column($h['negocios'], 'valor'));
+prova('histórico: o total distribuído é o mesmo da carga (só muda a divisão)', perto($somaH, $h['total'], 0.05) && perto($somaH, array_sum(array_column($r['negocios'], 'valor')), 0.05),
+    "{$somaH} × {$h['total']}");
+prova('histórico: Agropecuárias recebe 34,48% e Cereais 21,64% do total (tabela do cliente)',
+    perto($h['negocios'][$ids['8']]['valor'], $h['total'] * 0.3448, 1.0) && perto($h['negocios'][$ids['1']]['valor'], $h['total'] * 0.2164, 1.0)
+    && $h['historico'] === 2026, json_encode([$h['negocios'][$ids['8']]['valor'], $h['negocios'][$ids['1']]['valor'], $h['total']]));
+prova('histórico: a Usina, fora da tabela, continua sem rateio', perto($h['negocios'][$ids['17']]['valor'] ?? 0.0, 0.0));
+prova('sem a chave, volta a distribuição oficial (critério), igual à de antes',
+    perto(Projecao::rateioAdm($ano, $corte, $anoPlan)['negocios'][$ids['1']]['valor'], $r['negocios'][$ids['1']]['valor']) && Projecao::admHistorico() === null);
+
 // ── 4. A API recusa o lançamento na 16.1 ─────────────────────────────────────
 $base = getenv('APP_URL') ?: 'http://127.0.0.1:8099';
 $jar = tempnam(sys_get_temp_dir(), 'rat');
@@ -189,6 +204,29 @@ if ($http('GET', "{$base}/login") === '') {
         ['negocio_id' => $ids['8'], 'conta' => '16.1', 'entrada' => 'VALOR', 'valor' => ''], $cab), true);
     prova('apagar (valor vazio) continua aceito, para limpar lançamento de antes', !isset($resp['erro']),
         substr(json_encode($resp['erro'] ?? 'ok', JSON_UNESCAPED_UNICODE), 0, 120));
+    // A chave da visão é da SESSÃO de quem liga: outra sessão segue no oficial.
+    $cer = static fn (string $q) => array_column(json_decode($http('GET', "{$base}/api/projecao?negocio_id={$ids['1']}"), true)['dados']['linhas'] ?? [], 'proposta', 'codigo');
+    $antes161 = (float)($cer('')['16.1'] ?? 0);
+    $liga = json_decode($http('POST', "{$base}/api/projecao/visao-adm", ['historico' => true], $cab), true);
+    $lig161 = (float)($cer('')['16.1'] ?? 0);
+    $jar2 = tempnam(sys_get_temp_dir(), 'rat2');
+    $outra = static function (string $metodo, string $url, ?array $corpo = null) use ($jar2): string {
+        $c = curl_init($url);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $jar2, CURLOPT_COOKIEFILE => $jar2,
+            CURLOPT_CUSTOMREQUEST => $metodo, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Content-Type: application/json']]);
+        if ($corpo !== null) {
+            curl_setopt($c, CURLOPT_POSTFIELDS, json_encode($corpo));
+        }
+        return (string)curl_exec($c);
+    };
+    $outra('POST', "{$base}/api/login", ['email' => getenv('APP_EMAIL') ?: 'admin@coperdia.com.br', 'senha' => getenv('APP_SENHA') ?: 'trocar123']);
+    $outra161 = (float)(array_column(json_decode($outra('GET', "{$base}/api/projecao?negocio_id={$ids['1']}"), true)['dados']['linhas'] ?? [], 'proposta', 'codigo')['16.1'] ?? 0);
+    $http('POST', "{$base}/api/projecao/visao-adm", ['historico' => false], $cab);
+    $des161 = (float)($cer('')['16.1'] ?? 0);
+    @unlink($jar2);
+    prova('a chave "Distribuição ADM pelo histórico" muda só a tela de quem liga, e desligar volta ao oficial',
+        ($liga['dados']['adm_historico']['ano'] ?? null) === 2026 && !perto($lig161, $antes161, 1.0) && perto($outra161, $antes161)
+        && perto($des161, $antes161), json_encode([$antes161, $lig161, $outra161, $des161]));
 }
 @unlink($jar);
 
