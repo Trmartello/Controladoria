@@ -8130,7 +8130,7 @@ async function provasDesafioEExpansores(page, largura) {
   // com vendas lançado na janela da célula, a 100%; excluir devolve a proposta padrão.
   const desafioDre = async (v) => {
     await clicarNoCentro(page, '.tabela-projecao [data-apontamentos-abre="8.1"]');
-    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+    await abrirNovoApontamento(page);
     const resp = page.waitForResponse((r) => r.url().includes('/api/projecao/desafio-apontamento'), { timeout: 60000 });
     if (v) {
       // Se a janela abriu com meses pré-marcados (2026-11-30), o valor sai deles: fecha o
@@ -12579,6 +12579,16 @@ async function provasComentarioDesafio(page) {
  * linha; excluir devolve o padrão. E o "ver meses" das oportunidades, com nov–dez do ano
  * anterior na faixa de contexto. Grava e apaga o próprio apontamento (Agropecuárias, 8.5).
  */
+/**
+ * Abre o formulário do NOVO apontamento na janela aberta: desde 2026-11-30 ele fica atrás do botão
+ * "+ Novo apontamento" quando a linha já tem apontamentos (numa linha vazia, já vem aberto).
+ */
+async function abrirNovoApontamento(page) {
+  await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-novo-abrir], #janela-comentario-desafio [data-ap-form]')", 10000);
+  if (await page.$('#janela-comentario-desafio [data-ap-novo-abrir]')) await page.click('#janela-comentario-desafio [data-ap-novo-abrir]');
+  await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+}
+
 async function provasApontamentoDesafio(page) {
   const l = 'Apontamentos do Desafio:';
   await page.evaluate(() => App.mostrarSecao('projecao'));
@@ -12602,7 +12612,20 @@ async function provasApontamentoDesafio(page) {
     });
     t(`${l} o quadro "Apontamentos do desafio" fica logo abaixo da DRE`, antes.abaixo);
     await clicarNoCentro(page, '[data-apontamentos-abre="8.5"]');
-    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-novo-grafico]')", 10000);
+    // O formulário do novo apontamento fica atrás do botão (cliente, 2026-11-30: "pensando em
+    // otimizar a tela"): a 8.5 já tem apontamentos, então a janela abre só com o botão.
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-novo-abrir]')", 10000);
+    const fechado = await page.evaluate(() => ({ form: !!document.querySelector('#janela-comentario-desafio [data-ap-form]'),
+      titulo: !!document.querySelector('#ap-titulo') }));
+    await page.click('#janela-comentario-desafio [data-ap-novo-abrir]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+    const abriu = await page.evaluate(() => ({ foco: document.activeElement && document.activeElement.id,
+      cancelar: !!document.querySelector('[data-ap-novo-fechar]'), botao: !!document.querySelector('[data-ap-novo-abrir]') }));
+    await page.click('#janela-comentario-desafio [data-ap-novo-fechar]');
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-novo-abrir]') && !document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+    t(`${l} com apontamentos na linha, a janela abre só com "+ Novo apontamento"; o botão abre o formulário (cursor no título) e "Cancelar" fecha`,
+      !fechado.form && !fechado.titulo && abriu.foco === 'ap-titulo' && abriu.cancelar && !abriu.botao, JSON.stringify({ fechado, abriu }));
+    await abrirNovoApontamento(page);
     await page.click('[data-ap-novo-grafico]');
     await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-gm-mes]')", 5000);
     const g = await page.evaluate(() => ({ barras: document.querySelectorAll('#janela-comentario-desafio [data-gm-mes]').length,
@@ -12675,7 +12698,7 @@ async function provasApontamentoDesafio(page) {
     // Os meses ACIMA DO PADRÃO já vêm marcados (cliente, 2026-11-30): na sugestão da 8.5 (carga
     // do mapeamento) e no novo apontamento de uma linha sem sugestão para eles.
     await clicarNoCentro(page, '[data-apontamentos-abre="8.5"]');
-    await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+    await esperar(page, "!!document.querySelector('#janela-comentario-desafio .tabela-apontamentos')", 10000);
     const sug = await page.evaluate(() => (SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).find((a) => a.origem === 'SUGESTAO' && (a.meses || []).length));
     if (sug) {
       await page.click(`[data-ap-grafico="${sug.id}"]`);
@@ -12744,6 +12767,7 @@ async function provasApontamentoDesafio(page) {
     });
     if (conta) {
       await clicarNoCentro(page, `[data-apontamentos-abre="${conta}"]`);
+      await abrirNovoApontamento(page);
       await esperar(page, "!!document.querySelector('[data-ap-pre-marcados]')", 10000);
       const pre = await page.evaluate((c) => {
         const S = SecaoProjecao;
@@ -12776,7 +12800,7 @@ async function provasApontamentoDesafio(page) {
       await clicarNoCentro(page, '[data-apontamentos-abre="11.2"]');
       await esperar(page, `!!document.querySelector('#janela-comentario-desafio [data-ap-verificado="${v0.hid}"]')`, 10000);
       const j0 = await page.evaluate((i) => ({ marca: !!document.querySelector(`#janela-comentario-desafio tr[data-ap-id="${i}"].ap-linha-verificar .ap-verificar`),
-        check: !!document.querySelector('#ap-verificar') }), v0.hid);
+        check: !!document.querySelector('#ap-verificar, [data-ap-novo-abrir]') }), v0.hid);
       await clicarNoCentro(page, `#janela-comentario-desafio [data-ap-verificado="${v0.hid}"]`);
       await esperar(page, `${pendDe(v0.hid)} === false && !!document.querySelector('#janela-comentario-desafio [data-ap-desverificar="${v0.hid}"]')`, 15000);
       const v1 = await page.evaluate((i) => ({ pend: ((SecaoProjecao.dados.desafio_apontamentos || {})['11.2'] || []).filter((a) => a.pendente).length,
@@ -12796,6 +12820,7 @@ async function provasApontamentoDesafio(page) {
     // formulário novo já abre com eles e o Salvar grava o valor que o campo mostra).
     const n21 = await page.evaluate(() => ((SecaoProjecao.dados.desafio_apontamentos || {})['2.1'] || []).length);
     await clicarNoCentro(page, '[data-apontamentos-abre="2.1"]');
+    await abrirNovoApontamento(page);
     await esperar(page, "!!document.querySelector('#ap-verificar')", 10000);
     await page.evaluate(() => { document.querySelector('#ap-verificar').checked = true; });
     await clicarNoCentro(page, '#janela-comentario-desafio [data-jc-salvar]');

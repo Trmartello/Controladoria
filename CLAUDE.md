@@ -442,6 +442,12 @@ mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem
 **apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
 sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
 avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+**Novo apontamento atrás de um botão** (cliente, 2026-11-30: "apenas deixe um botão para adicionar
+mais um apontamento […] pensando em otimizar a tela"): com apontamentos na linha, a janela mostra só
+**"+ Novo apontamento"** (`data-ap-novo-abrir`); o clique abre o formulário com o cursor no título e um
+**"Cancelar"** (`data-ap-novo-fechar`); incluir fecha o formulário. Linha sem apontamento abre com o
+formulário aberto; "editar" também o abre (`st.novoAberto`, guardado no redesenho). Os meses acima do padrão
+continuam pré-marcados ao abrir. Na bateria, `abrirNovoApontamento(page)` abre o formulário antes de usá-lo.
 **Análise por CONTA REDUZIDA** (cliente, 2026-11-30: "analisasse todas as contas reduzidas, quais são as
 possibilidades que nós temos de reduzir a conta, de questionar o negócio e se isso vai acontecer
 novamente"; brindes "não deveria mais acontecer […] 2027, que é um ano difícil"; mediana por filial como

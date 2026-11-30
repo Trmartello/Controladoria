@@ -1225,7 +1225,10 @@ const SecaoProjecao = {
       novoGrafico: primeira ? !!(pre && pre.size) : !!estado.novoGrafico,
       novoMarcas: new Set(primeira ? [...(pre || [])] : estado.novoMarcas),
       // Como cada apontamento estava antes do primeiro clique no gráfico (o "Desfazer").
-      original: estado.original || {} };
+      original: estado.original || {},
+      // O formulário do novo apontamento fica atrás do botão "+ Novo apontamento" (cliente,
+      // 2026-11-30: "pensando em otimizar a tela"); numa linha sem apontamento, já vem aberto.
+      novoAberto: estado.novoAberto ?? !lista.length };
     const editando = st.edita ? lista.find((a) => a.id === st.edita) : null;
     const pill = (c) => `<span class="ap-pill ap-${c.toLowerCase()}">${Modal.esc((this.CONFIANCA[c] || {}).rotulo || c)}</span>`;
     const linhaAp = (a) => {
@@ -1278,7 +1281,9 @@ const SecaoProjecao = {
     };
     const novoCalc = st.novoMarcas.size ? this.valorDosMeses(historico, st.novoMarcas) : null;
     const f = editando || {};
-    const formulario = apontavel ? `<div class="ap-novo" data-ap-form>
+    const formulario = apontavel && !editando && !st.novoAberto
+      ? `<div class="ap-novo-fechado"><button type="button" class="btn btn-verde btn-sm" data-ap-novo-abrir>+ Novo apontamento</button></div>`
+      : apontavel ? `<div class="ap-novo" data-ap-form>
         <div class="jc-rotulo" style="margin-top:0">${editando ? 'Editar apontamento' : '+ Novo apontamento'}</div>
         <div class="ap-grade">
           <input type="text" class="form-control" id="ap-titulo" maxlength="200" placeholder="Apontamento (ex.: horas extras de mar–abr fora do padrão)" value="${Modal.esc(estado.titulo ?? f.titulo ?? '')}">
@@ -1304,7 +1309,8 @@ const SecaoProjecao = {
   })}</div>` : ''}
         <div class="jc-erro text-danger small mt-1 d-none" data-ap-erro></div>
         <div class="d-flex gap-2 justify-content-end mt-2">
-          ${editando ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-ap-cancelar>Cancelar edição</button>' : ''}
+          ${editando ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-ap-cancelar>Cancelar edição</button>'
+    : lista.length ? '<button type="button" class="btn btn-outline-secondary btn-sm" data-ap-novo-fechar>Cancelar</button>' : ''}
           <button type="button" class="btn btn-verde btn-sm" data-ap-salvar>${editando ? 'Salvar alterações' : 'Incluir apontamento'}</button></div>
       </div>` : '<div class="small text-muted mb-3">Esta linha não recebe apontamento (é soma, percentual ou travada): aponte nas subcontas.</div>';
     const fundo = document.createElement('div');
@@ -1357,7 +1363,7 @@ const SecaoProjecao = {
     });
     const redesenhar = (extra = {}) => {
       document.removeEventListener('keydown', esc);
-      this.abrirApontamentos(codigo, { abertos: [...st.abertos], marcas: st.marcas, original: st.original, edita: st.edita, novoGrafico: st.novoGrafico,
+      this.abrirApontamentos(codigo, { abertos: [...st.abertos], marcas: st.marcas, original: st.original, edita: st.edita, novoAberto: st.novoAberto, novoGrafico: st.novoGrafico,
         novoMarcas: [...st.novoMarcas], ...formulario_(), ...extra });
     };
     const numero = (t) => {
@@ -1397,6 +1403,7 @@ const SecaoProjecao = {
         st.edita = null;
         st.novoGrafico = false;
         st.novoMarcas.clear();
+        st.novoAberto = false;
         redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '', verificar: undefined });
         return true;
       } catch (e) { erro('[data-ap-erro]', e.message); return false; }
@@ -1447,6 +1454,17 @@ const SecaoProjecao = {
         const id = Number(t.closest('[data-ap-grafico]').dataset.apGrafico);
         if (st.abertos.has(id)) st.abertos.delete(id); else st.abertos.add(id);
         redesenhar();
+        return;
+      }
+      if (t.closest('[data-ap-novo-abrir]')) {
+        st.novoAberto = true;
+        redesenhar();
+        setTimeout(() => { const ti = document.querySelector('#janela-comentario-desafio #ap-titulo'); if (ti) { ti.focus({ preventScroll: true }); ti.closest('[data-ap-form]')?.scrollIntoView({ block: 'nearest' }); } }, 0);
+        return;
+      }
+      if (t.closest('[data-ap-novo-fechar]')) {
+        st.novoAberto = false;
+        redesenhar({ titulo: '', valor: '', confianca: undefined, pct: undefined, justificativa: '', verificar: undefined });
         return;
       }
       if (t.closest('[data-ap-novo-grafico]')) { st.novoGrafico = !st.novoGrafico; if (!st.novoGrafico) st.novoMarcas.clear(); redesenhar(); return; }
@@ -1554,7 +1572,7 @@ const SecaoProjecao = {
         redesenhar();
       } catch (e) { this.avisar(e.message); }
     });
-    if (!estado.titulo && !estado.comentario) setTimeout(() => (fundo.querySelector('#ap-titulo') || fundo.querySelector('#jc-texto'))?.focus({ preventScroll: true }), 0);
+    if (!estado.titulo && !estado.comentario && fundo.querySelector('#ap-titulo')) setTimeout(() => fundo.querySelector('#ap-titulo')?.focus({ preventScroll: true }), 0);
   },
 
   /**
