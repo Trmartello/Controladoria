@@ -944,7 +944,7 @@ const SecaoProjecao = {
     if (dl.percentual) {
       const alvo = linhasDesafio.find((x) => x.codigo === CALCULADAS[l.codigo]);
       const base = (linhasDesafio.find((x) => x.codigo === '3') || {}).proposta || 0;
-      txt = alvo && base ? this.pct(alvo.proposta / base) : '';
+      txt = alvo && base ? this.pct(alvo.proposta / base, 2) : '';
     } else {
       txt = dl.proposta === null || dl.proposta === undefined ? '—' : this.moeda(dl.proposta);
     }
@@ -3689,14 +3689,16 @@ const SecaoProjecao = {
       const base = linhaRol[campo] || 0;
       if (!base) return '—';
       const alvo = linhas.find((x) => x.codigo === CALCULADAS[linha.codigo]);
-      return alvo ? this.pct(alvo[campo] / base) : '—';
+      return alvo ? this.pct(alvo[campo] / base, 2) : '—';
     };
-    const av = (linha) => (linha.percentual || !rol ? '' : this.pct(linha.projecao / rol));
+    // A.V. e as linhas de % com duas casas (pedido do cliente, 2026-11-30: "converta os percentuais de A.V.
+    // para duas casas decimais e também o lucro bruto, despesas operacionais e margem líquida").
+    const av = (linha) => (linha.percentual || !rol ? '' : this.pct(linha.projecao / rol, 2));
     // A.V. da PROPOSTA: cada linha sobre a ROL proposta — é ela que diz se a meta
     // preserva a margem (diretriz do horizonte 1), lado a lado com a A.V. da projeção.
     const rolProposta = linhaRol.proposta || 0;
     const avProp = (linha) => (linha.percentual || !rolProposta || linha.proposta === null || linha.proposta === undefined
-      ? '' : this.pct(linha.proposta / rolProposta));
+      ? '' : this.pct(linha.proposta / rolProposta, 2));
 
     return linhas.map((l) => {
       const bloco = l.nivel === 1;
@@ -3759,7 +3761,7 @@ const SecaoProjecao = {
         const alvo = linhas.find((x) => x.codigo === CALCULADAS[l.codigo]);
         const baseProp = (linhas.find((x) => x.codigo === '3') || {}).proposta || 0;
         proposta = alvo && baseProp && alvo.proposta !== null && alvo.proposta !== undefined
-          ? `<span data-pct-proposta="${Modal.esc(l.codigo)}">${this.pct(alvo.proposta / baseProp)}</span>` : '—';
+          ? `<span data-pct-proposta="${Modal.esc(l.codigo)}">${this.pct(alvo.proposta / baseProp, 2)}</span>` : '—';
       } else if (l.proposta === null || l.proposta === undefined) {
         proposta = `<span class="text-muted" title="${Modal.esc(
           'Linha que o Qlik entrega pronta e que o sistema não sabe recompor — '

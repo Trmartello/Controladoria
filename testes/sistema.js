@@ -8367,7 +8367,8 @@ async function provasVisaoDoAno(page, largura) {
         .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%',
       thAv: [...document.querySelectorAll('.tabela-projecao thead th')].map((th) => th.textContent.replace(/\s+/g, ' ').trim()),
       avProposta: tr1.querySelector('.celula-av-proposta')?.textContent.trim(),
-      avEsperado: (100 * p1 / p3).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%',
+      // Duas casas desde 2026-11-30 (pedido do cliente).
+      avEsperado: (100 * p1 / p3).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%',
     };
   }, n);
   t(`${l} no negócio, o quadro do ano mora no "Resultado 2026 × 2027" (o quadro antigo sai), com as faixas jan–out, nov–dez, ano e 2027`,
@@ -9185,7 +9186,7 @@ async function provasProjecao(page, largura) {
     const ls = SecaoProjecao.visao(SecaoProjecao.dados).linhas;
     const p = (c) => (ls.find((x) => x.codigo === c) || {}).proposta;
     const tela = (c) => document.querySelector(`.tabela-projecao [data-pct-proposta="${c}"]`)?.textContent.trim() || null;
-    const fmt = (v) => SecaoProjecao.pct(v);
+    const fmt = (v) => SecaoProjecao.pct(v, 2);
     return { tela: { 6: tela('6'), 8: tela('8'), 19: tela('19') },
       api: { 6: fmt(p('5') / p('3')), 8: fmt(p('7') / p('3')), 19: fmt(p('18') / p('3')) } };
   });
