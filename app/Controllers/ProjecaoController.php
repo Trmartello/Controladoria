@@ -321,6 +321,7 @@ class ProjecaoController
             'corporativo' => true,
             'ano' => $ano,
             'ano_planejamento' => $ano + 1,
+            'adm_historico' => Projecao::admHistorico(),
             'mes_fechado_ate' => $corte,
             'negocio_id' => 0,
             'meses_sem_meta' => array_values(array_unique($semMeta)),
@@ -601,6 +602,7 @@ class ProjecaoController
         return [
             'ano' => $ano,
             'ano_planejamento' => $ano + 1,
+            'adm_historico' => Projecao::admHistorico(),
             'mes_fechado_ate' => $corte,
             'negocio_id' => $negocioId,
             'meses_sem_meta' => $semMeta,
@@ -1662,6 +1664,19 @@ class ProjecaoController
      * sub-opção de mostrar as análises) — a mesma regra da coluna. Não muda número nenhum.
      * Devolve os comentários do negócio, para a tela redesenhar só os marcadores.
      */
+    /**
+     * Liga ou desliga, na sessão do usuário, a VISÃO "Distribuição ADM pelo histórico" (cliente,
+     * 2026-11-30): o 16.1 de cada negócio pelo % histórico em vez da planilha de critérios. Todos os
+     * perfis; só muda a tela de quem liga — nada é gravado no banco.
+     */
+    public function visaoAdm(): void
+    {
+        Auth::exigirLogin();
+        $corpo = Json::corpo();
+        $_SESSION['adm_historico'] = !empty($corpo['historico']);
+        Json::ok(['adm_historico' => Projecao::admHistorico()]);
+    }
+
     public function gravarComentarioDesafio(): void
     {
         $u = Auth::exigirLogin();

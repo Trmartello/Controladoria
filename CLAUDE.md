@@ -442,6 +442,25 @@ mudou de patamar no ano (mais de 3× o maior ano anterior) vira "A avaliar", sem
 **apaga `negocio_desafio_valor` do ano** (autorizado: "pode apagar tudo que o Adm lançou") e as
 sugestões de uma carga anterior, mantém os apontamentos dos administradores e **respeita a
 avaliação do negócio na produção**: "Considerar" tira a sugestão, "Desconsiderar" a leva a Alta.
+**Visão "Distribuição ADM pelo histórico"** (cliente, 2026-11-30: "uma segunda visão ele mudaria os
+valores do rateio corp adm com base nesse percentual"). Chave à esquerda da barra da DRE
+(`#projecao-adm-historico`), **todos os perfis, na SESSÃO de cada um** (`$_SESSION['adm_historico']`,
+`POST /api/projecao/visao-adm`); nada é gravado. Ligada, `Projecao::rateioAdmDe` troca a parte de cada
+negócio (proporção do critério) pelo % da tabela do cliente em `database/rateio_adm_historico.php` (2026
+jan–out; 2024 e 2025 também guardados; normalizado a 100%; Usina 0): muda o 16.1 da proposta e do desafio
+2027 e o que deriva dele, no negócio e no Corporativo; o total e a divisão entre as filiais não mudam;
+realizado e projeção de 2026 também não. Aviso âmbar com os %. A API traz `adm_historico` (ano, rótulo,
+pct por cód. do negócio). **Não é congelamento** da distribuição (recusado): a oficial segue ao vivo. Os %
+da tabela diferem do realizado do sistema (Agro 34,48% × 36,84%): a fonte é a tabela do cliente.
+**Multas não se repetem** (cliente, 2026-11-30: "verifique também se as multas estão sendo mapeadas,
+porque multas não deveriam se repetir"). Carga `database/desafio_multas_2027.php`
+(`DesafioApontamento::carregarMultas`): as sugestões de multa (reduzidas 3103 estaduais, 3095/9095
+federais, 3109 municipais, 3314 por atraso) que ninguém editou e estavam como não recorrentes viram
+**"Cortar em 2027", Alta 100%**, marcadas a verificar (3: Pecuária, Supermercados e UBS, de 50%); as que não
+tinham apontamento (abaixo do mínimo da análise por reduzida) entram a 100% **sem valor mínimo** (9); a
+genérica da linha cede o aumento (`cederGenericas`, a opção A extraída de `carregarReduzidas`). A 3413
+(indenização/multa comercial/reposição) **fica como pergunta** — mistura reposição de mercadoria. Copérdia
+R$ 40,13 mi → **R$ 40,25 mi (1,13%)**, faltam R$ 30,72 mi.
 **Novo apontamento atrás de um botão** (cliente, 2026-11-30: "apenas deixe um botão para adicionar
 mais um apontamento […] pensando em otimizar a tela"): com apontamentos na linha, a janela mostra só
 **"+ Novo apontamento"** (`data-ap-novo-abrir`); o clique abre o formulário com o cursor no título e um
@@ -561,7 +580,9 @@ da DRE desde o fim do mesmo dia; o cartão só resume.)
 por período / mês […] numa proporção de valor orçado. Bloqueia o campo"). O total a
 ratear é o saldo planejado dos 43 centros de custo corporativos da Matriz, mês a mês
 (`database/rateio_adm_2027.php`, gerado da `Rateio Corporativo 2027.xlsm`, coluna Saldo:
-**−R$ 36.619.882,83** desde a planilha de 27/11 ("Rateio Corporativo ADM 2027.xlsm",
+**−R$ 36.179.655,97** desde a planilha de 30/11 (mesmos 43 centros e regra; 22 mudaram, Direção Geral
++R$ 104,8 mil, TI +R$ 61,8 mil e Contabilidade +R$ 49,7 mil os maiores, Ambiental −R$ 50,2 mil; +R$ 440.226,86 de
+resultado, R$ 179 mil na Agropecuária); antes, −R$ 36.619.882,83 desde a planilha de 27/11 ("Rateio Corporativo ADM 2027.xlsm",
 mesmos 43 centros e mesma regra; 14 mudaram, 5237 Infraestrutura −R$ 282 mil e 5160 Logística
 +R$ 111 mil os maiores; +R$ 394.154,50 de resultado, R$ 161 mil na Agropecuária);
 antes, −R$ 37.014.037,33 desde a 2ª planilha de 25/11 (sem as colunas de débito e crédito; o
@@ -586,7 +607,12 @@ somente para o Negócio que está mencionado na coluna H; quando a coluna F menc
 filiais, observar somente essas […]; lançar na célula rateio corporativo negócio,
 bloquear célula"). `database/rateio_negocios_2027.php`, gerado de duas planilhas:
 `Rateio Corporativo Negocios 2027.xlsm` (coluna "Saldo" por centro de custo e mês;
-**−R$ 36.944.068,77** desde a planilha de 27/11 (mesmos 26 centros e regras; mudaram 5151,
+**−R$ 37.183.765,31** desde a planilha de 30/11 (28 centros: volta o **5112 GERÊNCIA SUINOCULTURA**
+(−R$ 709.721,44), que a planilha de critérios dá à Pecuária, critério 3, filiais 1, 60, 117 e 124; e o **5163
+CENTRAL DE COMPRAS** (−R$ 116.424), que por **decisão do cliente (30/11: "Critério 8, para o 5163, utilizar o
+critério 8 distribuindo para agropecuária e supermercado")** entra pelo critério 8, negócios 8 e 9, todas as
+filiais — `DECISOES` no `scripts/gerar_rateio_neg.py`; outros 15 centros caíram R$ 586 mil; −R$ 239.696,54 de
+resultado, −R$ 709.548 na Pecuária e +R$ 255 mil na Agropecuária); antes, −R$ 36.944.068,77 desde a planilha de 27/11 (mesmos 26 centros e regras; mudaram 5151,
 5152, 5192, 5196, 5224 Tecnoeste e 5232 Tecnorte — +R$ 734.641 de resultado, R$ 521 mil na
 Agropecuária; ver o README de `fontes/planejamento-2027/rateios/`); antes, −R$ 37.678.709,77
 desde a de 25/11, que já não traz o 5163 nem o 5112 GERÊNCIA
@@ -599,10 +625,10 @@ nos negócios da regra e, quando ela lista filiais, só nelas (o negócio pesa p
 delas); "Todas" = o negócio inteiro. Um negócio só leva o centro inteiro. Nas filiais,
 pelo critério de cada uma. Ao vivo, da MESMA base da 16.1 (`Projecao::rateios`, uma
 chamada a `resumoDosNegocios` com as filiais). Decisões (padrões aceitos pelo cliente,
-2026-11-24): o 5163 CENTRAL DE COMPRAS ("apenas planejar", sem regra) fica FORA
-(−R$ 116.424; na planilha de 25/11 ele não vem mais, e o cliente confirmou que fica fora); as contas de CUSTO dos critérios 1 e 2 ficam fora (a proposta não as
+2026-11-24): o 5163 CENTRAL DE COMPRAS ("apenas planejar", sem regra) ficava FORA
+(−R$ 116.424) — **desde 30/11 entra pelo critério 8, Agropecuária e Supermercados** (decisão do cliente); as contas de CUSTO dos critérios 1 e 2 ficam fora (a proposta não as
 separa no Custo das Vendas); o 5191 (sem critério) vai inteiro à Agropecuária. Rateado:
-−R$ 36.944.068,77 (era −R$ 37.678.709,77; antes, −R$ 38.347.134,85). O gerador lê as colunas pelo nome do cabeçalho. Provas: `testes/rateio_negocios.php`.
+−R$ 37.183.765,31 (era −R$ 36.944.068,77; antes, −R$ 37.678.709,77 e −R$ 38.347.134,85). O gerador lê as colunas pelo nome do cabeçalho. Provas: `testes/rateio_negocios.php`.
 
 **Rateio Financeiro (14.2) CARREGADO e TRAVADO** (pedido do cliente, 2026-11-24:
 "atualize o rateio financeiro por negócio no projetado / orçado de 2027, totalizando por
@@ -4879,11 +4905,11 @@ falta de massa ensina a ignorar o vermelho.
 `configuracao.diagnostico_somente_leitura` = '0' (e `apresentacao_mostra_analises` = '0' ou ausente), `projecao_valor` = 1 (a Receita 1.1 da Pecuária,
 VALOR 731.798.725,00 — a bateria a troca e só devolve no fim; se ela parar no meio, recoloque),
 `diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0,
-`desafio_comentario` = 0 e `desafio_apontamento` = **373: 332 SUGESTAO** (164 do mapeamento + 168 da
-análise por reduzida, estas com `verificar` = 1) **e 41 ADMIN com `verificar` = 1**, nenhum verificado
-(2026-11-30); se sumirem, apague as marcas `desafio_apontamentos_2027`, `desafio_pontos_verificar_2027`,
-`desafio_pontos_verificar_2027_correcao` e `desafio_reduzidas_2027` de `carga_conteudo` e rode o
-migrate, que as regrava na ordem (sugestões, pontos, correção, reduzidas).
+`desafio_comentario` = 0 e `desafio_apontamento` = **382: 341 SUGESTAO** (164 do mapeamento + 168 da
+análise por reduzida + 9 multas, estas duas com `verificar` = 1) **e 41 ADMIN com `verificar` = 1**,
+nenhum verificado (2026-11-30); se sumirem, apague as marcas `desafio_apontamentos_2027`,
+`desafio_pontos_verificar_2027`, `desafio_pontos_verificar_2027_correcao`, `desafio_reduzidas_2027` e
+`desafio_multas_2027` de `carga_conteudo` e rode o migrate, que as regrava na ordem.
 **Nunca rode uma suíte PHP com a saída cortada (`| head`)**: o `head` fecha o cano, o PHP morre com
 SIGPIPE no próximo `echo` e o `finally` NÃO roda. Em 2026-11-27, `simulador_diretriz.php | head -8`
 deixou um usuário de prova, um lançamento de teste e o **modo apresentação ligado** — e a bateria

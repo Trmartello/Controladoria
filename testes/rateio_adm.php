@@ -9,7 +9,8 @@
  * critério se recalcula ao vivo.
  *
  * Os números de mão vêm da planilha `Rateio Corporativo 2027.xlsm` de 27/11 (coluna
- * "Saldo"): total −R$ 36.619.882,83 (a linha "Total" dela) e janeiro −R$ 1.400.244,955.
+ * "Saldo"): total −R$ 36.179.655,97 (a linha "Total" dela) e janeiro −R$ 1.363.925,05 (planilha de 30/11;
+ * era −R$ 36.619.882,83 e −R$ 1.400.244,955 na de 27/11).
  *
  *   DB_HOST=127.0.0.1 DB_PORT=33061 DB_NAME=planejamento DB_USER=app DB_PASS=app \
  *     php testes/rateio_adm.php
@@ -71,8 +72,8 @@ $linha = static fn (array $tela, string $c) => array_column($tela['linhas'], nul
 
 // ── 1. A carga: o saldo da planilha, mês a mês ──────────────────────────────
 $carga = Projecao::cargaRateioAdm($anoPlan);
-prova('a carga de 2027 é o saldo da planilha: −R$ 36.619.882,83 no ano, −R$ 1.400.244,955 em janeiro',
-    $carga && perto((float)$carga['total'], -36619882.83) && perto((float)$carga['meses'][1], -1400244.955, 0.0001),
+prova('a carga de 2027 é o saldo da planilha: −R$ 36.179.655,97 no ano, −R$ 1.363.925,05 em janeiro',
+    $carga && perto((float)$carga['total'], -36179655.97) && perto((float)$carga['meses'][1], -1363925.05, 0.0001),
     json_encode([$carga['total'] ?? null, $carga['meses'][1] ?? null]));
 prova('sem carga para o ano, não há rateio (a 16.1 volta a ser lançável)', Projecao::cargaRateioAdm(2099) === null);
 
@@ -85,12 +86,12 @@ prova('o critério soma só vendas, promoções, pessoal, serv. profissionais, s
 $r = Projecao::rateioAdm($ano, $corte, $anoPlan);
 $soma = array_sum(array_column($r['negocios'], 'valor'));
 $somaJan = array_sum(array_map(static fn ($x) => $x['meses'][1], $r['negocios']));
-prova('os negócios somam o total da planilha (−36.619.882,83) e, em janeiro, o janeiro dela (−1.400.244,955)',
-    perto($soma, -36619882.83) && perto($somaJan, -1400244.955), round($soma, 2) . ' / ' . round($somaJan, 3));
+prova('os negócios somam o total da planilha (−36.179.655,97) e, em janeiro, o janeiro dela (−1.363.925,05)',
+    perto($soma, -36179655.97) && perto($somaJan, -1363925.05), round($soma, 2) . ' / ' . round($somaJan, 3));
 $prop = true;
 foreach ($r['negocios'] as $x) {
     $prop = $prop && perto($x['parte'], $r['criterio_total'] > 0 ? $x['criterio'] / $r['criterio_total'] : 0.0, 1e-12)
-        && perto($x['valor'], $x['parte'] * -36619882.83, 0.01);
+        && perto($x['valor'], $x['parte'] * -36179655.97, 0.01);
 }
 prova('a parte de cada negócio é o critério dele sobre o de todos, e o valor é a parte × o total', $prop);
 prova('a Usina, sem despesa no critério, não recebe rateio', perto($r['negocios'][$ids['17']]['valor'] ?? -1, 0.0));
@@ -112,7 +113,7 @@ prova('as filiais das Agropecuárias somam o rateio do negócio (dividido pelo c
 $painel = Projecao::resumoDosNegocios(array_keys($r['negocios']), $ano, $corte, $anoPlan, ['16.1', '18']);
 prova('o Painel faz a mesma conta (16.1 de cada negócio = a da tela; soma = o total)',
     perto((float)$painel[$ids['8']]['proposta']['16.1'], $l161['proposta'])
-    && perto(array_sum(array_map(static fn ($x) => (float)$x['proposta']['16.1'], $painel)), -36619882.83));
+    && perto(array_sum(array_map(static fn ($x) => (float)$x['proposta']['16.1'], $painel)), -36179655.97));
 prova('o rateio entra no resultado: resultado líquido = resultado do negócio + rateios administrativos (16.1)',
     perto((float)$linha($agro, '18')['proposta'], (float)$linha($agro, '15')['proposta'] + (float)$linha($agro, '16')['proposta'], 1)
     && perto((float)$linha($agro, '16')['proposta'], $l161['proposta'], 1));
@@ -144,7 +145,7 @@ try {
     $l1 = $r['negocios'][$leite];
     prova('ao vivo: o Leite lança o dobro do pessoal, o critério dele sobe exatamente isso, a parte sobe e o total não muda',
         perto($l2['criterio'] - $l1['criterio'], -$p85, 1) && $l2['parte'] > $l1['parte']
-        && perto(array_sum(array_column($r2['negocios'], 'valor')), -36619882.83)
+        && perto(array_sum(array_column($r2['negocios'], 'valor')), -36179655.97)
         && $r2['negocios'][$ids['8']]['parte'] < $r['negocios'][$ids['8']]['parte'],
         round($l1['parte'] * 100, 3) . '% → ' . round($l2['parte'] * 100, 3) . '%');
 } finally {
@@ -159,6 +160,21 @@ try {
 }
 prova('depois de desfazer, o rateio volta ao de antes', perto(Projecao::rateioAdm($ano, $corte, $anoPlan)['negocios'][$leite]['valor'],
     $r['negocios'][$leite]['valor']));
+
+// ── 3b. VISÃO "Distribuição ADM pelo histórico" (cliente, 2026-11-30) ────────
+// Números de mão da tabela do cliente ("% do total do ano", 2026 jan–out): Agro 34,48%, Cereais 21,64%.
+Projecao::$forcarAdmHistorico = true;
+$h = Projecao::rateioAdm($ano, $corte, $anoPlan);
+Projecao::$forcarAdmHistorico = null;
+$somaH = array_sum(array_column($h['negocios'], 'valor'));
+prova('histórico: o total distribuído é o mesmo da carga (só muda a divisão)', perto($somaH, $h['total'], 0.05) && perto($somaH, array_sum(array_column($r['negocios'], 'valor')), 0.05),
+    "{$somaH} × {$h['total']}");
+prova('histórico: Agropecuárias recebe 34,48% e Cereais 21,64% do total (tabela do cliente)',
+    perto($h['negocios'][$ids['8']]['valor'], $h['total'] * 0.3448, 1.0) && perto($h['negocios'][$ids['1']]['valor'], $h['total'] * 0.2164, 1.0)
+    && $h['historico'] === 2026, json_encode([$h['negocios'][$ids['8']]['valor'], $h['negocios'][$ids['1']]['valor'], $h['total']]));
+prova('histórico: a Usina, fora da tabela, continua sem rateio', perto($h['negocios'][$ids['17']]['valor'] ?? 0.0, 0.0));
+prova('sem a chave, volta a distribuição oficial (critério), igual à de antes',
+    perto(Projecao::rateioAdm($ano, $corte, $anoPlan)['negocios'][$ids['1']]['valor'], $r['negocios'][$ids['1']]['valor']) && Projecao::admHistorico() === null);
 
 // ── 4. A API recusa o lançamento na 16.1 ─────────────────────────────────────
 $base = getenv('APP_URL') ?: 'http://127.0.0.1:8099';
@@ -189,6 +205,29 @@ if ($http('GET', "{$base}/login") === '') {
         ['negocio_id' => $ids['8'], 'conta' => '16.1', 'entrada' => 'VALOR', 'valor' => ''], $cab), true);
     prova('apagar (valor vazio) continua aceito, para limpar lançamento de antes', !isset($resp['erro']),
         substr(json_encode($resp['erro'] ?? 'ok', JSON_UNESCAPED_UNICODE), 0, 120));
+    // A chave da visão é da SESSÃO de quem liga: outra sessão segue no oficial.
+    $cer = static fn (string $q) => array_column(json_decode($http('GET', "{$base}/api/projecao?negocio_id={$ids['1']}"), true)['dados']['linhas'] ?? [], 'proposta', 'codigo');
+    $antes161 = (float)($cer('')['16.1'] ?? 0);
+    $liga = json_decode($http('POST', "{$base}/api/projecao/visao-adm", ['historico' => true], $cab), true);
+    $lig161 = (float)($cer('')['16.1'] ?? 0);
+    $jar2 = tempnam(sys_get_temp_dir(), 'rat2');
+    $outra = static function (string $metodo, string $url, ?array $corpo = null) use ($jar2): string {
+        $c = curl_init($url);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $jar2, CURLOPT_COOKIEFILE => $jar2,
+            CURLOPT_CUSTOMREQUEST => $metodo, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Content-Type: application/json']]);
+        if ($corpo !== null) {
+            curl_setopt($c, CURLOPT_POSTFIELDS, json_encode($corpo));
+        }
+        return (string)curl_exec($c);
+    };
+    $outra('POST', "{$base}/api/login", ['email' => getenv('APP_EMAIL') ?: 'admin@coperdia.com.br', 'senha' => getenv('APP_SENHA') ?: 'trocar123']);
+    $outra161 = (float)(array_column(json_decode($outra('GET', "{$base}/api/projecao?negocio_id={$ids['1']}"), true)['dados']['linhas'] ?? [], 'proposta', 'codigo')['16.1'] ?? 0);
+    $http('POST', "{$base}/api/projecao/visao-adm", ['historico' => false], $cab);
+    $des161 = (float)($cer('')['16.1'] ?? 0);
+    @unlink($jar2);
+    prova('a chave "Distribuição ADM pelo histórico" muda só a tela de quem liga, e desligar volta ao oficial',
+        ($liga['dados']['adm_historico']['ano'] ?? null) === 2026 && !perto($lig161, $antes161, 1.0) && perto($outra161, $antes161)
+        && perto($des161, $antes161), json_encode([$antes161, $lig161, $outra161, $des161]));
 }
 @unlink($jar);
 

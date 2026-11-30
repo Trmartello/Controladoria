@@ -8075,12 +8075,14 @@ async function provasDesafioEExpansores(page, largura) {
   // E −R$ 11.587.575 (−2,16%) (30/11, os apontamentos sugeridos do mapeamento: +R$ 7,83 mi considerados).
   // E −R$ 11.237.575 (−2,10%) (30/11, pontos a verificar da revisão: brindes de R$ 350 mil a 100%).
   // E −R$ 11.215.156 (−2,09%) (30/11, análise por conta reduzida, opção A: +R$ 22 mil líquidos).
+  // E −R$ 11.211.747 (−2,09%) (30/11, multas não se repetem: federais, municipais e por atraso a 100%).
+  // E −R$ 11.007.876 (−2,05%) (30/11, planilhas novas dos rateios administrativo e dos negócios: +203.871).
   // Desde 2026-11-25 o cartão mostra o faturamento SEM a CBS, como a DRE de 2027 (o
   // desafio continua R$ 555.517.764 na API, no formato da carga, com o PIS/COFINS). Desde
   // 2026-11-27 quem tira a CBS é o servidor (`escada.cbs`), a mesma da linha CBS da DRE.
-  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.215.156 de resultado, margem −2,09%`,
+  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 11.007.876 de resultado, margem −2,05%`,
     api.des && Math.round(api.des.receita_bruta) === 555517764 && Math.abs(tela.rob - Math.round(555517764 - api.cbsDes)) <= 1
-    && tela.rob < 555517764 && tela.rl === -11215156 && /2,09%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
+    && tela.rob < 555517764 && tela.rl === -11007876 && /2,05%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
   t(`${l} o faturamento da coluna Proposta do cartão é a linha 1 da DRE (sem a CBS)`,
     Math.abs(tela.robProposta - Math.round(api.l1)) <= 1, `${tela.robProposta} × ${api.l1}`);
   // Em tempo real (2026-11-25: "precisa atualizar em tempo real, enquanto preenche a
@@ -8215,11 +8217,13 @@ async function provasDesafioEExpansores(page, largura) {
   // cada DRE): 3.680.001.039 − 19.933.225 de CBS do desafio = 3.660.067.814.
   // Desde 2026-11-30 com os apontamentos sugeridos do mapeamento: +1.431.270 (0,04%) → +34.060.391 (0,96%);
   // e com os pontos a verificar da revisão (brindes 350 mil, hedge 900 mil, estoque 750 mil): +36.060.391 (1,02%);
-  // e com a análise por conta reduzida, opção A (a reduzida substitui a genérica da linha): +40.133.356 (1,13%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.133.356, margem +1,13%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.133\.356$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,83 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,83 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // e com a análise por conta reduzida, opção A (a reduzida substitui a genérica da linha): +40.133.356 (1,13%);
+  // e com as multas a 100% (não se repetem): +40.246.929 (1,13%);
+  // e com as planilhas novas dos rateios de 30/11 (administrativo +440.227; negócios −239.697): +40.447.460 (1,14%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.447.460, margem +1,14%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.447\.460$/.test(corp.rlTotal) && /^1,14%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,52 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,52 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
@@ -12589,6 +12593,35 @@ async function abrirNovoApontamento(page) {
   await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
 }
 
+/**
+ * VISÃO "Distribuição ADM pelo histórico" (cliente, 2026-11-30): a chave acima da DRE redistribui o 16.1
+ * pelo % histórico (2026 jan–out da tabela do cliente), só na sessão de quem liga; desligar volta ao oficial.
+ */
+async function provasAdmHistorico(page) {
+  const l = 'ADM pelo histórico:';
+  await page.evaluate(() => App.mostrarSecao('projecao'));
+  await esperar(page, "!!document.querySelector('#projecao-negocio')", 20000);
+  await page.evaluate(() => {
+    const s = document.querySelector('#projecao-negocio');
+    s.value = [...s.options].find((o) => o.textContent.includes('CEREAIS')).value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await esperar(page, "!!document.querySelector('#projecao-adm-historico') && (SecaoProjecao.dados.negocio || {}).cod_negocio !== undefined", 40000);
+  const v = () => page.evaluate(() => ({ p: (SecaoProjecao.dados.linhas.find((x) => x.codigo === '16.1') || {}).proposta,
+    aviso: !!document.querySelector('.aviso-adm-historico'), chave: !!document.querySelector('#projecao-adm-historico:checked') }));
+  const a = await v();
+  await page.click('#projecao-adm-historico');
+  await esperar(page, "!!document.querySelector('.aviso-adm-historico')", 30000);
+  const b = await v();
+  const txt = await page.evaluate(() => document.querySelector('.aviso-adm-historico').textContent);
+  await page.click('#projecao-adm-historico');
+  await esperar(page, "!document.querySelector('.aviso-adm-historico')", 30000);
+  const c = await v();
+  t(`${l} a chave acima da DRE liga a visão (aviso com os % de 2026, Cereais 21,64%), muda o 16.1 e desligar volta ao oficial`,
+    !a.aviso && !a.chave && b.aviso && b.chave && Math.abs(b.p - a.p) > 1 && /Cereais 21,64%/.test(txt) && !c.aviso && Math.abs(c.p - a.p) < 0.01,
+    JSON.stringify({ a, b, c }));
+}
+
 async function provasApontamentoDesafio(page) {
   const l = 'Apontamentos do Desafio:';
   await page.evaluate(() => App.mostrarSecao('projecao'));
@@ -12874,6 +12907,7 @@ async function provasApontamentoDesafio(page) {
   await provasRisquinhoDesafio(page);
   await provasComentarioDesafio(page);
   await provasApontamentoDesafio(page);
+  await provasAdmHistorico(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');

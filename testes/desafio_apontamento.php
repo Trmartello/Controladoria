@@ -252,6 +252,23 @@ try {
         $rr1['genericas'] === 1 && abs($rr1['cedido'] - 100) < 0.01 && $rr2['genericas'] === 0
         && (float)$gen[0]['valor_considerado'] === 400.0 && str_contains($gen[0]['justificativa'], 'opção A') && $gen[1]['valor_considerado'] === null,
         json_encode([$rr1, $rr2, $gen]));
+    // ── MULTAS não se repetem (2026-11-30) ──
+    $c815 = (int)Database::um("SELECT id FROM dre_conta WHERE codigo = '8.15'")['id'];
+    Database::executar("INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca, pct_considerar, origem, criado_em, atualizado_em)
+        VALUES (?, ?, ?, 'Não recorrente: 3103 MULTAS FISCAIS ESTADUAIS', 'j', 1000, 'MEDIA', 50, 'SUGESTAO', NOW(), NULL),
+               (?, ?, ?, 'Não recorrente: 3095 MULTAS FISCAIS FEDERAIS', 'j', 1000, 'MEDIA', 50, 'SUGESTAO', NOW(), NOW()),
+               (?, ?, ?, 'Meses de 2026 acima do padrão: prova multas', 'genérica', 2000, 'MEDIA', 50, 'SUGESTAO', NOW(), NULL)",
+        [$agro, $anoPlan, $c815, $agro, $anoPlan, $c815, $agro, $anoPlan, $c815]);
+    $rm = App\Services\DesafioApontamento::carregarMultas($pdo, ['chave' => 'prova_multas', 'ano' => $anoPlan, 'reduzidas' => ['3103', '3095'],
+        'apontamentos' => [['negocio' => $cod, 'conta' => '8.15', 'titulo' => 'Cortar em 2027: 3109 prova', 'justificativa' => 'x', 'valor' => 100.0]]]);
+    $mu = Database::todos("SELECT titulo, pct_considerar, confianca, verificar, valor_considerado FROM desafio_apontamento
+        WHERE negocio_id = ? AND ano = ? AND conta_id = ? ORDER BY id", [$agro, $anoPlan, $c815]);
+    prova('multas: a não recorrente que ninguém editou vira "Cortar em 2027" a 100% (a editada fica); a nova entra a 100%; a genérica cede o aumento (500 + 100)',
+        $rm['promovidas'] === 1 && $rm['gravados'] === 1 && str_starts_with($mu[0]['titulo'], 'Cortar em 2027: 3103') && (float)$mu[0]['pct_considerar'] === 100.0
+        && $mu[0]['confianca'] === 'ALTA' && (int)$mu[0]['verificar'] === 1 && (float)$mu[1]['pct_considerar'] === 50.0
+        && (float)$mu[2]['valor_considerado'] === 400.0 && (float)$mu[3]['pct_considerar'] === 100.0, json_encode([$rm, $mu]));
+    Database::executar("DELETE FROM desafio_apontamento WHERE negocio_id = ? AND ano = ? AND conta_id = ?", [$agro, $anoPlan, $c815]);
+
     Database::executar("INSERT INTO desafio_apontamento (negocio_id, ano, conta_id, titulo, justificativa, valor_apontado, confianca, pct_considerar, origem, carga, criado_em)
         VALUES (?, ?, ?, 'Prova: A', 'J', 0, 'ALTA', 100, 'ADMIN', 'prova_txt', NOW()), (?, ?, ?, 'Prova: A', 'J editada', 0, 'ALTA', 100, 'ADMIN', 'prova_txt', NOW())",
         [$agro, $anoPlan, $c81r, $agro, $anoPlan, $c81r]);

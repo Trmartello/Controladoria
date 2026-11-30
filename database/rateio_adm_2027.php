@@ -8,7 +8,7 @@
  *
  * Origem: planilha `Rateio Corporativo 2027.xlsm` (aba "Rateio Corp ADM"), coluna
  * "Saldo" somada por `periodo`: 514 linhas, 43
- * centros de custo da MATRIZ, tipo CORPORATIVO, total R$ -36619882.83 (o mesmo da linha
+ * centros de custo da MATRIZ, tipo CORPORATIVO, total R$ -36179655.97 (o mesmo da linha
  * "Total" da planilha). Sinal da DRE: negativo é despesa. Gerado por script a partir
  * da planilha, sem redigitação.
  *
@@ -26,20 +26,20 @@ return [
     'ano' => 2027,
     'fonte' => 'Rateio Corporativo 2027.xlsm (Rateio Corporativo ADM 2027 de 27/11), aba Rateio Corp ADM, coluna Saldo por período',
     // Conferência: a soma dos meses (o carregamento recusa se não bater).
-    'total' => -36619882.83,
+    'total' => -36179655.97,
     // mês => saldo a ratear (sinal da DRE)
     'meses' => [
-        1 => -1400244.955,
-        2 => -3408811.715,
-        3 => -1715103.555,
-        4 => -1704121.595,
-        5 => -1328732.725,
-        6 => -5377155.295,
-        7 => -1253904.775,
-        8 => -3089106.405,
-        9 => -5319090.125,
-        10 => -2085696.905,
-        11 => -4454258.195,
-        12 => -5483656.585,
+        1 => -1363925.05,
+        2 => -3372491.81,
+        3 => -1674665.65,
+        4 => -1667801.69,
+        5 => -1292466.82,
+        6 => -5340717.39,
+        7 => -1217638.87,
+        8 => -3052668.5,
+        9 => -5282824.22,
+        10 => -2049431,
+        11 => -4417813.29,
+        12 => -5447211.68,
     ],
 ];

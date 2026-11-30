@@ -16,6 +16,12 @@ for i, r in enumerate(ws.iter_rows(values_only=True)):
     assert d['criterio'] == crit and d['negocios'] == negs, (cc, crit, negs, d)
     if isinstance(fil, str) and fil.strip().lower() == 'todas': d['todas'] = True
     else: d['filiais'].add(int(fil))
+# DECISÕES DO CLIENTE para centros sem regra na planilha de critérios (2026-11-30: "Critério 8,
+# para o 5163, utilizar o critério 8 distribuindo para agropecuária e supermercado"): o 5163
+# CENTRAL DE COMPRAS ("apenas planejar") entra pelo critério 8 (despesas operacionais — Agropec,
+# Mercado), nos negócios 8 e 9, todas as filiais. Só vale se a planilha não trouxer regra própria.
+DECISOES = {5163: {'criterio': 8, 'negocios': ('LISTA', ['8', '9']), 'filiais': set(), 'todas': True, 'nome': 'CENTRAL DE COMPRAS'}}
+for cc, d in DECISOES.items(): regra.setdefault(cc, d)
 for cc, d in regra.items(): assert not (d['todas'] and d['filiais']), cc
 # saldo por centro de custo e mês
 ws = openpyxl.load_workbook(f_rat, read_only=True, data_only=True).worksheets[0]
@@ -60,7 +66,9 @@ out = [f"""<?php
  *
  * Decisões (2026-11-24): contas de CUSTO dos critérios 1 e 2 ficam fora (a proposta
  * não separa a conta dentro do Custo das Vendas); centro de custo sem regra na
- * planilha de critérios fica FORA do rateio (era o 5163 CENTRAL DE COMPRAS, "APENAS
+ * planilha de critérios fica FORA do rateio, salvo decisão do cliente (2026-11-30: o 5163 CENTRAL
+ * DE COMPRAS entra pelo critério 8, Agropecuária e Supermercados, todas as filiais; antes ficava
+ * fora — era "APENAS
  * PLANEJAR", que a planilha de 25/11 já não traz, assim como o 5112 GERÊNCIA
  * SUINOCULTURA); centro sem critério (5191) vai inteiro ao negócio dele.
  */

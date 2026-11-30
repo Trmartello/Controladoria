@@ -1076,6 +1076,32 @@ class Projecao
      */
     public const CRITERIO_RATEIO_ADM = ['8.1', '8.2', '8.5', '8.7', '8.8', '8.11', '8.12', '8.14'];
 
+    /**
+     * VISÃO "Distribuição ADM pelo histórico" (cliente, 2026-11-30): com a chave ligada na sessão do
+     * usuário (`$_SESSION['adm_historico']`), a parte de cada negócio no 16.1 é o percentual histórico
+     * da tabela do cliente (`database/rateio_adm_historico.php`, 2026 jan–out) em vez da proporção do
+     * critério. O total e a divisão entre as filiais de um negócio não mudam. `$forcarAdmHistorico`
+     * liga a visão sem sessão (provas). Null = a distribuição oficial.
+     *
+     * @return array{ano:int, rotulo:string, pct:array<string,float>, fonte:string}|null pct por cód. do negócio, somando 1
+     */
+    public static ?bool $forcarAdmHistorico = null;
+
+    public static function admHistorico(): ?array
+    {
+        $ligada = self::$forcarAdmHistorico
+            ?? (session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['adm_historico']));
+        if (!$ligada) {
+            return null;
+        }
+        $c = require __DIR__ . '/../../database/rateio_adm_historico.php';
+        $ano = (int)$c['ano_padrao'];
+        $p = array_map('floatval', $c['anos'][$ano]);
+        $soma = array_sum($p);
+        return ['ano' => $ano, 'rotulo' => (string)$c['rotulos'][$ano], 'fonte' => (string)$c['fonte'],
+            'pct' => array_map(static fn ($v) => $soma > 0 ? $v / $soma : 0.0, $p)];
+    }
+
     /** A carga do total a ratear de um ano, conferida, ou null se não houver. */
     public static function cargaRateioAdm(int $anoPlan): ?array
     {
@@ -1163,16 +1189,25 @@ class Projecao
             $criterios[(int)$id] = self::valorDoCriterio($r['proposta'], 'DESPESAS');
         }
         $total = array_sum($criterios);
+        // Visão do histórico: a parte é o % da tabela do cliente, pelo código do negócio.
+        $hist = self::admHistorico();
+        $cods = [];
+        if ($hist && $criterios) {
+            foreach (Database::todos('SELECT id, cod_negocio FROM negocio WHERE id IN (' . implode(',', array_map('intval', array_keys($criterios))) . ')') as $r) {
+                $cods[(int)$r['id']] = (string)$r['cod_negocio'];
+            }
+        }
         $saida = [];
         foreach ($criterios as $id => $c) {
-            $parte = $total > 0 ? $c / $total : 0.0;
+            $parte = $hist ? (float)($hist['pct'][$cods[$id] ?? ''] ?? 0.0) : ($total > 0 ? $c / $total : 0.0);
             $meses = [];
             foreach ($carga['meses'] as $m => $v) {
                 $meses[(int)$m] = (float)$v * $parte;
             }
             $saida[$id] = ['criterio' => $c, 'parte' => $parte, 'meses' => $meses, 'valor' => array_sum($meses)];
         }
-        return ['negocios' => $saida, 'criterio_total' => $total, 'total' => (float)$carga['total'], 'fonte' => (string)$carga['fonte']];
+        return ['negocios' => $saida, 'criterio_total' => $total, 'total' => (float)$carga['total'], 'fonte' => (string)$carga['fonte'],
+            'historico' => $hist ? $hist['ano'] : null];
     }
 
     /**
