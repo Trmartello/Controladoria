@@ -39,7 +39,7 @@ confira se a carga/estrutura precisa de algum ajuste manual (nenhum dado lançad
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #185 | 2026-11-30 | DRE: A.V. (projeção e proposta) e as linhas Margem Bruta, Desp./ROL e Margem Líquida com duas casas decimais, Desafio inclusive | `1b8b907a27` | (no PR seguinte) | — |
+| #185 | 2026-12-01 | Todo percentual com duas casas decimais na Projeção e no Painel: A.V., Margem Bruta, Desp./ROL, Margem Líquida, Reajuste, variações, premissas e diretrizes (a meta "2%" e a taxa da CBS ficam como estão) | `1b8b907a27` | (no PR seguinte) | — |
 | #184 | 2026-11-30 | 2ª versão das planilhas de rateio de 30/11 — administrativo −R$ 36,18 → −36,03 mi (+153.200) e negócios −R$ 37,18 → −37,01 mi (+173.300), mesmos centros e regras; Copérdia no desafio R$ 40,45 → 40,77 mi (1,15%) | `927e1a43df` | `1b8b907a27` | rateio_adm_2027.php, rateio_negocios_2027.php |
 | #183 | 2026-11-30 | Multas não se repetem ("Cortar em 2027" a 100%; Copérdia R$ 40,13 → 40,25 mi); visão "Distribuição ADM pelo histórico" (chave acima da DRE, sessão de cada um); planilhas de rateio de 30/11 — administrativo −R$ 36,62 → −36,18 mi (+440.227) e negócios −R$ 36,94 → −37,18 mi (5112 de volta na Pecuária; 5163 pelo critério 8, Agro e Super; −239.697) | `72861c4a5b` | `927e1a43df` | migrate.php, desafio_multas_2027.php, rateio_adm_historico.php, rateio_adm_2027.php, rateio_negocios_2027.php |
 | #182 | 2026-11-30 | Janela dos apontamentos: o formulário do novo apontamento fica atrás do botão "+ Novo apontamento" (aberto direto só em linha sem apontamento), com Cancelar | `b845f579d2` | `72861c4a5b` | — |

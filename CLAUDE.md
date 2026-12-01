@@ -3491,8 +3491,11 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
   **A A.V. é sobre a ROL**, e cada coluna usa a ROL dela: a margem do realizado
   sobre a receita realizada, a do projetado sobre a projetada (confirmado pelo
   cliente em 2026-11-05). **Duas casas decimais** no A.V. (projeção e proposta) e nas três
-  linhas de % em todas as colunas, Desafio inclusive (pedido do cliente, 2026-11-30); o
-  Reajuste segue com uma. E as três linhas
+  linhas de % em todas as colunas, Desafio inclusive (pedido do cliente, 2026-11-30); e desde
+  2026-12-01 **todo percentual da Projeção e do Painel** ("tudo que for um percentual, transforme
+  com 2 casas decimais"): `SecaoProjecao.pct` tem duas casas por padrão (Reajuste, variações,
+  premissas, diretrizes, pesos). Ficam de fora a meta da direção ("2%", como foi definida), a
+  taxa da CBS (quatro casas, é alíquota) e o que a pessoa digitou num campo. E as três linhas
   de percentual (Margem Bruta, Desp./ROL, Margem Líquida) são **calculadas na
   tela** — na extração vêm zeradas, porque no próprio Qlik são fórmula de tela.
   **Os valores são arredondados ao real na extração.** Sobre uma DRE de centenas

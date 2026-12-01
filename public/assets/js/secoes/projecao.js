@@ -70,7 +70,9 @@ const SecaoProjecao = {
     return Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   },
 
-  pct(v, casas = 1) {
+  // Todo percentual com duas casas (pedido do cliente, 2026-12-01: "tudo que for um percentual,
+  // transforme com 2 casas decimais"). A meta da direção ("2%") fica como foi definida.
+  pct(v, casas = 2) {
     if (v === null || v === undefined || !isFinite(v)) return '—';
     return `${(100 * v).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })}%`;
   },
@@ -97,7 +99,7 @@ const SecaoProjecao = {
   /** O que vai DENTRO da célula de Reajuste: sempre percentual. */
   textoReajuste(l) {
     if (l.proposta_origem === 'PERCENTUAL') {
-      return `${Number(l.proposta_lancado).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+      return `${Number(l.proposta_lancado).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
     }
     // Lançada por valor: o reajuste é a conta de volta. Sem projeção não há
     // base, e aí a célula fica vazia em vez de "—" — "—" dentro de um campo
@@ -464,7 +466,7 @@ const SecaoProjecao = {
         Vale alimentação: <strong>${reais(valores.ALIMENTACAO)}</strong> por colaborador/mês.
       </div>`;
 
-    const pctCurto = (v) => (v === null || v === undefined ? '—' : `${String(v).replace('.', ',')}%`);
+    const pctCurto = (v) => (v === null || v === undefined ? '—' : num(v));
     const resumo = `${ano} · IPCA ${pctCurto(digitadas.IPCA)} · PIB ${pctCurto(digitadas.PIB)}
       · desejado ${pctCurto(digitadas.CRESCIMENTO)} · pessoas ${pctCurto(digitadas.PESSOAS)}
       · vale ${reais(valores.ALIMENTACAO)} · abono ${reais(Number(valores.ASSIDUIDADE) + Number(valores.RESULTADO))}`;
@@ -775,7 +777,7 @@ const SecaoProjecao = {
     const p = d.pessoal_diretriz;
     if (!p) return '';
     const r = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}`;
-    const pct = (v) => `${(100 * v).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+    const pct = (v) => this.pct(v);
     const reaj = (((d.diretriz || {})[d.ano_planejamento] || {}).premissas || {}).PESSOAS;
     return `<div class="table-responsive mt-2">
         <table class="table table-sm mb-1 tabela-pessoal-diretriz tabela-padrao">
@@ -793,14 +795,14 @@ const SecaoProjecao = {
                 <td class="text-end text-muted">${x.anual <= 0 ? '−' : '+'}${r(Math.abs(x.anual))}</td></tr>`).join('')}
             <tr><td>Base de ${d.ano} sem o PPR, o prêmio e o vale</td><td class="text-end" data-pessoal="base-sem">${r(p.base)}</td></tr>`
     : `<tr><td class="ps-3 text-muted">− vale, prêmio e provisão do PPR de ${d.ano} (${pct(p.parte_2026)} da folha)</td><td class="text-end text-muted">−${r(p.pecas_2026)}</td></tr>`}
-            <tr><td>Base reajustada${reaj !== undefined ? ` em ${String(reaj).replace('.', ',')}%` : ''}${
+            <tr><td>Base reajustada${reaj !== undefined ? ` em ${this.pct(Number(reaj) / 100)}` : ''}${
   Math.abs((p.fator_quadro || 1) - 1) > 1e-9 ? ` <span class="text-muted small" data-pessoal="fator">(× ${pct(p.fator_quadro)}: o quadro planejado sobre o atual)</span>` : ''}</td><td class="text-end" data-pessoal="base">${r(p.base_reajustada)}</td></tr>
             <tr><td>+ vale e prêmios de ${d.ano_planejamento}${p.parte_despesa < 0.999 ? ` <span class="text-muted small">(${pct(p.parte_despesa)}: a parte da folha que é despesa; o resto está no custo)</span>` : ''}</td>
               <td class="text-end" data-pessoal="beneficios">${r(p.beneficios)}</td></tr>
             <tr><td>+ PPR: ${this.salariosPpr(p.ppr_salarios)} sobre a folha de ${this.nomeMes(p.folha_mes)}/${p.folha_ano} (${r(p.folha_mensal)}) reajustada
               <span class="text-muted small">— ${r(p.ppr_mensal)} provisionados por mês</span></td>
               <td class="text-end" data-pessoal="ppr">${r(p.ppr)}</td></tr>
-            <tr class="fw-bold"><td>Despesas com Pessoal de ${d.ano_planejamento} (linha 8.5 da DRE) <span class="fw-normal text-muted small">(${(p.percentual >= 0 ? '+' : '') + p.percentual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% sobre a projeção)</span></td>
+            <tr class="fw-bold"><td>Despesas com Pessoal de ${d.ano_planejamento} (linha 8.5 da DRE) <span class="fw-normal text-muted small">(${(p.percentual >= 0 ? '+' : '') + p.percentual.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% sobre a projeção)</span></td>
               <td class="text-end" data-pessoal="total">${r(-p.proposta)}</td></tr>
             <tr class="fw-bold"><td>Impacto nas despesas</td>
               <td class="text-end" data-pessoal="impacto">${-p.proposta >= -p.projecao ? '+' : ''}${r(-p.proposta + p.projecao)}</td></tr>
@@ -2141,7 +2143,7 @@ const SecaoProjecao = {
   /** "1,5 · 5,5% · R$ 500 · R$ 200 · R$ 500": uma diretriz por extenso, curta. */
   diretrizPorExtenso(v) {
     const n = (x) => Number(x).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-    return `PPR ${n(v.ppr)} salário${Number(v.ppr) === 1 ? '' : 's'} · reajuste ${n(v.pessoas)}% · vale R$ ${n(v.alimentacao)}`
+    return `PPR ${n(v.ppr)} salário${Number(v.ppr) === 1 ? '' : 's'} · reajuste ${Number(v.pessoas).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% · vale R$ ${n(v.alimentacao)}`
       + ` · assiduidade R$ ${n(v.assiduidade)} · resultado R$ ${n(v.resultado)}`;
   },
 
@@ -2170,7 +2172,7 @@ const SecaoProjecao = {
     const cor = (x) => (Math.abs(x) < 1 ? '' : (x > 0 ? 'text-success' : 'text-danger'));
     const ITENS = [
       ['folha', 'Folha de pessoal', 'base de ' + d.ano + ', sem PPR e benefícios, no quadro planejado', null, null],
-      ['reajuste', 'Reajuste de pessoal', 'sobre a folha', 'pessoas', (v) => `${n2(v)}%`],
+      ['reajuste', 'Reajuste de pessoal', 'sobre a folha', 'pessoas', (v) => `${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`],
       ['ppr', 'PPR', 'participação nos resultados', 'ppr', (v) => `${n2(v)} salário${Number(v) === 1 ? '' : 's'}`],
       ['alimentacao', 'Vale alimentação', 'por colaborador', 'alimentacao', (v) => `R$ ${n2(v)}/mês`],
       ['assiduidade', 'Abono assiduidade', '× o % de atingimento previsto', 'assiduidade', (v) => `R$ ${n2(v)}/mês`],
@@ -2605,7 +2607,7 @@ const SecaoProjecao = {
       const textoDif = dif === null ? '—' : (pct
         ? `${dif > 0 ? '+' : ''}${dif.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} p.p.`
         : this.comSinal(dif));
-      const textoVar = varPct === null ? '' : `${varPct > 0 ? '+' : ''}${this.pct(varPct, 1)}`;
+      const textoVar = varPct === null ? '' : `${varPct > 0 ? '+' : ''}${this.pct(varPct, 2)}`;
       const cor = dif === null ? '' : (pct ? (dif >= 0 ? 'text-success' : 'text-danger') : this.corDif(dif));
       // Só leitura desde 2026-11-25: o desafio se lança na coluna Desafio da DRE
       // (ADMIN), conta a conta, e o cartão resume.
@@ -3401,7 +3403,7 @@ const SecaoProjecao = {
     const liq = (this.visao(d).linhas || []).find((x) => x.codigo === '18');
     const peso = liq && Math.abs(liq.projecao) >= 1
       ? `<div class="small mt-1" id="estoque-peso">No resultado, o montante equivale a <strong>${(e.resultado / Math.abs(liq.projecao) * 100)
-        .toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</strong> do resultado líquido projetado de ${d.ano}
+        .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</strong> do resultado líquido projetado de ${d.ano}
         (${liq.projecao < 0 ? '−' : ''}R$ ${m(Math.abs(liq.projecao))}).</div>` : '';
     return `<div class="card mb-3 border-success" id="projecao-estoque">
       <div class="card-body py-2 px-3">
@@ -3746,7 +3748,7 @@ const SecaoProjecao = {
           ? `Rateio corporativo administrativo de ${d.ano_planejamento}: o saldo planejado dos centros de custo corporativos `
             + `(R$ ${this.moeda(Math.abs(ra ? ra.total : 0))} no ano), dividido pela proporção das despesas orçadas de cada negócio `
             + `(vendas, promoções, pessoal, serviços profissionais, serviços em geral, manutenção, materiais e viagens). `
-            + `${d.filial ? 'Esta filial' : 'Este negócio'}: ${((l.proposta_parte || 0) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% do total. `
+            + `${d.filial ? 'Esta filial' : 'Este negócio'}: ${((l.proposta_parte || 0) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}% do total. `
             + `Muda quando os negócios lançam essas despesas; não se lança. Mês a mês: ${meses}.`
           : `Depreciação de ${d.ano_planejamento} carregada por negócio, filial e mês (conta reduzida ${l.proposta_conta}, `
             + `bens existentes + investimentos). É o total da depreciação e não se lança. Mês a mês: ${meses}.`;

@@ -24,7 +24,7 @@ const SecaoPainel = {
     if (!de || para === null || para === undefined) return '';
     const v = 100 * (para / de - 1);
     const s = `${v > 0 ? '+' : ''}${v.toLocaleString('pt-BR', {
-      minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+      minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
     return `<span class="${v < 0 ? 'text-danger' : 'text-muted'}">${s}</span>`;
   },
 

@@ -7791,7 +7791,7 @@ async function provasEstoque(page, largura) {
     && /\+313\.873/.test(a.perda) && /mais de 2 anos/.test(a.parado) && /21\.829 itens/.test(a.parado), JSON.stringify([a.perda, a.parado]));
   t(`${l} sem destaque de mês (a régua é o ano da filial), e as dez filiais com mais oportunidade listadas`,
     a.acimaAcerto === 0 && a.filiais === 10, JSON.stringify([a.acimaAcerto, a.filiais]));
-  t(`${l} o montante no resultado é posto contra o resultado líquido projetado`, /3,6%/.test(a.peso), a.peso);
+  t(`${l} o montante no resultado é posto contra o resultado líquido projetado`, /3,6\d%/.test(a.peso), a.peso);
   t(`${l} sem rolagem horizontal da página`, !a.rolagem);
 
   await escolher('- SUPERMERCADOS');
@@ -12372,7 +12372,8 @@ async function provasReflexoDre(page) {
   };
   for (const [modo, nome] of [['realista', 'real \\+ realista 2026'], ['real_plan', 'real \\+ plan\\. 2026'], ['desafio', 'desafio 2027']]) {
     const r = await comparar(modo);
-    const pctEsperado = (r.difCalc / Math.abs(r.base) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    // Duas casas desde 2026-12-01 ("tudo que for um percentual, transforme com 2 casas decimais").
+    const pctEsperado = (r.difCalc / Math.abs(r.base) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     t(`${l} comparar com ${modo}: o botão ativo, a coluna em destaque, a diferença = proposta − ela e a variação em %`,
       r.ativo === modo && new RegExp(`proposta − ${nome}`).test(r.th || '') && r.destacada && Math.abs(r.dif - r.difCalc) <= 1
         && r.proposta === 'rgb(227, 244, 234)' && r.comparada === 'rgb(255, 241, 201)'
