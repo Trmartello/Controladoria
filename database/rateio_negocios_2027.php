@@ -6,7 +6,7 @@
  * bloquear célula").
  *
  * Origem: `Rateio Corporativo Negocios 2027.xlsm` (coluna "Saldo" por período e
- * centro de custo: 372 linhas, total da planilha R$ -37010465.306) e `Critérios de
+ * centro de custo: 372 linhas, total da planilha R$ -37525093.306) e `Critérios de
  * rateios.xlsx` (aba "Centros de Custo": critério na coluna F, filiais na G, negócio
  * na H; aba "Critérios": as contas de cada critério). Gerado por script, sem
  * redigitação.
@@ -28,10 +28,10 @@
  */
 return [
     'ano' => 2027,
-    'fonte' => 'Rateio Corporativo Negocios 2027.xlsm (2ª versão de 30/11, coluna Saldo) + Critérios de rateios.xlsx',
+    'fonte' => 'Rateio Corporativo Negocios 2027.xlsm (de 02/12, coluna Saldo) + Critérios de rateios.xlsx',
     // Conferência: a soma dos centros abaixo (sem os de fora).
-    'total' => -37010465.306,
-    'total_planilha' => -37010465.306,
+    'total' => -37525093.306,
+    'total_planilha' => -37525093.306,
     'fora' => [
     ],
     'centros' => [
@@ -46,7 +46,7 @@ return [
         5139 => ['nome' => 'GERENCIA INDUSTRIAS', 'criterio' => 1, 'negocios' => ['6'], 'filiais' => [47, 96, 106],
             'meses' => [1 => -20675.33, 2 => -20595.33, 3 => -21195.33, 4 => -20695.33, 5 => -21195.33, 6 => -20595.33, 7 => -21195.33, 8 => -20695.33, 9 => -21095.33, 10 => -20695.33, 11 => -21195.33, 12 => -20695.33]],
         5151 => ['nome' => 'AGROPECUARIA COMPRA/VENDA', 'criterio' => 9, 'negocios' => ['8'], 'filiais' => 'TODAS',
-            'meses' => [1 => -72973.81, 2 => -44308.81, 3 => -84583.44, 4 => -20856.13, 5 => -79873.13, 6 => -122303.13, 7 => -79941.13, 8 => -177328.13, 9 => -87893.13, 10 => -97123.13, 11 => -84513.13, 12 => -65213.13]],
+            'meses' => [1 => -75709.81, 2 => -117502.81, 3 => -109179.44, 4 => -90916.13, 5 => -116267.13, 6 => -124872.13, 7 => -108129.13, 8 => -232355.13, 9 => -161892.13, 10 => -145188.13, 11 => -132663.13, 12 => -116863.13]],
         5152 => ['nome' => 'AGROPECUARIA GERAL', 'criterio' => 9, 'negocios' => ['8'], 'filiais' => 'TODAS',
             'meses' => [1 => -851883.939, 2 => -867178.989, 3 => 714304.811, 4 => -825032.586, 5 => -817104.326, 6 => -871544.206, 7 => -881422.776, 8 => -919450.826, 9 => -987189.876, 10 => -883254.116, 11 => -870860.426, 12 => -873550.866]],
         5163 => ['nome' => 'CENTRAL DE COMPRAS', 'criterio' => 8, 'negocios' => ['8', '9'], 'filiais' => 'TODAS',

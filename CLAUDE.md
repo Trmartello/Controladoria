@@ -609,7 +609,9 @@ somente para o Negócio que está mencionado na coluna H; quando a coluna F menc
 filiais, observar somente essas […]; lançar na célula rateio corporativo negócio,
 bloquear célula"). `database/rateio_negocios_2027.php`, gerado de duas planilhas:
 `Rateio Corporativo Negocios 2027.xlsm` (coluna "Saldo" por centro de custo e mês;
-**−R$ 37.010.465,31** desde a 2ª planilha de 30/11 (mesmos 28 centros e regras; 18 centros caíram, 5170 Mercado-Geral
+**−R$ 37.525.093,31** desde a planilha de 02/12 (mesmos 28 centros e regras; só o 5151 Agropecuária Compra/Venda
+mudou, −R$ 1.016.910,23 → −R$ 1.531.538,23, inteiro na Agropecuária: −R$ 514.628,00 de resultado); antes,
+−R$ 37.010.465,31 desde a 2ª planilha de 30/11 (mesmos 28 centros e regras; 18 centros caíram, 5170 Mercado-Geral
 −R$ 50,6 mil, 5192 Engenheiros Agrônomos −R$ 46,1 mil e 5152 Agropecuária Geral −R$ 33,4 mil os maiores; o 5112 ficou em
 −R$ 708.521,44; +R$ 173.300,00 de resultado, R$ 91 mil na Agropecuária e R$ 61 mil nos Supermercados); antes,
 −R$ 37.183.765,31 desde a 1ª planilha de 30/11 (28 centros: volta o **5112 GERÊNCIA SUINOCULTURA**
@@ -633,7 +635,7 @@ chamada a `resumoDosNegocios` com as filiais). Decisões (padrões aceitos pelo 
 2026-11-24): o 5163 CENTRAL DE COMPRAS ("apenas planejar", sem regra) ficava FORA
 (−R$ 116.424) — **desde 30/11 entra pelo critério 8, Agropecuária e Supermercados** (decisão do cliente); as contas de CUSTO dos critérios 1 e 2 ficam fora (a proposta não as
 separa no Custo das Vendas); o 5191 (sem critério) vai inteiro à Agropecuária. Rateado:
-−R$ 37.010.465,31 (era −R$ 37.183.765,31; antes, −R$ 36.944.068,77, −R$ 37.678.709,77 e −R$ 38.347.134,85). O gerador lê as colunas pelo nome do cabeçalho. Provas: `testes/rateio_negocios.php`.
+−R$ 37.525.093,31 (era −R$ 37.010.465,31; antes, −R$ 37.183.765,31, −R$ 36.944.068,77, −R$ 37.678.709,77 e −R$ 38.347.134,85). O gerador lê as colunas pelo nome do cabeçalho. Provas: `testes/rateio_negocios.php`.
 
 **Rateio Financeiro (14.2) CARREGADO e TRAVADO** (pedido do cliente, 2026-11-24:
 "atualize o rateio financeiro por negócio no projetado / orçado de 2027, totalizando por
@@ -3490,7 +3492,12 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
   acordada.
   **A A.V. é sobre a ROL**, e cada coluna usa a ROL dela: a margem do realizado
   sobre a receita realizada, a do projetado sobre a projetada (confirmado pelo
-  cliente em 2026-11-05). E as três linhas
+  cliente em 2026-11-05). **Duas casas decimais** no A.V. (projeção e proposta) e nas três
+  linhas de % em todas as colunas, Desafio inclusive (pedido do cliente, 2026-11-30); e desde
+  2026-12-01 **todo percentual da Projeção e do Painel** ("tudo que for um percentual, transforme
+  com 2 casas decimais"): `SecaoProjecao.pct` tem duas casas por padrão (Reajuste, variações,
+  premissas, diretrizes, pesos). Ficam de fora a meta da direção ("2%", como foi definida), a
+  taxa da CBS (quatro casas, é alíquota) e o que a pessoa digitou num campo. E as três linhas
   de percentual (Margem Bruta, Desp./ROL, Margem Líquida) são **calculadas na
   tela** — na extração vêm zeradas, porque no próprio Qlik são fórmula de tela.
   **Os valores são arredondados ao real na extração.** Sobre uma DRE de centenas

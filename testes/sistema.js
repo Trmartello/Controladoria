@@ -7791,7 +7791,7 @@ async function provasEstoque(page, largura) {
     && /\+313\.873/.test(a.perda) && /mais de 2 anos/.test(a.parado) && /21\.829 itens/.test(a.parado), JSON.stringify([a.perda, a.parado]));
   t(`${l} sem destaque de mês (a régua é o ano da filial), e as dez filiais com mais oportunidade listadas`,
     a.acimaAcerto === 0 && a.filiais === 10, JSON.stringify([a.acimaAcerto, a.filiais]));
-  t(`${l} o montante no resultado é posto contra o resultado líquido projetado`, /3,6%/.test(a.peso), a.peso);
+  t(`${l} o montante no resultado é posto contra o resultado líquido projetado`, /3,6\d%/.test(a.peso), a.peso);
   t(`${l} sem rolagem horizontal da página`, !a.rolagem);
 
   await escolher('- SUPERMERCADOS');
@@ -8221,11 +8221,12 @@ async function provasDesafioEExpansores(page, largura) {
   // e com a análise por conta reduzida, opção A (a reduzida substitui a genérica da linha): +40.133.356 (1,13%);
   // e com as multas a 100% (não se repetem): +40.246.929 (1,13%);
   // e com as planilhas novas dos rateios de 30/11 (administrativo +440.227; negócios −239.697): +40.447.460 (1,14%);
-  // e com a 2ª versão das duas planilhas de 30/11 (administrativo +153.200; negócios +173.300): +40.773.960 (1,15%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.773.960, margem +1,15%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.773\.960$/.test(corp.rlTotal) && /^1,15%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,19 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,19 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // e com a 2ª versão das duas planilhas de 30/11 (administrativo +153.200; negócios +173.300): +40.773.960 (1,15%);
+  // e com a planilha dos negócios de 02/12 (5151 −514.628 na Agropecuária): +40.259.332 (1,13%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.259.332, margem +1,13%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.259\.332$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,71 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,71 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
@@ -8367,7 +8368,8 @@ async function provasVisaoDoAno(page, largura) {
         .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%',
       thAv: [...document.querySelectorAll('.tabela-projecao thead th')].map((th) => th.textContent.replace(/\s+/g, ' ').trim()),
       avProposta: tr1.querySelector('.celula-av-proposta')?.textContent.trim(),
-      avEsperado: (100 * p1 / p3).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%',
+      // Duas casas desde 2026-11-30 (pedido do cliente).
+      avEsperado: (100 * p1 / p3).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%',
     };
   }, n);
   t(`${l} no negócio, o quadro do ano mora no "Resultado 2026 × 2027" (o quadro antigo sai), com as faixas jan–out, nov–dez, ano e 2027`,
@@ -9185,7 +9187,7 @@ async function provasProjecao(page, largura) {
     const ls = SecaoProjecao.visao(SecaoProjecao.dados).linhas;
     const p = (c) => (ls.find((x) => x.codigo === c) || {}).proposta;
     const tela = (c) => document.querySelector(`.tabela-projecao [data-pct-proposta="${c}"]`)?.textContent.trim() || null;
-    const fmt = (v) => SecaoProjecao.pct(v);
+    const fmt = (v) => SecaoProjecao.pct(v, 2);
     return { tela: { 6: tela('6'), 8: tela('8'), 19: tela('19') },
       api: { 6: fmt(p('5') / p('3')), 8: fmt(p('7') / p('3')), 19: fmt(p('18') / p('3')) } };
   });
@@ -12371,7 +12373,8 @@ async function provasReflexoDre(page) {
   };
   for (const [modo, nome] of [['realista', 'real \\+ realista 2026'], ['real_plan', 'real \\+ plan\\. 2026'], ['desafio', 'desafio 2027']]) {
     const r = await comparar(modo);
-    const pctEsperado = (r.difCalc / Math.abs(r.base) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    // Duas casas desde 2026-12-01 ("tudo que for um percentual, transforme com 2 casas decimais").
+    const pctEsperado = (r.difCalc / Math.abs(r.base) * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     t(`${l} comparar com ${modo}: o botão ativo, a coluna em destaque, a diferença = proposta − ela e a variação em %`,
       r.ativo === modo && new RegExp(`proposta − ${nome}`).test(r.th || '') && r.destacada && Math.abs(r.dif - r.difCalc) <= 1
         && r.proposta === 'rgb(227, 244, 234)' && r.comparada === 'rgb(255, 241, 201)'
