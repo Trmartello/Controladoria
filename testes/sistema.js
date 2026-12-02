@@ -8078,12 +8078,13 @@ async function provasDesafioEExpansores(page, largura) {
   // E −R$ 11.211.747 (−2,09%) (30/11, multas não se repetem: federais, municipais e por atraso a 100%).
   // E −R$ 11.007.876 (−2,05%) (30/11, planilhas novas dos rateios administrativo e dos negócios: +203.871).
   // E −R$ 10.969.227 (−2,05%) (30/11, 2ª versão das duas planilhas de rateio: +38.649).
+  // E −R$ 10.973.134 (−2,05%) (02/12, planilha nova do rateio administrativo: −3.907).
   // Desde 2026-11-25 o cartão mostra o faturamento SEM a CBS, como a DRE de 2027 (o
   // desafio continua R$ 555.517.764 na API, no formato da carga, com o PIS/COFINS). Desde
   // 2026-11-27 quem tira a CBS é o servidor (`escada.cbs`), a mesma da linha CBS da DRE.
-  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 10.969.227 de resultado, margem −2,05%`,
+  t(`${l} Cereais: desafio de R$ 555.517.764 de receita bruta (no cartão, sem a CBS) e −R$ 10.973.134 de resultado, margem −2,05%`,
     api.des && Math.round(api.des.receita_bruta) === 555517764 && Math.abs(tela.rob - Math.round(555517764 - api.cbsDes)) <= 1
-    && tela.rob < 555517764 && tela.rl === -10969227 && /2,05%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
+    && tela.rob < 555517764 && tela.rl === -10973134 && /2,05%/.test(tela.margem), JSON.stringify({ ...tela, cbs: api.cbsDes }));
   t(`${l} o faturamento da coluna Proposta do cartão é a linha 1 da DRE (sem a CBS)`,
     Math.abs(tela.robProposta - Math.round(api.l1)) <= 1, `${tela.robProposta} × ${api.l1}`);
   // Em tempo real (2026-11-25: "precisa atualizar em tempo real, enquanto preenche a
@@ -8222,11 +8223,12 @@ async function provasDesafioEExpansores(page, largura) {
   // e com as multas a 100% (não se repetem): +40.246.929 (1,13%);
   // e com as planilhas novas dos rateios de 30/11 (administrativo +440.227; negócios −239.697): +40.447.460 (1,14%);
   // e com a 2ª versão das duas planilhas de 30/11 (administrativo +153.200; negócios +173.300): +40.773.960 (1,15%);
-  // e com a planilha dos negócios de 02/12 (5151 −514.628 na Agropecuária): +40.259.332 (1,13%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.259.332, margem +1,13%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.259\.332$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,71 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,71 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // e com a planilha dos negócios de 02/12 (5151 −514.628 na Agropecuária): +40.259.332 (1,13%);
+  // e com a planilha administrativa de 02/12 (5203 −29.208): +40.230.123 (1,13%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.230.123, margem +1,13%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.230\.123$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,74 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,74 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.

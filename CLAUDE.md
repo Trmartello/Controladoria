@@ -580,7 +580,9 @@ da DRE desde o fim do mesmo dia; o cartão só resume.)
 por período / mês […] numa proporção de valor orçado. Bloqueia o campo"). O total a
 ratear é o saldo planejado dos 43 centros de custo corporativos da Matriz, mês a mês
 (`database/rateio_adm_2027.php`, gerado da `Rateio Corporativo 2027.xlsm`, coluna Saldo:
-**−R$ 36.026.455,97** desde a 2ª planilha de 30/11 (mesmos 43 centros e regra; 22 centros caíram, TI −R$ 27,6 mil,
+**−R$ 36.055.664,44** desde a planilha de 02/12 (mesmos 43 centros e regra; só o 5203 Diretoria Administrativa
+mudou, −R$ 1.385.713,11 → −R$ 1.414.921,58, em novembro: −R$ 29.208,47 de resultado, R$ 11,9 mil na Agropecuária);
+antes, −R$ 36.026.455,97 desde a 2ª planilha de 30/11 (mesmos 43 centros e regra; 22 centros caíram, TI −R$ 27,6 mil,
 Financeiro −R$ 24 mil e Contabilidade +R$ 22,8 mil de crédito os maiores; +R$ 153.200,00 de resultado, R$ 62 mil na
 Agropecuária); antes, −R$ 36.179.655,97 desde a 1ª planilha de 30/11 (mesmos 43 centros e regra; 22 mudaram, Direção Geral
 +R$ 104,8 mil, TI +R$ 61,8 mil e Contabilidade +R$ 49,7 mil os maiores, Ambiental −R$ 50,2 mil; +R$ 440.226,86 de

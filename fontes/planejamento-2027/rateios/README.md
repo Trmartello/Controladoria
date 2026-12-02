@@ -63,6 +63,9 @@ maiores 5206 TI (+27.600), 5204 Financeiro (+24.000), 5205 Contabilidade (crédi
 Em 02/12/2026 veio de novo só o `Rateio Corporativo Negocios 2027.xlsm`, guardado no mesmo nome: −R$ 37.525.093,31
 (R$ 514.628,00 a mais), mesmos 28 centros e regras; mudou só o 5151 Agropecuária Compra/Venda (−1.016.910,23 →
 −1.531.538,23), que vai inteiro à Agropecuária.
+Ainda em 02/12 veio o `Rateio Corporativo ADM 2027.xlsm`, guardado como `Rateio Corporativo 2027.xlsm`:
+−R$ 36.055.664,44 (R$ 29.208,47 a mais), mesmos 43 centros e regra; mudou só o 5203 Diretoria Administrativa
+(−1.385.713,11 → −1.414.921,58, em novembro), distribuído pelo critério ao vivo.
 
 A linha 14.1 (Rateio Matriz/Central) não tem planilha: vale zero no planejado
 (ver o CLAUDE.md).
