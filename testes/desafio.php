@@ -97,8 +97,8 @@ $negs = Database::todos('SELECT id FROM negocio WHERE ativo = 1');
 $c = invocar($ctrl, 'montarCorporativo', $negs, $ano, $corte)['desafio'];
 $t = $c['total']['desafio'];
 prova('os 11 negócios entram no desafio do Corporativo', count($c['negocios']) === 11, (string)count($c['negocios']));
-prova('total do desafio: ROB R$ 3.680.001.039, ROL R$ 3.548.348.607, resultado +R$ 1.443.672',
-    abs($t['receita_bruta'] - 3680001039) < 2 && abs($t['receita_liquida'] - 3548348607) < 2 && abs($t['resultado'] - 1443672) < 2,
+prova('total do desafio: ROB R$ 3.680.001.039, ROL R$ 3.548.348.607, resultado +R$ 1.414.464',
+    abs($t['receita_bruta'] - 3680001039) < 2 && abs($t['receita_liquida'] - 3548348607) < 2 && abs($t['resultado'] - 1414464) < 2,
     round($t['receita_bruta']) . ' / ' . round($t['receita_liquida']) . ' / ' . round($t['resultado']));
 // −R$ 365.950 e −0,01% (25/11, 2ª planilha do rateio administrativo: R$ 37,01 mi).
 // +R$ 302.475 e +0,01% (25/11, planilha nova do rateio corporativo negócio: R$ 37,68 mi, sem o 5112).
@@ -109,9 +109,10 @@ prova('total do desafio: ROB R$ 3.680.001.039, ROL R$ 3.548.348.607, resultado +
 // +R$ 1.958.300 e +0,06% (30/11, 2ª versão das duas planilhas: administrativo R$ 36,03 mi, +153.200; negócios
 // R$ 37,01 mi, +173.300).
 // +R$ 1.443.672 e +0,04% (02/12, planilha nova do rateio dos negócios: 5151 −514.628 na Agropecuária).
-prova('margem líquida do desafio: +0,04%', abs($t['margem'] - 0.0407) < 0.0005, (string)round($t['margem'], 4));
-prova('os 2% sobre a ROL do desafio são R$ 70,97 mi, e faltam R$ 69,52 mi',
-    abs($t['resultado_meta'] - 70966972) < 2 && abs($t['falta'] - 69523300) < 2,
+// +R$ 1.414.464 e +0,04% (02/12, planilha nova do rateio administrativo: 5203 −29.208).
+prova('margem líquida do desafio: +0,04%', abs($t['margem'] - 0.0399) < 0.0005, (string)round($t['margem'], 4));
+prova('os 2% sobre a ROL do desafio são R$ 70,97 mi, e faltam R$ 69,55 mi',
+    abs($t['resultado_meta'] - 70966972) < 2 && abs($t['falta'] - 69552508) < 2,
     round($t['resultado_meta']) . ' / ' . round($t['falta']));
 
 // ── 1b. Agrupamento no Corporativo (2026-11-24): só os negócios marcados ─────
