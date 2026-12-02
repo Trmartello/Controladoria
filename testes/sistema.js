@@ -12708,6 +12708,9 @@ async function provasApontamentoDesafio(page) {
       titulo: !!document.querySelector('#ap-titulo') }));
     await page.click('#janela-comentario-desafio [data-ap-novo-abrir]');
     await esperar(page, "!!document.querySelector('#janela-comentario-desafio [data-ap-form]')", 10000);
+    // O cursor vai ao título no tique seguinte (`setTimeout(…, 0)`): espera por ele em vez de ler na hora —
+    // lido na hora, a prova dependia da sorte do tempo (2026-12-02, falhou depois da prova do bloqueio).
+    await esperar(page, "document.activeElement && document.activeElement.id === 'ap-titulo'", 3000).catch(() => {});
     const abriu = await page.evaluate(() => ({ foco: document.activeElement && document.activeElement.id,
       cancelar: !!document.querySelector('[data-ap-novo-fechar]'), botao: !!document.querySelector('[data-ap-novo-abrir]') }));
     await page.click('#janela-comentario-desafio [data-ap-novo-fechar]');
