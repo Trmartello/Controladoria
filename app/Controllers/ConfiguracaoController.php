@@ -84,4 +84,85 @@ final class ConfiguracaoController
         );
         Json::ok(self::todas());
     }
+
+    /**
+     * O BLOQUEIO DOS LANÇAMENTOS por negócio na Projeção (cliente, 2026-12-02: "bloquear o
+     * lançamento de dados dos negócios, aonde apenas os Admins podem mudar"; por negócio, só a
+     * Projeção, o ADMIN continua lançando com aviso, bloqueia todos os perfis menos o ADMIN).
+     * Uma linha por negócio ativo: bloqueado, quem mudou por último e quando (também ao liberar).
+     *
+     * @return list<array{negocio_id:int, cod_negocio:string, nome:string, bloqueado:bool, por:?string, em:?string}>
+     */
+    public static function bloqueios(): array
+    {
+        try {
+            $linhas = Database::todos(
+                "SELECT n.id, n.cod_negocio, n.nome, b.bloqueado, b.atualizado_em, u.nome AS por
+                   FROM negocio n
+                   LEFT JOIN negocio_bloqueio_lancamento b ON b.negocio_id = n.id
+                   LEFT JOIN usuario u ON u.id = b.atualizado_por
+                  WHERE n.ativo = 1
+                  ORDER BY CAST(n.cod_negocio AS UNSIGNED), n.nome"
+            );
+        } catch (\Throwable $e) {
+            return []; // Banco sem a tabela (antes do migrate): nada bloqueado.
+        }
+        return array_map(static fn ($l) => [
+            'negocio_id' => (int)$l['id'], 'cod_negocio' => (string)$l['cod_negocio'], 'nome' => (string)$l['nome'],
+            'bloqueado' => (int)($l['bloqueado'] ?? 0) === 1,
+            'por' => $l['atualizado_em'] ? ($l['por'] ?? null) : null, 'em' => $l['atualizado_em'] ?: null,
+        ], $linhas);
+    }
+
+    /** O bloqueio de um negócio: null quando ele está liberado (ou a tabela não existe). */
+    public static function bloqueioDe(int $negocioId): ?array
+    {
+        try {
+            $l = Database::um(
+                'SELECT b.atualizado_em, u.nome AS por FROM negocio_bloqueio_lancamento b
+                   LEFT JOIN usuario u ON u.id = b.atualizado_por
+                  WHERE b.negocio_id = ? AND b.bloqueado = 1',
+                [$negocioId]
+            );
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return $l ? ['bloqueado' => true, 'por' => $l['por'] ?? null, 'em' => $l['atualizado_em']] : null;
+    }
+
+    public function listarBloqueios(): void
+    {
+        Auth::exigirLogin();
+        Json::ok(['negocios' => self::bloqueios()]);
+    }
+
+    /** Bloqueia ou libera um negócio (`negocio_id`) ou todos (`todos: 1`). Só o ADMIN. */
+    public function gravarBloqueio(): void
+    {
+        $u = Auth::exigirLogin();
+        if (($u['perfil'] ?? '') !== 'ADMIN') {
+            Json::erro('Só administradores bloqueiam ou liberam os lançamentos dos negócios.', 403);
+        }
+        $corpo = Json::corpo();
+        $bloqueado = !empty($corpo['bloqueado']) && $corpo['bloqueado'] !== '0' ? 1 : 0;
+        if (!empty($corpo['todos'])) {
+            $ids = array_map('intval', array_column(Database::todos('SELECT id FROM negocio WHERE ativo = 1'), 'id'));
+        } else {
+            $id = (int)($corpo['negocio_id'] ?? 0);
+            if (!$id || !Database::um('SELECT id FROM negocio WHERE id = ? AND ativo = 1', [$id])) {
+                Json::erro('Negócio não encontrado.', 404);
+            }
+            $ids = [$id];
+        }
+        foreach ($ids as $id) {
+            Database::executar(
+                'INSERT INTO negocio_bloqueio_lancamento (negocio_id, bloqueado, atualizado_por, atualizado_em)
+                 VALUES (?, ?, ?, NOW())
+                 ON DUPLICATE KEY UPDATE bloqueado = VALUES(bloqueado), atualizado_por = VALUES(atualizado_por),
+                                         atualizado_em = NOW()',
+                [$id, $bloqueado, (int)$u['id']]
+            );
+        }
+        Json::ok(['negocios' => self::bloqueios()]);
+    }
 }

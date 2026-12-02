@@ -323,6 +323,21 @@ não em azul-claro (`pintarZebra`, só nas linhas visíveis e fora as reduzidas;
 o vermelho do resultado negativo nem o azul da coluna Desafio; a linha sob o mouse ganha
 borda azul (box-shadow por dentro — a tabela não pula).
 
+**Bloqueio dos lançamentos por negócio na Projeção** (2026-12-02, prévia aprovada: "coloque uma opção
+junto às configurações do planejamento para bloquear o lançamento de dados dos negócios, aonde apenas os
+Admins podem mudar"; respostas: só a Projeção, **por negócio**, o ADMIN continua lançando com aviso,
+bloqueia todos os perfis menos o ADMIN). Tabela `negocio_bloqueio_lancamento` (negócio, bloqueado, quem e
+quando — a linha fica ao liberar, para guardar quem liberou); `ConfiguracaoController::bloqueios()` /
+`bloqueioDe()`, `GET/POST /api/configuracoes/bloqueios` (todos leem; só ADMIN grava, um negócio ou
+`todos: 1`). Na Projeção, `pode_editar` sai `false` para quem não é ADMIN no negócio bloqueado — e a tela
+inteira já obedece a ele (proposta, Reajuste, modo, premissas, benefícios, Considerar/Desconsiderar) —, com
+`bloqueio` para a faixa (`avisoBloqueio`: "Lançamentos bloqueados pela administração" para o negócio; "você
+continua lançando" para o ADMIN). As cinco rotas de gravação dos negócios (`valor`, `premissa`, `modo`,
+`beneficio`, `avaliacao`) chamam `exigirLiberado` logo depois do escopo e recusam com **423** — cobre a aba
+aberta antes do bloqueio. Nada é apagado. Cartão em Cadastros › Configurações (`cartaoBloqueios`: uma chave
+por negócio, situação, quem/quando, Bloquear/Liberar todos com confirmação). Provas:
+`testes/bloqueio_lancamento.php` (19, por HTTP, com um gestor de prova) e `provasBloqueioLancamento` na bateria.
+
 **Diagnóstico só leitura — modo apresentação** (2026-11-26, prévia aprovada: "nas configurações
 crie um flag que oculta os botões de edição, redirecionamento, exclusão, plano de ação e adicionar
 anexos; mantenha só abrir os anexos que existirem […] na Situação Atual e Tendência, SWOT"; "somente
@@ -4919,6 +4934,7 @@ falta de massa ensina a ignorar o vermelho.
 `configuracao.diagnostico_somente_leitura` = '0' (e `apresentacao_mostra_analises` = '0' ou ausente), `projecao_valor` = 1 (a Receita 1.1 da Pecuária,
 VALOR 731.798.725,00 — a bateria a troca e só devolve no fim; se ela parar no meio, recoloque),
 `diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0,
+`negocio_bloqueio_lancamento` com `bloqueado` = 1 = 0 (2026-12-02),
 `desafio_comentario` = 0 e `desafio_apontamento` = **382: 341 SUGESTAO** (164 do mapeamento + 168 da
 análise por reduzida + 9 multas, estas duas com `verificar` = 1) **e 41 ADMIN com `verificar` = 1**,
 nenhum verificado (2026-11-30); se sumirem, apague as marcas `desafio_apontamentos_2027`,

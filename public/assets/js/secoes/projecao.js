@@ -4396,6 +4396,29 @@ const SecaoProjecao = {
       A distribuição oficial continua a da planilha de critérios; desligue a chave para voltar a ela.</div>`;
   },
 
+  /**
+   * A faixa do negócio BLOQUEADO para lançamentos (cliente, 2026-12-02; prévia aprovada): o
+   * negócio vê a proposta só para consulta; o ADMIN, que continua lançando, vê o aviso.
+   */
+  /** O nome do negócio aberto, sem o código ("8 - AGROPECUARIAS" → "AGROPECUARIAS"). */
+  nomeNegocio(d) {
+    const r = ((d.negocios || []).find((n) => Number(n.id) === Number(d.negocio_id)) || {}).rotulo || '';
+    return r.replace(/^\s*\d+\s*-\s*/, '') || 'este negócio';
+  },
+
+  avisoBloqueio(d) {
+    const b = d && d.bloqueio;
+    if (!b || !b.bloqueado) return '';
+    const quando = b.em ? new Date(String(b.em).replace(' ', 'T')).toLocaleString('pt-BR',
+      { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '';
+    const desde = `${quando ? ` desde ${quando}` : ''}${b.por ? ` (${Modal.esc(b.por)})` : ''}`;
+    const nome = Modal.esc(this.nomeNegocio(d));
+    const texto = d.pode_editar
+      ? `<strong>${nome} bloqueado para lançamentos dos negócios</strong>${desde}. Como administrador, você continua lançando — o negócio vê esta tela só para leitura.`
+      : `<strong>Lançamentos bloqueados pela administração</strong>${desde}. A proposta de ${Modal.esc(String(d.ano_planejamento || ''))} de ${nome} está disponível só para consulta.`;
+    return `<div class="aviso-bloqueio mb-2 d-print-none" role="status" id="projecao-bloqueio">🔒 <span>${texto}</span></div>`;
+  },
+
   botaoNivel(d) {
     if (App.modoDossie) return '';
     const nivel = this.nivelDreAtual();
@@ -4416,7 +4439,7 @@ const SecaoProjecao = {
     const chaveAdm = `<label class="form-check form-switch mb-0 me-auto chave-adm-historico" title="Distribui o rateio administrativo (16.1) da proposta e do desafio 2027 pelo % que cada negócio recebeu do ADM no histórico, em vez da planilha de critérios. Só muda a sua tela.">
           <input class="form-check-input" type="checkbox" role="switch" id="projecao-adm-historico"${hist ? ' checked' : ''}>
           <span class="form-check-label small">Distribuição ADM pelo histórico</span></label>`;
-    return `${hist ? this.avisoAdmHistorico(hist) : ''}<div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-1 d-print-none barra-dre">
+    return `${this.avisoBloqueio(d)}${hist ? this.avisoAdmHistorico(hist) : ''}<div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-1 d-print-none barra-dre">
         ${chaveAdm}
         ${botaoTributos}
         <button type="button" id="projecao-imprimir-dre" class="btn btn-sm btn-success"

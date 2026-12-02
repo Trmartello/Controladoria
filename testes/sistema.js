@@ -12629,6 +12629,55 @@ async function provasAdmHistorico(page) {
     JSON.stringify({ a, b, c }));
 }
 
+/**
+ * Bloqueio dos lançamentos por negócio (cliente, 2026-12-02; prévia aprovada): o cartão em
+ * Cadastros › Configurações, a faixa na Projeção do negócio bloqueado (o ADMIN continua lançando) e
+ * "Liberar todos". As recusas do servidor e o gestor só leitura estão em testes/bloqueio_lancamento.php.
+ */
+async function provasBloqueioLancamento(page) {
+  const l = 'Bloqueio de lançamentos:';
+  const abrirConfig = async () => {
+    await page.evaluate(() => App.mostrarSecao('cadastros'));
+    await esperar(page, "[...document.querySelectorAll('a,button')].some((x) => x.textContent.trim() === 'Configurações')", 20000);
+    await page.evaluate(() => [...document.querySelectorAll('a,button')].find((x) => x.textContent.trim() === 'Configurações').click());
+    await esperar(page, "!!document.querySelector('#cfg-bloqueio-lancamentos [data-bloquear]')", 20000);
+  };
+  await abrirConfig();
+  const cereais = await page.evaluate(() => {
+    const tr = [...document.querySelectorAll('[data-bloqueio-negocio]')].find((x) => /^1 - CEREAIS/.test(x.textContent.trim()));
+    return tr ? tr.dataset.bloqueioNegocio : null;
+  });
+  const antes = await page.evaluate(() => ({ chaves: document.querySelectorAll('[data-bloquear]').length,
+    marcadas: document.querySelectorAll('[data-bloquear]:checked').length }));
+  t(`${l} o cartão nas Configurações lista os negócios ativos com uma chave cada, todos liberados`,
+    !!cereais && antes.chaves >= 10 && antes.marcadas === 0, JSON.stringify(antes));
+  await page.click(`[data-bloquear="${cereais}"]`);
+  await esperar(page, `!!document.querySelector('[data-bloqueio-negocio="${cereais}"] .text-bg-warning')`, 20000);
+  const linha = await page.evaluate((c) => document.querySelector(`[data-bloqueio-negocio="${c}"]`).textContent.replace(/\s+/g, ' '), cereais);
+  t(`${l} a chave bloqueia os Cereais, com quem e quando`, /Bloqueado/.test(linha) && /Administrador/.test(linha), linha.trim());
+
+  await page.evaluate(() => App.mostrarSecao('projecao'));
+  await esperar(page, "!!document.querySelector('#projecao-negocio')", 20000);
+  await page.evaluate(() => {
+    const s = document.querySelector('#projecao-negocio');
+    s.value = [...s.options].find((o) => o.textContent.includes('CEREAIS')).value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await esperar(page, "!!document.querySelector('#projecao-bloqueio') && !!document.querySelector('.tabela-projecao tbody input')", 40000);
+  const tela = await page.evaluate(() => ({ faixa: document.querySelector('#projecao-bloqueio').textContent.replace(/\s+/g, ' ').trim(),
+    campos: document.querySelectorAll('.tabela-projecao tbody input').length }));
+  t(`${l} na Projeção dos Cereais o ADMIN vê a faixa e continua com os campos`,
+    /bloqueado para lançamentos/.test(tela.faixa) && /Como administrador, você continua lançando/.test(tela.faixa) && tela.campos > 5,
+    JSON.stringify(tela));
+
+  await abrirConfig();
+  page.once('dialog', (dl) => dl.accept());
+  await page.click('[data-bloquear-todos="0"]');
+  await esperar(page, "!!document.querySelector('#cfg-bloqueio-lancamentos [data-bloquear]') && !document.querySelector('[data-bloquear]:checked') && /^0 de/.test(document.querySelector('[data-bloqueio-total]').textContent.trim())", 20000);
+  const depois = await page.evaluate(() => document.querySelector('[data-bloqueio-total]').textContent.trim());
+  t(`${l} "Liberar todos" libera (com confirmação)`, /^0 de \d+ bloqueados$/.test(depois), depois);
+}
+
 async function provasApontamentoDesafio(page) {
   const l = 'Apontamentos do Desafio:';
   await page.evaluate(() => App.mostrarSecao('projecao'));
@@ -12915,6 +12964,7 @@ async function provasApontamentoDesafio(page) {
   await provasComentarioDesafio(page);
   await provasApontamentoDesafio(page);
   await provasAdmHistorico(page);
+  await provasBloqueioLancamento(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');
