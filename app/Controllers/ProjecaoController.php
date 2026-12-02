@@ -122,8 +122,12 @@ class ProjecaoController
         }
 
         $filialId = (int)($_GET['filial_id'] ?? 0);
+        // Negócio BLOQUEADO para lançamentos (cliente, 2026-12-02): só leitura para todos os
+        // perfis menos o ADMIN, que continua lançando e vê o aviso.
+        $bloqueio = ConfiguracaoController::bloqueioDe($negocioId);
         Json::ok(self::propostaNoQuadro(self::paraTela($this->montar($negocioId, $ano, $corte, $filialId))) + $comuns + [
-            'pode_editar' => $u['perfil'] !== 'LEITURA',
+            'pode_editar' => $u['perfil'] !== 'LEITURA' && (!$bloqueio || $u['perfil'] === 'ADMIN'),
+            'bloqueio' => $bloqueio,
         ]);
     }
 
@@ -1084,6 +1088,21 @@ class ProjecaoController
     }
 
     /**
+     * Recusa a gravação de quem não é ADMIN num negócio BLOQUEADO para lançamentos (cliente,
+     * 2026-12-02). A tela já fica só leitura; isto cobre a aba aberta antes do bloqueio.
+     */
+    private static function exigirLiberado(array $u, int $negocioId): void
+    {
+        if (($u['perfil'] ?? '') === 'ADMIN') {
+            return;
+        }
+        if (ConfiguracaoController::bloqueioDe($negocioId)) {
+            Json::erro('Os lançamentos deste negócio estão bloqueados pela administração. '
+                . 'A proposta está disponível só para consulta.', 423);
+        }
+    }
+
+    /**
      * Troca o modo de planejamento do negócio (decisão do cliente: cada um
      * escolhe). Trocar NÃO apaga lançamento nenhum — o que foi lançado no
      * negócio e o que foi lançado nas filiais continuam onde estavam, e o modo
@@ -1104,6 +1123,7 @@ class ProjecaoController
         if ($escopo !== null && !in_array($negocioId, $escopo, true)) {
             Json::erro('Sem acesso a este negócio.', 403);
         }
+        self::exigirLiberado($u, $negocioId);
         $fech = Database::um('SELECT * FROM dre_fechamento ORDER BY ano DESC LIMIT 1');
         if (!$fech) {
             Json::erro('Nenhuma DRE carregada.', 409);
@@ -1162,6 +1182,7 @@ class ProjecaoController
         if ($escopo !== null && !in_array($negocioId, $escopo, true)) {
             Json::erro('Sem acesso a este negócio.', 403);
         }
+        self::exigirLiberado($u, $negocioId);
         $fech = Database::um('SELECT * FROM dre_fechamento ORDER BY ano DESC LIMIT 1');
         if (!$fech) {
             Json::erro('Nenhuma DRE carregada.', 409);
@@ -1364,6 +1385,7 @@ class ProjecaoController
         if ($escopo !== null && !in_array($negocioId, $escopo, true)) {
             Json::erro('Sem acesso a este negócio.', 403);
         }
+        self::exigirLiberado($u, $negocioId);
         if ($filialId !== 0) {
             Json::erro(
                 'IPCA, PIB, o crescimento desejado e o das despesas com pessoas valem para o '
@@ -1502,6 +1524,7 @@ class ProjecaoController
         if ($escopo !== null && !in_array($negocioId, $escopo, true)) {
             Json::erro('Sem acesso a este negócio.', 403);
         }
+        self::exigirLiberado($u, $negocioId);
         if (!Database::um('SELECT id FROM negocio WHERE id = ?', [$negocioId])) {
             Json::erro('Negócio não encontrado.', 404);
         }
@@ -1854,6 +1877,7 @@ class ProjecaoController
         if ($escopo !== null && !in_array($negocioId, $escopo, true)) {
             Json::erro('Sem acesso a este negócio.', 403);
         }
+        self::exigirLiberado($u, $negocioId);
         if (!Database::um('SELECT id FROM negocio WHERE id = ?', [$negocioId])) {
             Json::erro('Negócio não encontrado.', 404);
         }

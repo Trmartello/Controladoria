@@ -1381,6 +1381,20 @@ CREATE TABLE IF NOT EXISTS configuracao (
   atualizado_em  DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- BLOQUEIO DOS LANÇAMENTOS de um negócio na Projeção de Resultados (cliente, 2026-12-02:
+-- "uma opção junto às configurações do planejamento para bloquear o lançamento de dados dos
+-- negócios, aonde apenas os Admins podem mudar"). Bloqueado, o negócio fica só leitura na
+-- Projeção para todos os perfis menos o ADMIN (que continua lançando, com aviso), e o servidor
+-- recusa as gravações. Nada é apagado: liberar devolve a edição como estava. A linha fica ao
+-- liberar, para guardar quem liberou e quando. Só o ADMIN grava (`ConfiguracaoController`).
+CREATE TABLE IF NOT EXISTS negocio_bloqueio_lancamento (
+  negocio_id     INT NOT NULL PRIMARY KEY,
+  bloqueado      TINYINT(1) NOT NULL DEFAULT 0,
+  atualizado_por INT NULL,
+  atualizado_em  DATETIME NOT NULL,
+  CONSTRAINT fk_nbl_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- DIRETRIZES DO PLANEJAMENTO alteradas pelo ADMINISTRADOR (cliente, 2026-11-26: "se isso
 -- mudar, vai mudar automaticamente para todos os negócios"). O documento de cada ano mora no
 -- código (`Projecao::DIRETRIZES`); aqui fica só o que o administrador trocou, por ano e

@@ -97,7 +97,9 @@ const SecaoCadastros = {
             edita; com <strong>mais de um</strong> (Corporativo ou agrupamento) a coluna só soma, sem edição.
             Os demais usuários não veem nada disso, com ou sem esta opção.</div>
         </div>
-      </div></div>`;
+      </div></div>
+      <div id="cfg-bloqueios"></div>`;
+    this.cartaoBloqueios(alvo.querySelector('#cfg-bloqueios'), admin);
     if (!admin) return;
     const sub = alvo.querySelector('#cfg-apresentacao-analises');
     sub.addEventListener('change', async () => {
@@ -128,6 +130,65 @@ const SecaoCadastros = {
         caixa.disabled = false;
       }
     });
+  },
+
+  /**
+   * BLOQUEIO DOS LANÇAMENTOS por negócio na Projeção (cliente, 2026-12-02: "bloquear o lançamento
+   * de dados dos negócios, aonde apenas os Admins podem mudar"; prévia aprovada). Todos veem a
+   * situação; só o ADMIN muda — e o servidor recusa do mesmo jeito.
+   */
+  async cartaoBloqueios(caixa, admin) {
+    let lista;
+    try {
+      lista = (await App.api('/api/configuracoes/bloqueios')).negocios || [];
+    } catch (e) {
+      caixa.innerHTML = `<div class="alert alert-warning">Não foi possível ler os bloqueios: ${Modal.esc(e.message)}</div>`;
+      return;
+    }
+    const quando = (em) => (em ? new Date(String(em).replace(' ', 'T')).toLocaleString('pt-BR',
+      { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '');
+    const n = lista.filter((x) => x.bloqueado).length;
+    const linhas = lista.map((x) => `<tr data-bloqueio-negocio="${x.negocio_id}">
+        <td>${Modal.esc(x.cod_negocio)} - ${Modal.esc(x.nome)}</td>
+        <td><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch"
+          data-bloquear="${x.negocio_id}" aria-label="Bloquear os lançamentos de ${Modal.esc(x.nome)}"
+          ${x.bloqueado ? 'checked' : ''} ${admin ? '' : 'disabled'}></div></td>
+        <td>${x.bloqueado ? '<span class="badge text-bg-warning">🔒 Bloqueado</span>' : '<span class="badge text-bg-success">Liberado</span>'}</td>
+        <td class="small text-muted">${x.em ? `${x.bloqueado ? 'Bloqueado' : 'Liberado'}${x.por ? ` por ${Modal.esc(x.por)}` : ''} · ${quando(x.em)}` : '—'}</td></tr>`).join('');
+    caixa.innerHTML = `<div class="card mb-3" id="cfg-bloqueio-lancamentos"><div class="card-body">
+      <div class="fw-bold">Lançamentos dos negócios na Projeção de Resultados</div>
+      <div class="small text-muted mt-1 mb-2">Bloqueado, o negócio fica <strong>só leitura</strong> na Projeção para todos os
+        perfis, menos administradores: proposta, reajuste, modo negócio/filial, premissas, benefícios e
+        Considerar/Desconsiderar. Nada é apagado — liberar devolve a edição como estava. Os administradores continuam
+        lançando, com aviso.${admin ? '' : '<br><em>Só administradores bloqueiam e liberam.</em>'}</div>
+      ${admin ? `<div class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+        <button type="button" class="btn btn-sm btn-outline-warning" data-bloquear-todos="1">🔒 Bloquear todos</button>
+        <button type="button" class="btn btn-sm btn-outline-success" data-bloquear-todos="0">🔓 Liberar todos</button>
+        <span class="small text-muted ms-2" data-bloqueio-total>${n} de ${lista.length} bloqueado${n === 1 ? '' : 's'}</span></div>`
+    : `<div class="small text-muted mb-2" data-bloqueio-total>${n} de ${lista.length} bloqueado${n === 1 ? '' : 's'}</div>`}
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0 tabela-padrao tabela-bloqueios">
+        <thead><tr><th>Negócio</th><th>Bloquear</th><th>Situação</th><th>Por quem e quando</th></tr></thead>
+        <tbody>${linhas}</tbody></table></div></div></div>`;
+    if (!admin) return;
+    const gravar = async (corpo, desfazer) => {
+      caixa.querySelectorAll('input, button').forEach((x) => { x.disabled = true; });
+      try {
+        await App.api('/api/configuracoes/bloqueios', corpo);
+      } catch (e) {
+        alert(e.message);
+        if (desfazer) desfazer();
+      }
+      this.cartaoBloqueios(caixa, admin);
+    };
+    caixa.querySelectorAll('[data-bloquear]').forEach((inp) => inp.addEventListener('change', () => gravar(
+      { negocio_id: Number(inp.dataset.bloquear), bloqueado: inp.checked ? 1 : 0 }, () => { inp.checked = !inp.checked; }
+    )));
+    caixa.querySelectorAll('[data-bloquear-todos]').forEach((b) => b.addEventListener('click', () => {
+      const bloquear = b.dataset.bloquearTodos === '1';
+      if (!confirm(bloquear ? 'Bloquear os lançamentos de TODOS os negócios na Projeção?'
+        : 'Liberar os lançamentos de TODOS os negócios na Projeção?')) return;
+      gravar({ todos: 1, bloqueado: bloquear ? 1 : 0 });
+    }));
   },
 
   // ---- Negócios ----

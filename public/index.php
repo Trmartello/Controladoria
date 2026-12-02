@@ -239,6 +239,8 @@ try {
         case $rota === 'GET /api/me':              (new AuthController())->me(); break;
         case $rota === 'GET /api/configuracoes':   (new ConfiguracaoController())->listar(); break;
         case $rota === 'POST /api/configuracoes':  (new ConfiguracaoController())->gravar(); break;
+        case $rota === 'GET /api/configuracoes/bloqueios':  (new ConfiguracaoController())->listarBloqueios(); break;
+        case $rota === 'POST /api/configuracoes/bloqueios': (new ConfiguracaoController())->gravarBloqueio(); break;
         case $rota === 'POST /api/senha':          (new UsuarioController())->trocarSenha(); break;
 
         case $rota === 'GET /api/negocios':        (new NegocioController())->listar(); break;
