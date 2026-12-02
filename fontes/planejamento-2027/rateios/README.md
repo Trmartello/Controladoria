@@ -60,6 +60,9 @@ regras (o 5163 segue pelo critério 8). **ADM**: −R$ 36.026.455,97 (R$ 153.200
 maiores 5206 TI (+27.600), 5204 Financeiro (+24.000), 5205 Contabilidade (crédito +22.800) e 5207 Recursos Humanos
 (+14.400). **Negócios**: −R$ 37.010.465,31 (R$ 173.300,00 a menos); 18 centros caíram, os maiores 5170 Mercado-Geral
 (+50.600), 5192 Engenheiros Agrônomos (+46.080) e 5152 Agropecuária Geral (+33.430); o 5112 ficou em −708.521,44.
+Em 02/12/2026 veio de novo só o `Rateio Corporativo Negocios 2027.xlsm`, guardado no mesmo nome: −R$ 37.525.093,31
+(R$ 514.628,00 a mais), mesmos 28 centros e regras; mudou só o 5151 Agropecuária Compra/Venda (−1.016.910,23 →
+−1.531.538,23), que vai inteiro à Agropecuária.
 
 A linha 14.1 (Rateio Matriz/Central) não tem planilha: vale zero no planejado
 (ver o CLAUDE.md).

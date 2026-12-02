@@ -8221,11 +8221,12 @@ async function provasDesafioEExpansores(page, largura) {
   // e com a análise por conta reduzida, opção A (a reduzida substitui a genérica da linha): +40.133.356 (1,13%);
   // e com as multas a 100% (não se repetem): +40.246.929 (1,13%);
   // e com as planilhas novas dos rateios de 30/11 (administrativo +440.227; negócios −239.697): +40.447.460 (1,14%);
-  // e com a 2ª versão das duas planilhas de 30/11 (administrativo +153.200; negócios +173.300): +40.773.960 (1,15%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.773.960, margem +1,15%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.773\.960$/.test(corp.rlTotal) && /^1,15%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,19 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,19 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // e com a 2ª versão das duas planilhas de 30/11 (administrativo +153.200; negócios +173.300): +40.773.960 (1,15%);
+  // e com a planilha dos negócios de 02/12 (5151 −514.628 na Agropecuária): +40.259.332 (1,13%).
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.259.332, margem +1,13%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.259\.332$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,71 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,71 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
