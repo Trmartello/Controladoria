@@ -1052,6 +1052,17 @@ class ProjecaoController
     }
 
     /** A resposta de toda gravação: a tela inteira, recalculada. */
+    /**
+     * A DRE de um negócio exatamente como a Projeção a mostra (formato de 2027), SÓ LEITURA,
+     * para os controles paralelos que partem dela — a Distribuição regional da Agropecuária
+     * (cliente, 2026-12-03: "uma tela totalmente independente […] não deve afetar o resultado
+     * da aba de projeção"). Nada aqui grava; é o mesmo `montar` da tela.
+     */
+    public function dreDaTela(int $negocioId, int $ano, int $corte): array
+    {
+        return self::paraTela($this->montar($negocioId, $ano, $corte));
+    }
+
     private function responderComATela(int $negocioId, int $ano, int $corte, int $filialId): void
     {
         Json::ok(self::propostaNoQuadro(self::paraTela($this->montar($negocioId, $ano, $corte, $filialId))));

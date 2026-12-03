@@ -154,6 +154,8 @@
             <li><a class="nav-link" href="#metas" data-secao="metas">Metas · Indicadores</a></li>
             <li><a class="nav-link" href="#investimentos" data-secao="investimentos">Investimentos</a></li>
             <li><a class="nav-link" href="#projecao" data-secao="projecao">Projeção de Resultados</a></li>
+            <!-- Provisório (cliente, 2026-12-03): controle paralelo da Agropecuária; o app.js tira o item de quem não a enxerga. -->
+            <li data-menu-regional><a class="nav-link" href="#regional" data-secao="regional">Distribuição regional (Agro) <span class="badge-provisorio">provisório</span></a></li>
           </ul>
         </li>
         <li class="grupo-menu" data-grupo="relatorios">
@@ -221,6 +223,7 @@
       <section id="secao-swot" class="secao d-none"></section>
       <section id="secao-gut" class="secao d-none"></section>
       <section id="secao-impacto" class="secao d-none"></section>
+      <section id="secao-regional" class="secao d-none"></section>
       <section id="secao-cruzamentos" class="secao d-none"></section>
       <section id="secao-cascata" class="secao d-none"></section>
       <section id="secao-projetos" class="secao d-none"></section>
@@ -324,6 +327,7 @@
   <script src="<?= versao_asset('/assets/js/sinal.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/metas.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/projecao.js') ?>"></script>
+  <script src="<?= versao_asset('/assets/js/secoes/regional.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/relatorio.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/sala.js') ?>"></script>
   <!-- Depois de TODAS as seções: o dossiê as chama pelo nome para pintá-las de

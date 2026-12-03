@@ -226,6 +226,7 @@ use App\Controllers\NegocioController;
 use App\Controllers\PlanejamentoController;
 use App\Controllers\ProjecaoController;
 use App\Controllers\ProjetoController;
+use App\Controllers\RegionalController;
 use App\Controllers\PublicoController;
 use App\Controllers\RodadaController;
 use App\Controllers\RelatorioController;
@@ -542,6 +543,11 @@ try {
         case $rota === 'POST /api/projecao/visao-adm': (new ProjecaoController())->visaoAdm(); break;
         case $rota === 'POST /api/projecao/desafio-apontamento': (new ProjecaoController())->gravarApontamentoDesafio(); break;
         case $rota === 'POST /api/projecao/modo':   (new ProjecaoController())->gravarModo(); break;
+        // Distribuição da meta da Agropecuária por regional (provisório, controle paralelo).
+        case $rota === 'GET /api/regional':         (new RegionalController())->indice(); break;
+        case $rota === 'POST /api/regional/valor':  (new RegionalController())->gravarValor(); break;
+        case $rota === 'POST /api/regional/restaurar': (new RegionalController())->restaurar(); break;
+        case $rota === 'POST /api/regional/filiais': (new RegionalController())->gravarFiliais(); break;
         case $rota === 'GET /api/relatorio':        (new RelatorioController())->relatorio(); break;
         case $rota === 'GET /api/relatorio/exportar': (new RelatorioController())->exportar(); break;
 
