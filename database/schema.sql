@@ -1395,6 +1395,36 @@ CREATE TABLE IF NOT EXISTS negocio_bloqueio_lancamento (
   CONSTRAINT fk_nbl_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- DISTRIBUIÇÃO DA META DA AGROPECUÁRIA POR REGIONAL (provisório; cliente, 2026-12-03). Controle
+-- PARALELO à Projeção: estas três tabelas são só dele, e nada da Projeção as lê.
+-- `regional_filial`: a regional (1–3) de cada filial da Agro; filial sem linha = "Sem regional".
+CREATE TABLE IF NOT EXISTS regional_filial (
+  filial_id      INT NOT NULL PRIMARY KEY,
+  regional       TINYINT NOT NULL,
+  atualizado_por INT NULL,
+  atualizado_em  DATETIME NOT NULL,
+  CONSTRAINT fk_rf_filial FOREIGN KEY (filial_id) REFERENCES filial(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Quem mexeu por último nas filiais de cada regional, e quando.
+CREATE TABLE IF NOT EXISTS regional_cadastro (
+  regional       TINYINT NOT NULL PRIMARY KEY,
+  atualizado_por INT NULL,
+  atualizado_em  DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Os AJUSTES à mão da distribuição (valor absoluto da regional 1–4 numa conta de nível 2 ou
+-- numa reduzida, no ano da meta). Sem linha = a sugestão pelo histórico.
+CREATE TABLE IF NOT EXISTS regional_distribuicao (
+  ano            SMALLINT NOT NULL,
+  conta          VARCHAR(20) NOT NULL,
+  regional       TINYINT NOT NULL,
+  valor          DECIMAL(18,2) NOT NULL,
+  atualizado_por INT NULL,
+  atualizado_em  DATETIME NOT NULL,
+  PRIMARY KEY (ano, conta, regional)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- DIRETRIZES DO PLANEJAMENTO alteradas pelo ADMINISTRADOR (cliente, 2026-11-26: "se isso
 -- mudar, vai mudar automaticamente para todos os negócios"). O documento de cada ano mora no
 -- código (`Projecao::DIRETRIZES`); aqui fica só o que o administrador trocou, por ano e

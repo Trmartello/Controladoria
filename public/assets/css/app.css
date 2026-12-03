@@ -5297,3 +5297,40 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
   border-radius: 6px; padding: 8px 12px; color: #5a4300; font-size: 15px; }
 .tabela-bloqueios { max-width: 1040px; }
 .tabela-bloqueios td:first-child, .tabela-bloqueios td:last-child { white-space: nowrap; }
+
+/* ===== Distribuição da meta por regional (Agro, provisório; 2026-12-03) =====
+   Controle paralelo à Projeção: as classes são próprias (`celula-regional`, `tabela-regional`)
+   para nenhum evento da Projeção alcançar estas células. */
+.badge-provisorio { font-size: .68rem; background: #f6e7a8; color: #5a4300; border-radius: 4px; padding: 1px 5px; margin-left: 4px; vertical-align: middle; }
+.aviso-regional { background: #e8f4ec; border: 1px solid #b9dcc6; border-left: 4px solid var(--verde-coperdia, #007a45); border-radius: 6px; padding: 6px 12px; }
+.tabela-regional th .sub, .tabela-regional td .sub { display: block; font-weight: 400; font-size: .74em; color: #5f6b64; line-height: 1.1; }
+.tabela-regional thead th { position: sticky; top: 0; z-index: 2; white-space: nowrap; }
+.tabela-regional th.col-reg { background: #dbeafe; color: #1e3a5f; }
+.tabela-regional td.col-reg { background-color: #f3f8ff; }
+.tabela-regional tbody tr:nth-child(even) > td.col-reg { background-color: #e9f1fc; }
+.tabela-regional .col-meta { font-weight: 700; border-right: 2px solid #9fc6ae; }
+.tabela-regional .col-falta { border-left: 2px solid #9fc6ae; white-space: nowrap; }
+.tabela-regional td { white-space: nowrap; }
+.tabela-regional td:first-child { white-space: normal; min-width: 19rem; }
+.tabela-regional tr.linha-pct > td { font-style: italic; font-weight: 400 !important; color: #333; }
+.tabela-regional tr.linha-n3 > td { font-weight: 400 !important; color: #3d4a43; }
+.tabela-regional .regional-ok { color: var(--verde-coperdia, #007a45); font-weight: 600; }
+.tabela-regional .regional-falta { color: #b3261e; font-weight: 700; }
+.tabela-regional .regional-abre { text-decoration: none; width: 1rem; display: inline-block; }
+.tabela-regional .regional-abre-vazio { display: inline-block; width: 1.25rem; }
+.tabela-regional .celula-regional { width: 100%; min-width: 9.5rem; border: 1px solid #f0dfa0; border-radius: 4px; background: #fff6d6;
+  padding: 1px 4px; text-align: right; font: inherit; font-variant-numeric: tabular-nums; color: inherit; }
+.tabela-regional .celula-regional:hover { border-color: #d9c06a; }
+.tabela-regional .celula-regional:focus { outline: 0; border-color: var(--verde-coperdia, #007a45); background: #fff; box-shadow: 0 0 0 .2rem rgba(0, 122, 69, .15); }
+.tabela-regional .celula-regional.celula-gravando { opacity: .55; }
+.tabela-regional .celula-regional.celula-salva { background: #e7f5ee; border-color: #9ed7bc; }
+.tabela-regional .celula-regional.celula-erro { background: #fdecea; border-color: #e5a7a1; }
+/* Ajustado à mão: um traço laranja à esquerda, para não confundir com a sugestão. */
+.tabela-regional td.regional-ajustada { box-shadow: inset 3px 0 0 #e07b00; }
+.tabela-regional td.regional-ajustada .celula-regional { font-weight: 700; }
+.aba-regional { display: flex; flex-direction: column; line-height: 1.15; }
+.aba-regional .sub { font-size: .75em; opacity: .85; }
+.grade-filiais-regional { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 6px; }
+.filial-regional { display: flex; align-items: center; gap: 4px; background: #f2f5f3; border: 1px solid transparent; border-radius: 5px; padding: 4px 8px; margin: 0; }
+.filial-regional.desmarcada span { text-decoration: line-through; color: #8a958f; }
+.filial-regional.acrescentada { background: #fff4cc; border-color: #f0dc8c; }

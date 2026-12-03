@@ -1875,6 +1875,17 @@ garantirFk($pdo, 'coleta_item', 'fk_ci_unido_por',
     'ALTER TABLE coleta_item ADD CONSTRAINT fk_ci_unido_por
      FOREIGN KEY (unido_por) REFERENCES usuario(id)');
 
+// FILIAIS DE CADA REGIONAL da Agropecuária (2026-12-03), para a Distribuição da meta por
+// regional — controle paralelo, só as tabelas `regional_*`. Uma vez só: depois, quem manda é a
+// tela (cada regional marca e desmarca as suas).
+require_once __DIR__ . '/../app/Services/DistribuicaoRegional.php';
+$a = require __DIR__ . '/regional_agro_filiais_2027.php';
+if (tabelaExiste($pdo, 'carga_conteudo') && !App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $r = App\Services\DistribuicaoRegional::carregarFiliais($pdo, $a);
+    App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Filiais das regionais da Agropecuária: {$r['gravadas']} gravada(s)");
+    echo "migrate: {$a['chave']} — {$r['gravadas']} filial(is) nas regionais" . ($r['ignoradas'] ? '; fora da Agro ou excluídas: ' . implode(', ', $r['ignoradas']) : '') . ".\n";
+}
+
 // O progresso das ações anda de 5 em 5 (barra, modal e servidor). Valores
 // legados fora da grade seriam "encaixados" pelo range do navegador e cada
 // salvamento gravaria outro número — normaliza uma vez; o WHERE torna o passo

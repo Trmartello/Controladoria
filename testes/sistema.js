@@ -12678,6 +12678,111 @@ async function provasBloqueioLancamento(page) {
   t(`${l} "Liberar todos" libera (com confirmação)`, /^0 de \d+ bloqueados$/.test(depois), depois);
 }
 
+/**
+ * Distribuição da meta por regional (Agro, provisório; cliente, 2026-12-03). Controle PARALELO:
+ * a prova confere que a sugestão fecha a meta, que valor, % e reduzida gravam, que as filiais
+ * mudam de regional — e que a Projeção da Agropecuária fica idêntica do começo ao fim.
+ */
+async function provasDistribuicaoRegional(page) {
+  const l = 'Distribuição regional:';
+  const tamanho = page.viewportSize();
+  await page.setViewportSize({ width: 1850, height: 1000 });
+  const projecao = () => page.evaluate(async (id) => {
+    const d = await App.api(`/api/projecao?negocio_id=${id}`);
+    return JSON.stringify(d.linhas.map((x) => [x.codigo, x.proposta]));
+  }, SecaoRegionalAgro.id);
+  try {
+    const menu = await page.evaluate(() => !!document.querySelector('#nav-secoes [data-secao="regional"]'));
+    await page.evaluate(() => App.mostrarSecao('regional'));
+    await esperar(page, "!!document.querySelector('.tabela-regional tbody tr') && !!SecaoRegional.dados", 60000);
+    SecaoRegionalAgro.id = await page.evaluate(() => SecaoRegional.dados.negocio.id);
+    const projAntes = await projecao();
+    const ini = await page.evaluate(() => {
+      const d = SecaoRegional.dados;
+      const rl = d.linhas.find((x) => x.codigo === '18');
+      return { cols: document.querySelectorAll('.tabela-regional thead th.col-reg').length,
+        falta: document.querySelectorAll('.tabela-regional .regional-falta').length,
+        rl: rl.proposta, soma: rl.regionais.reduce((a, b) => a + b, 0), igual: rl.proposta === rl.proposta_projecao,
+        filiais: d.regionais.map((r) => r.filiais.length), excl: d.excluidas.map((f) => f.cod).join(','),
+        titulo: document.querySelector('#secao-regional h2').textContent + document.querySelector('#secao-regional .badge').textContent };
+    });
+    t(`${l} o menu tem a tela, provisória, com as quatro colunas e a meta 100% distribuída (nenhum "A distribuir")`,
+      menu && /provisório/.test(ini.titulo) && ini.cols === 4 && ini.falta === 0 && ini.igual && Math.abs(ini.rl - ini.soma) < 1,
+      JSON.stringify(ini));
+    t(`${l} as filiais começam no cadastro (19/26/30/2) e sem a 106 e a 127`,
+      ini.filiais.join('/') === '19/26/30/2' && ini.excl.split(',').sort().join(',') === '106,127', JSON.stringify(ini.filiais) + ' ' + ini.excl);
+
+    // Valor por %: 30% da meta da 8.5 na Regional 1.
+    const cel = '.celula-regional[data-conta="8.5"][data-regional="1"]';
+    await page.fill(cel, '30%');
+    await page.press(cel, 'Enter');
+    await esperar(page, "SecaoRegional.dados.ajustes === 1", 30000);
+    const pct = await page.evaluate(() => {
+      const x = SecaoRegional.dados.linhas.find((y) => y.codigo === '8.5');
+      return { v: x.regionais[0], alvo: Math.round(x.proposta * 30) / 100, aj: x.ajustado[0], falta: x.a_distribuir,
+        marca: !!document.querySelector('.tabela-regional tr[data-linha="8.5"] td.regional-ajustada'),
+        botao: !document.querySelector('[data-regional-restaurar]').disabled };
+    });
+    t(`${l} "30%" na Regional 1 grava 30% da meta da conta, marca o ajuste e o "A distribuir" mostra a diferença`,
+      Math.abs(pct.v - pct.alvo) < 0.02 && pct.aj && pct.marca && Math.abs(pct.falta) > 1 && pct.botao, JSON.stringify(pct));
+
+    // Reduzidas: abrem e somam a conta; ajustar uma reduzida faz a conta virar a soma.
+    await page.click('[data-regional-detalhe="3"]');
+    await esperar(page, "!!document.querySelector('.tabela-regional tr.linha-n3')", 20000);
+    const red = await page.evaluate(() => {
+      const d = SecaoRegional.dados;
+      const c = d.linhas.find((y) => y.codigo === '8.5');
+      const r = d.reduzidas['8.5'];
+      return { n: document.querySelectorAll('.tabela-regional tr.linha-n3').length, r1: r.reduce((a, x) => a + x.regionais[0], 0), c1: c.regionais[0],
+        cod: r[1].codigo, linhas: r.length };
+    });
+    t(`${l} o detalhe "Reduzidas" abre as contas reduzidas, e as da Regional 1 somam o ajuste da conta`,
+      red.n > 50 && Math.abs(red.r1 - red.c1) < 1, JSON.stringify(red));
+    const celRed = `.celula-regional[data-conta="${red.cod}"][data-regional="2"]`;
+    await page.fill(celRed, '-1.234.567');
+    await page.press(celRed, 'Enter');
+    await esperar(page, `SecaoRegional.dados.ajustes === 1 + ${red.linhas}`, 30000);
+    const red2 = await page.evaluate((cod) => {
+      const d = SecaoRegional.dados;
+      const r = d.reduzidas['8.5'];
+      return { v: r.find((x) => x.codigo === cod).regionais[1], soma: r.reduce((a, x) => a + x.regionais[1], 0),
+        c2: d.linhas.find((y) => y.codigo === '8.5').regionais[1], fixas: r.every((x) => x.ajustado[1]) };
+    }, red.cod);
+    t(`${l} ajustar uma reduzida da Regional 2 grava o valor e a conta passa a ser a soma das reduzidas`,
+      Math.abs(red2.v + 1234567) < 0.01 && Math.abs(red2.soma - red2.c2) < 0.01 && red2.fixas, JSON.stringify(red2));
+    await page.click('[data-regional-detalhe="2"]');
+
+    // Filiais: a 136 sai da Regional 1 (vai para Sem regional) e volta.
+    await page.click('[data-regional-aba="1"]');
+    const id136 = await page.evaluate(() => SecaoRegional.dados.regionais[0].filiais.find((f) => f.cod === '136').id);
+    await page.click(`[data-filial-regional="${id136}"]`);
+    await page.click('[data-filiais-salvar]');
+    await esperar(page, "SecaoRegional.dados.regionais[3].filiais.some((f) => f.cod === '136')", 30000);
+    const fil = await page.evaluate(() => ({ n: SecaoRegional.dados.regionais.map((r) => r.filiais.length).join('/'),
+      alt: (SecaoRegional.dados.regionais[0].alterado || {}).por || '' }));
+    t(`${l} desmarcar a 136 na Regional 1 e salvar leva a filial para "Sem regional", com quem alterou`,
+      fil.n === '18/26/30/3' && /Administrador/.test(fil.alt), JSON.stringify(fil));
+    await page.click('[data-regional-aba="1"]');
+    await page.selectOption('[data-filial-acrescentar]', String(id136));
+    await page.click('[data-filiais-salvar]');
+    await esperar(page, "SecaoRegional.dados.regionais[0].filiais.some((f) => f.cod === '136')", 30000);
+    t(`${l} acrescentar a 136 de volta na Regional 1 refaz 19/26/30/2`,
+      await page.evaluate(() => SecaoRegional.dados.regionais.map((r) => r.filiais.length).join('/')) === '19/26/30/2');
+
+    // Restaurar sugestão: tudo volta e a meta fecha de novo.
+    page.once('dialog', (dl) => dl.accept());
+    await page.click('[data-regional-restaurar]');
+    await esperar(page, "SecaoRegional.dados.ajustes === 0", 30000);
+    t(`${l} "Restaurar sugestão" apaga os ajustes e a meta volta a fechar`,
+      await page.evaluate(() => document.querySelectorAll('.tabela-regional .regional-falta').length) === 0);
+
+    t(`${l} a Projeção de Resultados da Agropecuária fica idêntica (controle paralelo)`, (await projecao()) === projAntes);
+  } finally {
+    await page.setViewportSize(tamanho);
+  }
+}
+const SecaoRegionalAgro = { id: 0 };
+
 async function provasApontamentoDesafio(page) {
   const l = 'Apontamentos do Desafio:';
   await page.evaluate(() => App.mostrarSecao('projecao'));
@@ -12968,6 +13073,7 @@ async function provasApontamentoDesafio(page) {
   await provasApontamentoDesafio(page);
   await provasAdmHistorico(page);
   await provasBloqueioLancamento(page);
+  await provasDistribuicaoRegional(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');
