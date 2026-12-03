@@ -10762,8 +10762,9 @@ async function provasMenuRecolhido(page, largura) {
       secoes: [...document.querySelectorAll('#nav-secoes .nav-link')].map((a) => a.dataset.secao).sort(),
     };
   });
-  t(`[${largura}] Estratégia reúne cascata, plano de ação, metas, investimentos e projeção`,
-    arranjo.estrategia.join('|') === 'cascata|projetos|metas|investimentos|projecao',
+  // A Distribuição regional da Agro (provisório, 2026-12-03) mora logo abaixo da Projeção.
+  t(`[${largura}] Estratégia reúne cascata, plano de ação, metas, investimentos, projeção e a distribuição regional`,
+    arranjo.estrategia.join('|') === 'cascata|projetos|metas|investimentos|projecao|regional',
     JSON.stringify(arranjo.estrategia));
   t(`[${largura}] Relatórios reúne o status e o dossiê`,
     arranjo.relatorios.join('|') === 'relatorio|dossie', JSON.stringify(arranjo.relatorios));
@@ -10775,10 +10776,10 @@ async function provasMenuRecolhido(page, largura) {
   // Foram 17 entre 2026-11-03 (quando o cliente pediu o "Impacto por Negócio"
   // fora do menu) e 2026-11-05, quando entrou a Projeção de Resultados — a
   // conta é de tela perdida sem querer, e a que sai por decisão sai nomeada,
-  // aqui e na prova dedicada a ela.
+  // aqui e na prova dedicada a ela. 19 desde 2026-12-03 (Distribuição regional, provisória).
   const FORA_DO_MENU = ['impacto'];
   t(`[${largura}] nenhuma seção se perdeu no reagrupamento`,
-    arranjo.secoes.length === 18 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
+    arranjo.secoes.length === 19 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
     JSON.stringify(arranjo.secoes));
 
   // Navegar para uma tela de tópico fechado abre o tópico — pelo caminho que
