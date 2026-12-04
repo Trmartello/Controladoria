@@ -274,6 +274,73 @@ class RelatorioController
         exit;
     }
 
+    /**
+     * As AÇÕES SEM RESPONSÁVEL do relatório do disparo, uma a uma (cliente, 2026-12-04: "quais são as
+     * ações que totalizam 29 sem a definição de responsável? quais negócios e projetos?").
+     *
+     * O critério é o MESMO de `Avisos::carteira`: ação sem usuário do sistema ligado
+     * (`quem_usuario_id` vazio), em todos os planejamentos. Por isso ela acha o que o filtro
+     * «Sem usuário» do Plano de ação não acha: a ação com um nome DIGITADO em "Quem?" que não é de
+     * nenhum usuário aparece na tela com esse nome, mas não é cobrada de ninguém.
+     *
+     * Só ADMIN; só leitura. Uma página simples, para abrir no navegador e copiar.
+     */
+    public function acoesSemResponsavel(): void
+    {
+        $u = Auth::exigirLogin();
+        if (($u['perfil'] ?? '') !== 'ADMIN') {
+            Json::erro('Só administradores veem esta lista.', 403);
+        }
+        $linhas = Database::todos(
+            "SELECT COALESCE(CONCAT(n.cod_negocio, ' - ', n.nome), 'Corporativo') AS negocio,
+                    c.nome AS ciclo, p.titulo AS projeto, i.titulo AS frente, d.o_que AS acao,
+                    NULLIF(TRIM(d.quem), '') AS quem_digitado, d.status, d.data_fim
+               FROM desdobramento d
+               JOIN projeto p ON p.id = d.projeto_id
+               JOIN planejamento pl ON pl.id = p.planejamento_id
+               JOIN ciclo c ON c.id = pl.ciclo_id
+               LEFT JOIN negocio n ON n.id = pl.negocio_id
+               LEFT JOIN iniciativa i ON i.id = d.iniciativa_id
+               LEFT JOIN usuario u ON u.id = d.quem_usuario_id
+              WHERE u.id IS NULL
+              ORDER BY CAST(COALESCE(n.cod_negocio, '0') AS UNSIGNED), c.nome, p.ordem, p.id, i.ordem, d.ordem, d.id"
+        );
+        $esc = static fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+        $rotulo = [
+            'NAO_INICIADO' => 'Não iniciada', 'EM_ANDAMENTO' => 'Em andamento', 'CONCLUIDO' => 'Concluída',
+            'ATRASADO' => 'Atrasada', 'CANCELADO' => 'Cancelada', 'PAUSADO' => 'Pausada',
+            'AGUARDANDO_VALIDACAO' => 'Aguardando validação',
+        ];
+        $porNegocio = [];
+        foreach ($linhas as $l) {
+            $porNegocio[$l['negocio']] = ($porNegocio[$l['negocio']] ?? 0) + 1;
+        }
+        $html = '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Ações sem responsável</title>'
+            . '<style>body{font-family:Arial,sans-serif;font-size:14px;margin:20px;color:#1b1f24}'
+            . 'table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccd6d1;padding:4px 8px;text-align:left;vertical-align:top}'
+            . 'th{background:#0b4d2b;color:#fff}tr:nth-child(even) td{background:#f4f8f6}h1{font-size:20px;color:#0b4d2b}</style></head><body>'
+            . '<h1>Ações sem responsável — ' . count($linhas) . '</h1>'
+            . '<p>O mesmo critério do relatório do disparo: ação sem usuário do sistema ligado em "Quem?", em todos os '
+            . 'planejamentos. Quando há um nome digitado, ele aparece na coluna "Nome digitado" — é um nome que não é de '
+            . 'nenhum usuário, e por isso a ação não é cobrada de ninguém. Gerado em ' . $esc(date('d/m/Y H:i')) . '.</p><p>';
+        foreach ($porNegocio as $neg => $n) {
+            $html .= $esc($neg) . ': <strong>' . $n . '</strong> &nbsp; ';
+        }
+        $html .= '</p><table><tr><th>Negócio</th><th>Ciclo</th><th>Projeto</th><th>Frente</th><th>Ação</th>'
+            . '<th>Nome digitado em "Quem?"</th><th>Situação</th><th>Prazo</th></tr>';
+        foreach ($linhas as $l) {
+            $html .= '<tr><td>' . $esc($l['negocio']) . '</td><td>' . $esc($l['ciclo']) . '</td><td>' . $esc($l['projeto'])
+                . '</td><td>' . $esc($l['frente'] ?? '') . '</td><td>' . $esc($l['acao']) . '</td><td>'
+                . $esc($l['quem_digitado'] ?? '— vazio —') . '</td><td>' . $esc($rotulo[$l['status']] ?? $l['status'])
+                . '</td><td>' . ($l['data_fim'] ? $esc(date('d/m/Y', strtotime($l['data_fim']))) : '') . '</td></tr>';
+        }
+        $html .= '</table></body></html>';
+        header('Content-Type: text/html; charset=UTF-8');
+        header('Cache-Control: no-store');
+        echo $html;
+        exit;
+    }
+
     private function dadosRelatorio(): array
     {
         $planId = (int)($_GET['planejamento_id'] ?? 0);
