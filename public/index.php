@@ -550,6 +550,7 @@ try {
         case $rota === 'POST /api/regional/filiais': (new RegionalController())->gravarFiliais(); break;
         case $rota === 'GET /api/relatorio':        (new RelatorioController())->relatorio(); break;
         case $rota === 'GET /api/relatorio/exportar': (new RelatorioController())->exportar(); break;
+        case $rota === 'GET /api/relatorio/acoes-sem-responsavel': (new RelatorioController())->acoesSemResponsavel(); break;
 
         case $rota === 'GET /api/reunioes':         (new RelatorioController())->listarReunioes(); break;
         case $rota === 'POST /api/reunioes':        (new RelatorioController())->salvarReuniao(); break;

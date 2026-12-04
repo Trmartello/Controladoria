@@ -338,6 +338,16 @@ aberta antes do bloqueio. Nada é apagado. Cartão em Cadastros › Configuraç�
 por negócio, situação, quem/quando, Bloquear/Liberar todos com confirmação). Provas:
 `testes/bloqueio_lancamento.php` (19, por HTTP, com um gestor de prova) e `provasBloqueioLancamento` na bateria.
 
+**Lista das ações sem responsável** (2026-12-04: "quais são as ações que totalizam 29 sem a definição de
+responsável? quais negócios e projetos?"). O relatório do disparo (`Avisos::carteira`) conta como "— sem
+responsável —" a ação sem USUÁRIO ligado (`quem_usuario_id` vazio), em todos os planejamentos — inclusive a que
+tem um nome DIGITADO em "Quem?" que não é de nenhum usuário. O filtro «Sem usuário» do Plano de ação procura o
+"Quem?" VAZIO (`chaveQuem`), então não acha essas: a tela mostra o nome digitado. `GET
+/api/relatorio/acoes-sem-responsavel` (`RelatorioController::acoesSemResponsavel`, só ADMIN, só leitura) devolve
+uma página HTML com negócio, ciclo, projeto, frente, ação, nome digitado, situação e prazo, no critério do
+relatório. Prova `testes/acoes_sem_responsavel.php` (8). O migrate só liga o nome digitado ao usuário quando é
+IGUAL ao nome de um usuário ativo.
+
 **Distribuição da meta por regional — Agropecuárias** (2026-12-03, provisório, prévia aprovada: "Traga a DRE do
 negócio agropecuário exclusivamente […] criar mais 3 colunas, uma para cada regional […] distribuir a meta do
 negócio"; "uma tela totalmente independente […] É um controle totalmente paralelo"). Item de menu logo abaixo
