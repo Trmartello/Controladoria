@@ -2440,6 +2440,8 @@ body.arrastando-ficha .fp-menu { pointer-events: none; }
 /* Seletor «Plano de trabalho» (áreas internas): só aparece no Corporativo. É uma barra ACIMA do cabeçalho fixo
    do Plano de ação — rola com a página, para não somar altura ao bloco que fica grudado. */
 .seletor-plano-trabalho { margin: .25rem 0 .5rem; }
+/* Item do backlog com pontos numerados (registro pedido no chat): as quebras de linha valem na fila. */
+.texto-backlog { white-space: pre-line; }
 .seletor-plano-trabalho select { width: 22rem; max-width: 100%; }
 @media (max-width: 767.98px) {
   .seletor-plano-trabalho { flex-direction: column; align-items: stretch !important; gap: .1rem !important; }

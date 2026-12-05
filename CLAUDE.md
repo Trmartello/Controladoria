@@ -2841,6 +2841,26 @@ negócios estão atuando". Tudo é **aditivo** — nenhuma tela ou consulta de n
   `usuario_area` = 0.
 - Relatório de Status/Impacto continuam só da Direção; as outras telas do Corporativo ignoram a área escolhida.
 
+#### Registro no backlog pelo chat (cliente, 2026-12-05; PR #191) — procedimento permanente
+
+Pedido: "sempre que eu falar *registro no backlog* e passar o nome do setor (controladoria, auditoria, contabilidade,
+TI…) […] grave diretamente, sem pedir a minha permissão. Já podem mesclar automaticamente." A prioridade é palpite
+nosso; o cliente reclassifica ao montar o plano de trabalho.
+
+1. Acrescentar NO FIM de `database/backlog_registros.php` uma linha `['id' => 'AAAA-MM-DD-NN', 'area' => '<Área>',
+   'ano' => 2027, 'prioridade' => 'ALTA|MEDIA|BAIXA', 'texto' => …]` — texto fiel ao que o cliente ditou, organizado
+   (pontos numerados com `\n`, até 1000 caracteres). Nunca editar nem apagar linha já mesclada; o `id` não se reusa.
+   Nome da área como no cadastro (ex.: "Controladoria", "TI"); se não existir, o migrate cria.
+2. Provar: `php testes/backlog_registros.php` (confere o arquivo e o mecanismo) e o migrate local duas vezes (a 2ª não
+   grava nada). Registro só de dado NÃO precisa da bateria `sistema.js`.
+3. Commit, PR com a linha em `docs/PONTOS-DE-RESTAURACAO.md` e **mescla sem perguntar** (autorização permanente do
+   cliente, SÓ para PR que só acrescenta registros em `backlog_registros.php`; qualquer outra mudança segue pedindo
+   "pode mesclar"). Branch recriada do `main`, esperar o deploy e avisar o cliente com o texto gravado.
+
+O migrate grava cada registro UMA vez (marca `backlog_registro:<id>` em `carga_conteudo`): editar ou retirar o item na
+tela vale, e o deploy seguinte não o devolve. Texto igual já no plano não duplica. Na fila, os itens do backlog
+respeitam as quebras de linha (`.texto-backlog`, `white-space: pre-line`).
+
 ### Plano de ação (três níveis)
 
 - **Fila de "Aguardando plano de ação"**: o card de Projetos junta QUATRO

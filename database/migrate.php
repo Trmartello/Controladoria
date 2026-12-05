@@ -1924,6 +1924,25 @@ if (tabelaExiste($pdo, 'carga_conteudo') && !App\Services\CargaConteudo::jaAplic
         echo "migrate: {$a['chave']} — {$r['areas']} área(s); sem ciclo que cubra {$a['ano']}, o backlog fica para o próximo deploy.\n";
     }
 }
+// Registros no backlog pedidos no chat (cliente, 2026-12-05): cada linha de backlog_registros.php entra UMA vez —
+// a marca impede que o item volte depois de editado ou retirado na tela.
+if (tabelaExiste($pdo, 'carga_conteudo')) {
+    foreach (require __DIR__ . '/backlog_registros.php' as $reg) {
+        $chave = 'backlog_registro:' . $reg['id'];
+        if (App\Services\CargaConteudo::jaAplicada($pdo, $chave)) {
+            continue;
+        }
+        $r = App\Services\AreasInternas::registrarBacklog($pdo, $reg);
+        if (!$r['ciclo']) {
+            echo "migrate: {$chave} — sem ciclo para o ano, fica para o próximo deploy.\n";
+            continue;
+        }
+        App\Services\CargaConteudo::marcar($pdo, $chave, "Backlog {$r['area']}" . ($r['areaNova'] ? ' (área criada)' : '')
+            . ($r['gravado'] ? '' : ' — texto já estava no plano'));
+        echo "migrate: {$chave} — backlog {$r['area']}" . ($r['areaNova'] ? ' (área criada)' : '')
+            . ($r['gravado'] ? ', item gravado' : ', texto já estava no plano') . ".\n";
+    }
+}
 
 // O progresso das ações anda de 5 em 5 (barra, modal e servidor). Valores
 // legados fora da grade seriam "encaixados" pelo range do navegador e cada

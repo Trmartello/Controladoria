@@ -115,6 +115,51 @@ final class AreasInternas
     }
 
     /**
+     * Um REGISTRO NO BACKLOG pedido no chat (`database/backlog_registros.php`; migrate, uma vez por registro).
+     * Cria a área se ela não existir, cria o plano dela no ciclo que cobre o ano e grava o item — a menos que o
+     * mesmo texto já esteja no plano. Sem ciclo para o ano, devolve `ciclo = null` e não grava nada (o migrate
+     * tenta de novo no próximo deploy).
+     *
+     * @return array{ciclo:?int, area:string, areaNova:bool, gravado:bool}
+     */
+    public static function registrarBacklog(PDO $pdo, array $r): array
+    {
+        $nome = trim(preg_replace('/\s+/u', ' ', (string)$r['area']));
+        $prioridade = in_array($r['prioridade'] ?? '', ['ALTA', 'MEDIA', 'BAIXA'], true) ? $r['prioridade'] : 'MEDIA';
+        $texto = trim((string)$r['texto']);
+        $st = $pdo->prepare('SELECT id FROM ciclo WHERE ? BETWEEN ano_inicio AND ano_fim ORDER BY id LIMIT 1');
+        $st->execute([(int)($r['ano'] ?? 2027)]);
+        $ciclo = (int)$st->fetchColumn();
+        if (!$ciclo || $nome === '' || $texto === '') {
+            return ['ciclo' => null, 'area' => $nome, 'areaNova' => false, 'gravado' => false];
+        }
+        $st = $pdo->prepare('SELECT id FROM area_interna WHERE nome = ?');
+        $st->execute([$nome]);
+        $areaId = (int)$st->fetchColumn();
+        $areaNova = false;
+        if (!$areaId) {
+            $ordem = (int)$pdo->query('SELECT COALESCE(MAX(ordem), 0) FROM area_interna')->fetchColumn() + 10;
+            $pdo->prepare('INSERT INTO area_interna (nome, ordem) VALUES (?, ?)')->execute([$nome, $ordem]);
+            $areaId = (int)$pdo->lastInsertId();
+            $areaNova = true;
+        }
+        $pdo->prepare("INSERT IGNORE INTO planejamento (ciclo_id, escopo, negocio_id, area_interna_id) VALUES (?, 'AREA', NULL, ?)")
+            ->execute([$ciclo, $areaId]);
+        $st = $pdo->prepare("SELECT id FROM planejamento WHERE ciclo_id = ? AND escopo = 'AREA' AND area_interna_id = ?");
+        $st->execute([$ciclo, $areaId]);
+        $planId = (int)$st->fetchColumn();
+        $st = $pdo->prepare('SELECT 1 FROM backlog_item WHERE planejamento_id = ? AND texto = ?');
+        $st->execute([$planId, $texto]);
+        $gravado = false;
+        if (!$st->fetchColumn()) {
+            $pdo->prepare('INSERT INTO backlog_item (planejamento_id, texto, prioridade) VALUES (?, ?, ?)')
+                ->execute([$planId, $texto, $prioridade]);
+            $gravado = true;
+        }
+        return ['ciclo' => $ciclo, 'area' => $nome, 'areaNova' => $areaNova, 'gravado' => $gravado];
+    }
+
+    /**
      * A CARGA INICIAL (migrate, uma vez, pela marca em `carga_conteudo`): as áreas e o backlog da
      * Controladoria no ciclo que cobre 2027. Sem esse ciclo, devolve `ciclo = null` e nada é gravado em
      * planejamento — o migrate não marca a carga e tenta de novo no deploy seguinte.
