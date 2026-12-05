@@ -2837,8 +2837,8 @@ negócios estão atuando". Tudo é **aditivo** — nenhuma tela ou consulta de n
   `POST /api/backlog[/{id}[/retirar]]` (planos que não são de área: 422).
 - **Provas:** `testes/areas_internas.php` (52: carga, acesso por perfil, CRUD, conversão em ação, cadastro, e a "foto" dos
   planos de negócio/Direção igual antes e depois) e `provasAreasInternas` no `sistema.js` (negócio sem seletor; Corporativo
-  com Direção + 6 áreas; backlog na fila; Configurações). Banco local limpo: `area_interna` = 6, `backlog_item` = 6,
-  `usuario_area` = 0.
+  com Direção + 6 áreas; backlog na fila; Configurações). Banco local limpo: `area_interna` = 6, `backlog_item` = 6 da carga + um por
+  linha de `backlog_registros.php` (8 em 2026-12-05), `usuario_area` = 0.
 - Relatório de Status/Impacto continuam só da Direção; as outras telas do Corporativo ignoram a área escolhida.
 
 #### Registro no backlog pelo chat (cliente, 2026-12-05; PR #191) — procedimento permanente
