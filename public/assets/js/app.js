@@ -408,7 +408,7 @@ const App = {
     };
     // Quem só tem áreas internas e está no Corporativo só tem o Plano de ação ali: as outras telas pedem o
     // plano da Direção e responderiam 403.
-    if (this.contexto.corporativo && !this.sessao.veTudo && this.secaoAtiva !== 'projetos'
+    if (this.sessao && this.contexto.corporativo && !this.sessao.veTudo && this.secaoAtiva !== 'projetos'
       && this.secaoAtiva !== 'cadastros' && document.getElementById('secao-projetos')) {
       this.mostrarSecao('projetos');
       return;
