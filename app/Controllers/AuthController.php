@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\Json;
+use App\Services\AreasInternas;
 use App\Services\Quiz;
 
 class AuthController
@@ -151,6 +152,9 @@ class AuthController
             // As configurações gerais (ex.: o Diagnóstico só leitura), lidas
             // uma vez na entrada; quem as troca atualiza `App.sessao` na hora.
             'configuracoes' => ConfiguracaoController::todas(),
+            // As áreas internas que esta pessoa enxerga (todas, para quem vê tudo): é o que decide se o
+            // Corporativo aparece no seletor de quem não tem o corporativo da Direção.
+            'areas' => AreasInternas::visiveisPara($u),
         ];
     }
 }

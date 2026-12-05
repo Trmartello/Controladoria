@@ -2809,10 +2809,42 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
     volta a ideia a `SELECIONADO`) e o novo encaminhamento é gravado. Não-
     destrutivo: desistir da reclassificação deixa o destino original intacto.
 
+### Áreas internas do Corporativo e backlog (cliente, 2026-12-05; PR #190)
+
+Pedido: "um plano de trabalho da controladoria […] disponível sobre o plano de ação"; depois "no Corporativo, além do
+plano da direção, um plano específico para cada área administrativa" e "isso não deve interferir a maneira como os
+negócios estão atuando". Tudo é **aditivo** — nenhuma tela ou consulta de negócio mudou.
+
+- **Modelo:** `area_interna` (nome, ordem, ativo; as áreas se desativam, nunca se excluem), `usuario_area`
+  (quem enxerga qual área), `backlog_item` (plano da área, texto, prioridade ALTA/MEDIA/BAIXA, `NA_FILA`/`RETIRADO`,
+  `desdobramento_id` ON DELETE SET NULL) e **`planejamento.escopo = 'AREA'`** (+ `area_interna_id` e a coluna gerada
+  `area_chave`; a chave única passou a `(ciclo_id, escopo, negocio_chave, area_chave)`). Tudo que filtra
+  `escopo = 'CORPORATIVO'` ou `'NEGOCIO'` ignora as áreas por construção. Seis áreas de partida (Ambiental, Auditoria,
+  Contabilidade, Controladoria, Financeiro, Logística) e 6 itens de backlog da Controladoria vêm da carga
+  `database/areas_internas_2027.php` (uma vez, marca em `carga_conteudo`); o resto se cadastra em **Cadastros ›
+  Configurações › Áreas internas** (ADMIN/CONTROLADORIA).
+- **Acesso:** ADMIN/CONTROLADORIA/DIRECAO veem todas as áreas; os demais só as ligadas em `usuario_area` (campo `areas`
+  do formulário de usuário — só regravado quando a chave vem no corpo). Edita quem edita o plano (LEITURA nunca).
+  Ramo próprio em `Auth::exigirAcessoPlanejamento`, no `contexto` (`escopo=AREA&area_id=`), em `Versao::doCiclo`,
+  `Avisos`, `responsaveis`/`usuarioPorNome` e no relatório das ações sem responsável. Quem só tem áreas vê a opção
+  Corporativo no menu e cai sempre no Plano de ação (as outras telas pedem o plano da Direção).
+- **Tela:** o seletor **"Plano de trabalho"** mora DENTRO do Plano de ação e só aparece com o Corporativo; Direção
+  primeiro (o plano de sempre), depois as áreas com a contagem do backlog; a escolha fica em `localStorage`
+  (`pe_plano_area`). Num negócio nada aparece. O backlog é a **5ª origem** da fila (chave `b<id>`, selo de prioridade +
+  "Backlog · área", ✎ editar, "Transformar em ação" via `backlog_item_id`, × retira; "+ Novo item no backlog").
+  Apagar a ação devolve o item à fila; o × (`tirar`) marca `RETIRADO`.
+- **API:** `GET /api/areas`, `GET /api/areas/cadastro`, `POST /api/areas[/{id}]`, `GET /api/backlog/aguardando-acao`,
+  `POST /api/backlog[/{id}[/retirar]]` (planos que não são de área: 422).
+- **Provas:** `testes/areas_internas.php` (52: carga, acesso por perfil, CRUD, conversão em ação, cadastro, e a "foto" dos
+  planos de negócio/Direção igual antes e depois) e `provasAreasInternas` no `sistema.js` (negócio sem seletor; Corporativo
+  com Direção + 6 áreas; backlog na fila; Configurações). Banco local limpo: `area_interna` = 6, `backlog_item` = 6,
+  `usuario_area` = 0.
+- Relatório de Status/Impacto continuam só da Direção; as outras telas do Corporativo ignoram a área escolhida.
+
 ### Plano de ação (três níveis)
 
 - **Fila de "Aguardando plano de ação"**: o card de Projetos junta QUATRO
-  origens — ideia da Coleta (`coleta_item.destino_tipo='ACAO'` com `destino_id`
+  origens (e o plano de uma ÁREA, uma quinta: o backlog — ver a seção acima) — ideia da Coleta (`coleta_item.destino_tipo='ACAO'` com `destino_id`
   NULL), **fator do diagnóstico** (`fator.acao_em` preenchido com
   `desdobramento_id` NULL — PESTEL, Porter **ou** SWOT), **item da Análise de
   Cenário** (`cenario_item`, as mesmas três colunas) e

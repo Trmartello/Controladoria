@@ -686,6 +686,15 @@ class ProjetoController
                     [$id, $cenarioId, $planId]
                 );
             }
+            // Item do BACKLOG de uma área: quinta origem da mesma fila, mesmo fechamento e mesma guarda.
+            $backlogId = (int)($d['backlog_item_id'] ?? 0);
+            if ($backlogId) {
+                Database::executar(
+                    "UPDATE backlog_item SET desdobramento_id = ?
+                     WHERE id = ? AND planejamento_id = ? AND situacao = 'NA_FILA' AND desdobramento_id IS NULL",
+                    [$id, $backlogId, $planId]
+                );
+            }
             $coletaId = (int)($d['coleta_item_id'] ?? 0);
             if ($coletaId) {
                 Database::executar(
@@ -752,6 +761,18 @@ class ProjetoController
     {
         if ($nome === '') {
             return null;
+        }
+        if ($plan['escopo'] === 'AREA') {
+            // O plano de uma área: quem vê tudo e quem foi ligado à área (ramo à parte; o dos negócios não muda).
+            $u = Database::um(
+                "SELECT u.id FROM usuario u
+                 LEFT JOIN usuario_area ua ON ua.usuario_id = u.id AND ua.area_interna_id = ?
+                 WHERE u.ativo = 1 AND u.nome = ?
+                   AND (u.perfil IN ('ADMIN', 'CONTROLADORIA', 'DIRECAO') OR ua.area_interna_id IS NOT NULL)
+                 LIMIT 1",
+                [(int)$plan['area_interna_id'], $nome]
+            );
+            return $u ? (int)$u['id'] : null;
         }
         $negocioId = $plan['negocio_id'] !== null ? (int)$plan['negocio_id'] : 0;
         $u = Database::um(
@@ -994,6 +1015,11 @@ class ProjetoController
                     $params
                 );
             }
+            Database::executar(
+                "UPDATE backlog_item SET situacao = 'RETIRADO', retirado_em = NOW()
+                 WHERE desdobramento_id IN {$alvo}",
+                $params
+            );
             Database::executar(
                 "UPDATE coleta_item SET situacao = 'SELECIONADO', destino_tipo = NULL, destino_id = NULL,
                         triado_por = NULL, triado_em = NULL

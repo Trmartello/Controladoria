@@ -123,7 +123,7 @@ class Versao
      * num GET — e um GET que grava é o tipo de coisa que transforma um relógio
      * de consulta em carga de escrita.
      */
-    public static function doCiclo(int $cicloId, ?array $escopoNegocios): array
+    public static function doCiclo(int $cicloId, ?array $escopoNegocios, int $usuarioId = 0): array
     {
         $sql = "SELECT v.planejamento_id, v.versao
                 FROM planejamento_versao v
@@ -137,8 +137,12 @@ class Versao
             $marcas = $escopoNegocios
                 ? implode(',', array_fill(0, count($escopoNegocios), '?'))
                 : 'NULL';
-            $sql .= " AND (p.escopo = 'CORPORATIVO' OR p.negocio_id IN ({$marcas}))";
-            $params = array_merge($params, $escopoNegocios);
+            // As áreas internas a que a pessoa foi ligada entram junto (o plano da área também é dela); sem
+            // `$usuarioId` (chamadas antigas) vale a regra de sempre, só negócios.
+            $sql .= " AND (p.escopo = 'CORPORATIVO' OR p.negocio_id IN ({$marcas})"
+                . ($usuarioId ? " OR (p.escopo = 'AREA' AND p.area_interna_id IN
+                    (SELECT ua.area_interna_id FROM usuario_area ua WHERE ua.usuario_id = ?))" : '') . ')';
+            $params = array_merge($params, $escopoNegocios, $usuarioId ? [$usuarioId] : []);
         }
         $mapa = [];
         foreach (Database::todos($sql, $params) as $l) {

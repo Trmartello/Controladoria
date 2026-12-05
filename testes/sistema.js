@@ -12680,6 +12680,118 @@ async function provasBloqueioLancamento(page) {
 }
 
 /**
+ * Áreas internas do Corporativo e o backlog no Plano de ação (cliente, 2026-12-05). O que se prova: o Plano de
+ * ação de um NEGÓCIO continua sem seletor e sem backlog (a regra do cliente: "isso não deve interferir a maneira
+ * como os negócios estão atuando"); no Corporativo o seletor "Plano de trabalho" traz a Direção primeiro e as
+ * áreas depois; o plano da Direção segue sem backlog; o da área tem a fila do backlog, com "+ Novo item"; e o
+ * cartão de Configurações lista as áreas.
+ */
+async function provasAreasInternas(page) {
+  const l = 'Áreas internas:';
+  const lugar = await page.evaluate(() => ({ neg: localStorage.getItem('pe_negocio'), area: localStorage.getItem('pe_plano_area') }));
+  const irPara = (valor) => page.evaluate((v) => {
+    const e = document.querySelector('#sel-negocio');
+    e.value = v;
+    e.dispatchEvent(new Event('change', { bubbles: true }));
+  }, valor);
+  const abrirPlano = async () => {
+    await page.evaluate(() => App.mostrarSecao('projetos'));
+    await esperar(page, "!!document.querySelector('#secao-projetos h1') && !document.querySelector('#secao-projetos .alert')", 40000);
+    await esperar(page, "SecaoProjetos.plan && !!document.querySelector('#secao-projetos [data-modo]')", 40000);
+  };
+  try {
+    // 1. Negócio: nada novo na tela
+    await page.evaluate(() => localStorage.removeItem('pe_plano_area'));
+    await esperar(page, "document.querySelectorAll('#sel-negocio option').length > 2", 30000);
+    const negocio = await page.evaluate(() => [...document.querySelector('#sel-negocio').options].find((o) => o.value !== 'CORP').value);
+    await irPara(negocio);
+    await abrirPlano();
+    const n = await page.evaluate(() => ({ seletor: document.querySelectorAll('[data-plano-trabalho]').length,
+      novo: document.querySelectorAll('[data-novo-backlog]').length, backlog: document.querySelectorAll('[data-editar-backlog]').length,
+      h1: document.querySelector('#secao-projetos h1').textContent.trim() }));
+    t(`${l} no Plano de ação de um negócio não há seletor de plano de trabalho nem backlog`,
+      n.seletor === 0 && n.novo === 0 && n.backlog === 0 && !/·/.test(n.h1), JSON.stringify(n));
+
+    // 2. Corporativo: Direção primeiro, depois as áreas
+    await irPara('CORP');
+    await abrirPlano();
+    await esperar(page, "!!document.querySelector('[data-plano-trabalho]')", 20000);
+    const c = await page.evaluate(() => ({
+      opcoes: [...document.querySelectorAll('[data-plano-trabalho] option')].map((o) => o.textContent.trim()),
+      escolhida: document.querySelector('[data-plano-trabalho]').value,
+      h1: document.querySelector('#secao-projetos h1').textContent.trim(),
+      backlog: document.querySelectorAll('[data-editar-backlog]').length,
+      escopo: SecaoProjetos.plan.escopo,
+    }));
+    t(`${l} no Corporativo o seletor traz a Direção primeiro e as seis áreas`,
+      /^Direção e Diretoria/.test(c.opcoes[0]) && c.opcoes.length >= 7 && ['Ambiental', 'Auditoria', 'Contabilidade', 'Controladoria', 'Financeiro', 'Logística']
+        .every((a) => c.opcoes.some((o) => o.startsWith(a))), JSON.stringify(c.opcoes));
+    t(`${l} abre no plano da Direção (o de sempre), sem backlog`, c.escolhida === '' && c.escopo === 'CORPORATIVO' && c.backlog === 0
+      && c.h1 === 'Plano de ação — Corporativo', JSON.stringify(c));
+
+    // 3. A Controladoria: fila do backlog
+    await page.evaluate(() => {
+      const s = document.querySelector('[data-plano-trabalho]');
+      s.value = [...s.options].find((o) => o.textContent.startsWith('Controladoria')).value;
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await esperar(page, "SecaoProjetos.plan && SecaoProjetos.plan.escopo === 'AREA' && !!document.querySelector('[data-novo-backlog]')", 40000);
+    const a = await page.evaluate(() => ({
+      h1: document.querySelector('#secao-projetos h1').textContent.trim(),
+      itens: document.querySelectorAll('.ideia-acao [data-virar-acao^="b"]').length,
+      selos: [...document.querySelectorAll('.ideia-acao .badge')].map((x) => x.textContent.trim()).filter((x) => /^Backlog/.test(x)).length,
+      editar: document.querySelectorAll('[data-editar-backlog]').length,
+      tirar: document.querySelectorAll('[data-tirar-fila^="b"]').length,
+      primeira: document.querySelector('.ideia-acao .badge')?.textContent.trim(),
+    }));
+    t(`${l} a área mostra o backlog como fila de plano de ação, com selo, editar, transformar e ×`,
+      a.h1 === 'Plano de ação — Corporativo · Controladoria' && a.itens >= 6 && a.selos === a.itens && a.editar === a.itens
+        && a.tirar === a.itens && a.primeira === 'Alta', JSON.stringify(a));
+
+    // 4. "+ Novo item" abre o formulário; o "transformar" abre o da ação com o item
+    await page.click('[data-novo-backlog]');
+    t(`${l} "+ Novo item no backlog" abre o formulário (texto e prioridade)`,
+      await esperar(page, "!!document.getElementById('campo-texto') && !!document.getElementById('campo-prioridade')", 15000));
+    await fecharModal(page);
+    await page.evaluate(() => document.querySelector('[data-virar-acao^="b"]').click());
+    const abriu = await esperar(page, "!!document.getElementById('campo-o_que') && !!document.getElementById('campo-destino')", 15000);
+    const texto = await page.evaluate(() => document.getElementById('campo-o_que')?.value || '');
+    t(`${l} "Transformar em ação" abre o formulário da ação já com o texto do item`, abriu && texto.length > 10, texto.slice(0, 60));
+    await fecharModal(page);
+
+    // 5. A escolha fica guardada; voltar à Direção tira o backlog
+    const guardada = await page.evaluate(() => localStorage.getItem('pe_plano_area'));
+    t(`${l} a área escolhida fica lembrada no navegador`, !!guardada && guardada !== '');
+    await page.evaluate(() => {
+      const s = document.querySelector('[data-plano-trabalho]');
+      s.value = '';
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await esperar(page, "SecaoProjetos.plan && SecaoProjetos.plan.escopo === 'CORPORATIVO' && !document.querySelector('[data-novo-backlog]')", 40000);
+    t(`${l} de volta à Direção, o backlog some e o plano é o de sempre`,
+      await page.evaluate(() => document.querySelectorAll('[data-editar-backlog]').length === 0
+        && document.querySelector('#secao-projetos h1').textContent.trim() === 'Plano de ação — Corporativo'));
+
+    // 6. Configurações: o cartão das áreas
+    await page.evaluate(() => App.mostrarSecao('cadastros'));
+    await esperar(page, "[...document.querySelectorAll('a,button')].some((x) => x.textContent.trim() === 'Configurações')", 20000);
+    await page.evaluate(() => [...document.querySelectorAll('a,button')].find((x) => x.textContent.trim() === 'Configurações').click());
+    await esperar(page, "!!document.querySelector('#cfg-areas-internas tbody tr[data-area]')", 20000);
+    const cfg = await page.evaluate(() => ({ linhas: document.querySelectorAll('#cfg-areas-internas tbody tr[data-area]').length,
+      nova: !!document.querySelector('#cfg-areas-internas [data-area-nova] input[name=nome]') }));
+    t(`${l} Cadastros › Configurações lista as áreas e deixa cadastrar outras`, cfg.linhas >= 6 && cfg.nova, JSON.stringify(cfg));
+  } finally {
+    await page.evaluate((lg) => {
+      try {
+        if (lg.neg === null) localStorage.removeItem('pe_negocio'); else localStorage.setItem('pe_negocio', lg.neg);
+        if (lg.area === null) localStorage.removeItem('pe_plano_area'); else localStorage.setItem('pe_plano_area', lg.area);
+      } catch { /* sem armazenamento */ }
+    }, lugar);
+    await fecharModal(page).catch(() => {});
+  }
+}
+
+/**
  * Distribuição da meta por regional (Agro, provisório; cliente, 2026-12-03). Controle PARALELO:
  * a prova confere que a sugestão fecha a meta, que valor, % e reduzida gravam, que as filiais
  * mudam de regional — e que a Projeção da Agropecuária fica idêntica do começo ao fim.
@@ -13075,6 +13187,7 @@ async function provasApontamentoDesafio(page) {
   await provasAdmHistorico(page);
   await provasBloqueioLancamento(page);
   await provasDistribuicaoRegional(page);
+  await provasAreasInternas(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');

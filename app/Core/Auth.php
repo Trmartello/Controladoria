@@ -101,6 +101,14 @@ class Auth
             }
             return $plan;
         }
+        // O plano de uma ÁREA INTERNA: quem vê tudo, ou quem foi ligado à área. Ramo à parte e ANTES do dos
+        // negócios, que fica como era — nenhum perfil ganha nem perde acesso a um negócio por causa disto.
+        if ($plan['escopo'] === 'AREA') {
+            if (!\App\Services\AreasInternas::podeVer($u, (int)$plan['area_interna_id'])) {
+                Json::erro('Sem acesso a esta área.', 403);
+            }
+            return $plan;
+        }
         $escopo = self::escopoNegocios($u);
         if ($escopo !== null && !in_array((int)$plan['negocio_id'], $escopo, true)) {
             Json::erro('Sem acesso a este negócio.', 403);

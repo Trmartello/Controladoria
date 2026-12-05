@@ -2437,6 +2437,14 @@ body.arrastando-ficha .fp-menu { pointer-events: none; }
    inteira e o campo estica no que sobrar — campo minúsculo é o que torna a
    pesquisa bonita no papel e inutilizável no dedo. */
 .filtro-acoes [data-filtro-texto] { width: 11rem; }
+/* Seletor «Plano de trabalho» (áreas internas): só aparece no Corporativo. Largura fixa para não empurrar os
+   botões de nível; no celular toma a linha inteira. */
+.seletor-plano-trabalho select { width: 17rem; max-width: 100%; }
+@media (max-width: 767.98px) {
+  /* O rótulo vai ACIMA do campo: ao lado, sobravam ~160px e o nome da área era cortado. */
+  .seletor-plano-trabalho { flex: 1 1 100%; width: 100%; min-width: 0; flex-direction: column; align-items: stretch !important; gap: .1rem !important; }
+  .seletor-plano-trabalho select { width: 100%; min-width: 0; }
+}
 /* O filtro de PESSOA é mais estreito que o de palavra: nele se digita um nome
    ou se escolhe da lista, não uma frase. Cada rem no cabeçalho fixo é tela
    roubada da lista o tempo todo. */

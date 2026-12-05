@@ -207,7 +207,9 @@ if ($metodo !== 'GET' && !$semCsrf) {
     Auth::validarCsrf();
 }
 
+use App\Controllers\AreaInternaController;
 use App\Controllers\AuthController;
+use App\Controllers\BacklogController;
 use App\Controllers\BloqueioController;
 use App\Controllers\CascataController;
 use App\Controllers\QuizController;
@@ -548,6 +550,18 @@ try {
         case $rota === 'POST /api/regional/valor':  (new RegionalController())->gravarValor(); break;
         case $rota === 'POST /api/regional/restaurar': (new RegionalController())->restaurar(); break;
         case $rota === 'POST /api/regional/filiais': (new RegionalController())->gravarFiliais(); break;
+        // Áreas internas do Corporativo e o backlog de cada uma (2026-12-05) — aditivo, só do Plano de ação.
+        case $rota === 'GET /api/areas':            (new AreaInternaController())->listar(); break;
+        case $rota === 'GET /api/areas/cadastro':   (new AreaInternaController())->cadastro(); break;
+        case $rota === 'POST /api/areas':           (new AreaInternaController())->criar(); break;
+        case (bool)preg_match('#^POST /api/areas/(\d+)$#', $rota, $m):
+            (new AreaInternaController())->atualizar((int)$m[1]); break;
+        case $rota === 'GET /api/backlog/aguardando-acao': (new BacklogController())->aguardandoAcao(); break;
+        case $rota === 'POST /api/backlog':         (new BacklogController())->criar(); break;
+        case (bool)preg_match('#^POST /api/backlog/(\d+)$#', $rota, $m):
+            (new BacklogController())->atualizar((int)$m[1]); break;
+        case (bool)preg_match('#^POST /api/backlog/(\d+)/retirar$#', $rota, $m):
+            (new BacklogController())->retirar((int)$m[1]); break;
         case $rota === 'GET /api/relatorio':        (new RelatorioController())->relatorio(); break;
         case $rota === 'GET /api/relatorio/exportar': (new RelatorioController())->exportar(); break;
         case $rota === 'GET /api/relatorio/acoes-sem-responsavel': (new RelatorioController())->acoesSemResponsavel(); break;

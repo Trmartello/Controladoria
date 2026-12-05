@@ -35,6 +35,7 @@ class UsuarioController
                 fn($l) => (int)$l['negocio_id'],
                 Database::todos('SELECT negocio_id FROM usuario_negocio WHERE usuario_id = ?', [$u['id']])
             );
+            $u['areas'] = \App\Services\AreasInternas::doUsuario((int)$u['id']);
             // O ✕ da tela só aparece em quem PODE ser excluído — mesma regra do
             // cadastro de negócios. Aqui "não pode" é só o que transferência
             // nenhuma resolve (você mesmo, o último administrador ativo); ter
@@ -56,6 +57,18 @@ class UsuarioController
     {
         $planId = (int)($_GET['planejamento_id'] ?? 0);
         $plan = Auth::exigirAcessoPlanejamento($planId);
+        if ($plan['escopo'] === 'AREA') {
+            // O plano de uma área: quem vê tudo e quem foi ligado à área (ramo à parte; o dos negócios não muda).
+            $nomes = Database::todos(
+                "SELECT DISTINCT u.nome FROM usuario u
+                 LEFT JOIN usuario_area ua ON ua.usuario_id = u.id AND ua.area_interna_id = ?
+                 WHERE u.ativo = 1
+                   AND (u.perfil IN ('ADMIN', 'CONTROLADORIA', 'DIRECAO') OR ua.area_interna_id IS NOT NULL)
+                 ORDER BY u.nome",
+                [(int)$plan['area_interna_id']]
+            );
+            Json::ok(array_map(fn($l) => $l['nome'], $nomes));
+        }
         $negocioId = $plan['negocio_id'] !== null ? (int)$plan['negocio_id'] : 0;
         $nomes = Database::todos(
             "SELECT DISTINCT u.nome
@@ -148,6 +161,17 @@ class UsuarioController
                 'INSERT INTO usuario_negocio (usuario_id, negocio_id) VALUES (?, ?)',
                 [$id, $negocioId]
             );
+        }
+        // Vínculos usuário × ÁREA INTERNA. Só quando a chave vem no corpo: um cliente que não a conhece (ou
+        // um salvar que só muda o nome) não pode apagar os vínculos de área sem querer.
+        if (array_key_exists('areas', $d)) {
+            $areas = array_values(array_unique(array_map('intval', (array)$d['areas'])));
+            Database::executar('DELETE FROM usuario_area WHERE usuario_id = ?', [$id]);
+            foreach ($areas as $areaId) {
+                if (Database::um('SELECT id FROM area_interna WHERE id = ?', [$areaId])) {
+                    Database::executar('INSERT INTO usuario_area (usuario_id, area_interna_id) VALUES (?, ?)', [$id, $areaId]);
+                }
+            }
         }
         Json::ok(['id' => $id]);
     }
