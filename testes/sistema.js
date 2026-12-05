@@ -12694,18 +12694,23 @@ async function provasAreasInternas(page) {
     e.value = v;
     e.dispatchEvent(new Event('change', { bubbles: true }));
   }, valor);
-  const abrirPlano = async () => {
+  // `mostrarSecao` repinta de forma assíncrona e a tela anterior continua no documento até lá: esperar por
+  // um seletor genérico leria a tela VELHA. Quem diz que a nova chegou é o título — o de um negócio nunca
+  // tem "Corporativo"; o do Corporativo sempre tem.
+  const abrirPlano = async (corporativo) => {
     await page.evaluate(() => App.mostrarSecao('projetos'));
-    await esperar(page, "!!document.querySelector('#secao-projetos h1') && !document.querySelector('#secao-projetos .alert')", 40000);
-    await esperar(page, "SecaoProjetos.plan && !!document.querySelector('#secao-projetos [data-modo]')", 40000);
+    await esperar(page, `(() => { const h = document.querySelector('#secao-projetos h1');
+      return !!h && ${corporativo ? '' : '!'}/Corporativo/.test(h.textContent) && !document.querySelector('#secao-projetos .alert')
+        && !!document.querySelector('#secao-projetos [data-modo]') && !!SecaoProjetos.plan; })()`, 40000);
   };
+  const original = await page.evaluate(() => document.querySelector('#sel-negocio').value);
   try {
     // 1. Negócio: nada novo na tela
     await page.evaluate(() => localStorage.removeItem('pe_plano_area'));
     await esperar(page, "document.querySelectorAll('#sel-negocio option').length > 2", 30000);
     const negocio = await page.evaluate(() => [...document.querySelector('#sel-negocio').options].find((o) => o.value !== 'CORP').value);
     await irPara(negocio);
-    await abrirPlano();
+    await abrirPlano(false);
     const n = await page.evaluate(() => ({ seletor: document.querySelectorAll('[data-plano-trabalho]').length,
       novo: document.querySelectorAll('[data-novo-backlog]').length, backlog: document.querySelectorAll('[data-editar-backlog]').length,
       h1: document.querySelector('#secao-projetos h1').textContent.trim() }));
@@ -12714,7 +12719,7 @@ async function provasAreasInternas(page) {
 
     // 2. Corporativo: Direção primeiro, depois as áreas
     await irPara('CORP');
-    await abrirPlano();
+    await abrirPlano(true);
     await esperar(page, "!!document.querySelector('[data-plano-trabalho]')", 20000);
     const c = await page.evaluate(() => ({
       opcoes: [...document.querySelectorAll('[data-plano-trabalho] option')].map((o) => o.textContent.trim()),
@@ -12781,6 +12786,8 @@ async function provasAreasInternas(page) {
       nova: !!document.querySelector('#cfg-areas-internas [data-area-nova] input[name=nome]') }));
     t(`${l} Cadastros › Configurações lista as áreas e deixa cadastrar outras`, cfg.linhas >= 6 && cfg.nova, JSON.stringify(cfg));
   } finally {
+    // O contexto volta ao que era (a bateria abre no Corporativo): as provas seguintes não herdam o meu.
+    await irPara(original).catch(() => {});
     await page.evaluate((lg) => {
       try {
         if (lg.neg === null) localStorage.removeItem('pe_negocio'); else localStorage.setItem('pe_negocio', lg.neg);

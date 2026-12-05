@@ -1923,6 +1923,10 @@ const SecaoProjetos = {
         data-nivel="${valor}" title="${Modal.esc(dica)}"
         aria-pressed="${nivel === valor}">${rotulo}</button>`;
     el.innerHTML = `
+      <!-- O seletor «Plano de trabalho» fica FORA do cabeçalho fixo, de propósito: no celular o bloco grudado
+           já toma um terço da tela, e mais uma linha ali empurrava a pilha de projeto e frentes. Aqui ele
+           rola junto com a página e o cabeçalho abaixo continua exatamente como era. -->
+      ${this.seletorPlanoTrabalho()}
       <!-- O cabeçalho GRUDA abaixo da topbar: os três botões de nível são o
            controle que se usa lendo a lista, e rolar até o quinto projeto para
            trocar de visão obrigava a subir a página inteira de volta.
@@ -1933,7 +1937,6 @@ const SecaoProjetos = {
         <h1>Plano de ação — ${Modal.esc(App.rotuloContexto())}${this.areaId
     ? ` · ${Modal.esc(this.areas.find((a) => a.id === this.areaId)?.nome || '')}` : ''}</h1>
         <div class="d-flex gap-2 align-items-center flex-wrap">
-          ${this.seletorPlanoTrabalho()}
           ${projetos.length ? `
           <!-- Pesquisa: enxuta de propósito — mora no cabeçalho fixo, e cada
                rem aqui é tela roubada da lista o tempo todo. Palavra à
