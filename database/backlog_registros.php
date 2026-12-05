@@ -18,4 +18,6 @@ return [
         'texto' => "Desafiar as áreas ligadas à gestão do ADM a montar o plano de trabalho 2027 de cada área:\n"
             . "1. Cada área monta o seu plano de trabalho no sistema (Corporativo › Plano de trabalho da área).\n"
             . '2. Cada plano desafia os processos da área, com ações de redução das despesas pertinentes a ela.'],
+    ['id' => '2026-12-05-02', 'area' => 'Controladoria', 'ano' => 2027, 'prioridade' => 'MEDIA',
+        'texto' => 'Fazer o levantamento de custos da área de Pecuária.'],
 ];
