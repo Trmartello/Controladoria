@@ -20,4 +20,6 @@ return [
             . '2. Cada plano desafia os processos da área, com ações de redução das despesas pertinentes a ela.'],
     ['id' => '2026-12-05-02', 'area' => 'Controladoria', 'ano' => 2027, 'prioridade' => 'MEDIA',
         'texto' => 'Fazer o levantamento de custos da área de Pecuária.'],
+    ['id' => '2026-12-05-03', 'area' => 'Controladoria', 'ano' => 2027, 'prioridade' => 'ALTA',
+        'texto' => 'Desenvolver o plano de trabalho (plano de negócio) da área de Controladoria para 2027.'],
 ];
