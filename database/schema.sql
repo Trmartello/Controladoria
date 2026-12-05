@@ -76,16 +76,32 @@ CREATE TABLE IF NOT EXISTS eixo (
   ativo  TINYINT(1) NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ÁREAS INTERNAS do Corporativo (cliente, 2026-12-05): cada área administrativa (Controladoria,
+-- Auditoria, Contabilidade, Financeiro, Cobranças…) tem o seu plano de trabalho de 2027, ao lado do
+-- plano da Direção (o corporativo de sempre). Lista editável pelo ADMIN; nada aqui toca os negócios.
+CREATE TABLE IF NOT EXISTS area_interna (
+  id        INT AUTO_INCREMENT PRIMARY KEY,
+  nome      VARCHAR(120) NOT NULL,
+  ordem     SMALLINT NOT NULL DEFAULT 0,
+  ativo     TINYINT(1) NOT NULL DEFAULT 1,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_area_nome (nome)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS planejamento (
   id          INT AUTO_INCREMENT PRIMARY KEY,
   ciclo_id    INT NOT NULL,
-  escopo      ENUM('NEGOCIO','CORPORATIVO') NOT NULL DEFAULT 'NEGOCIO',
+  -- 'AREA' = o plano de uma área interna (um por ciclo e área); 'CORPORATIVO' segue sendo só o da Direção
+  escopo      ENUM('NEGOCIO','CORPORATIVO','AREA') NOT NULL DEFAULT 'NEGOCIO',
   negocio_id  INT NULL,
-  -- coluna gerada para unicidade com NULL (corporativo) — compatível MySQL 8 e MariaDB
+  area_interna_id INT NULL,
+  -- colunas geradas para unicidade com NULL (corporativo e área) — compatível MySQL 8 e MariaDB
   negocio_chave INT AS (COALESCE(negocio_id, 0)) STORED,
-  UNIQUE KEY uk_ciclo_neg (ciclo_id, escopo, negocio_chave),
+  area_chave    INT AS (COALESCE(area_interna_id, 0)) STORED,
+  UNIQUE KEY uk_ciclo_neg (ciclo_id, escopo, negocio_chave, area_chave),
   CONSTRAINT fk_plan_ciclo FOREIGN KEY (ciclo_id) REFERENCES ciclo(id),
-  CONSTRAINT fk_plan_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id)
+  CONSTRAINT fk_plan_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id),
+  CONSTRAINT fk_plan_area FOREIGN KEY (area_interna_id) REFERENCES area_interna(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS cenario_item (
@@ -1512,4 +1528,32 @@ CREATE TABLE IF NOT EXISTS dre_historico_mes (
   PRIMARY KEY (negocio_id, conta_id, ano, mes),
   CONSTRAINT fk_dhm_negocio FOREIGN KEY (negocio_id) REFERENCES negocio(id) ON DELETE CASCADE,
   CONSTRAINT fk_dhm_conta FOREIGN KEY (conta_id) REFERENCES dre_conta(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Quem enxerga e edita cada área interna (além de ADMIN, CONTROLADORIA e DIRECAO, que veem todas).
+CREATE TABLE IF NOT EXISTS usuario_area (
+  usuario_id      INT NOT NULL,
+  area_interna_id INT NOT NULL,
+  PRIMARY KEY (usuario_id, area_interna_id),
+  CONSTRAINT fk_ua_usuario FOREIGN KEY (usuario_id) REFERENCES usuario(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ua_area FOREIGN KEY (area_interna_id) REFERENCES area_interna(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- BACKLOG do plano de uma área: a fila "Aguardando plano de ação" ganha uma quinta origem (as outras são a
+-- coleta, os fatores, os cruzamentos e o cenário). Segue o desenho dessas: o vínculo com a ação fica aqui
+-- (`desdobramento_id`) e apagar a ação devolve o item à fila sozinho (ON DELETE SET NULL).
+CREATE TABLE IF NOT EXISTS backlog_item (
+  id               INT AUTO_INCREMENT PRIMARY KEY,
+  planejamento_id  INT NOT NULL,
+  texto            TEXT NOT NULL,
+  prioridade       ENUM('ALTA','MEDIA','BAIXA') NOT NULL DEFAULT 'MEDIA',
+  situacao         ENUM('NA_FILA','RETIRADO') NOT NULL DEFAULT 'NA_FILA',
+  desdobramento_id INT NULL,
+  criado_por       INT NULL,
+  criado_em        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  retirado_por     INT NULL,
+  retirado_em      DATETIME NULL,
+  KEY idx_bl_plano (planejamento_id, situacao),
+  CONSTRAINT fk_bl_plano FOREIGN KEY (planejamento_id) REFERENCES planejamento(id) ON DELETE CASCADE,
+  CONSTRAINT fk_bl_desd FOREIGN KEY (desdobramento_id) REFERENCES desdobramento(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

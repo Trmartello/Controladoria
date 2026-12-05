@@ -102,6 +102,11 @@ const STATUS_INICIATIVA = {
 const origensFator = () => Object.keys(Diag.ROTULO_ETAPA || {});
 
 const SecaoProjetos = {
+  // Plano de trabalho escolhido dentro do Corporativo (id da área; vazio = Direção). Lembrado no navegador,
+  // como o negócio e a seção — e só vale se a área ainda estiver na lista de quem abre a tela.
+  LUGAR_AREA: 'pe_plano_area',
+  areas: [],
+  areaId: null,
   plan: null,
   cascata: null,
   responsaveis: [],
@@ -1729,9 +1734,26 @@ const SecaoProjetos = {
       el.innerHTML = '<div class="alert alert-info">Selecione o ciclo e o negócio no menu ☰.</div>';
       return;
     }
-    this.plan = await App.planejamento();
+    // PLANO DE TRABALHO (áreas internas, 2026-12-05): só no Corporativo há mais de um plano — o da Direção
+    // (o de sempre) e o de cada área. Nos negócios nada disso existe: a tela é a mesma de antes.
+    this.areas = [];
+    this.areaId = null;
+    if (App.contexto.corporativo) {
+      this.areas = (await App.api(`/api/areas?ciclo_id=${App.contexto.cicloId}`).catch(() => ({ areas: [] }))).areas || [];
+      const salva = Number(App.lugarGuardado(this.LUGAR_AREA)) || null;
+      const vale = (id) => this.areas.some((a) => a.id === id);
+      if (salva && vale(salva)) this.areaId = salva;
+      // Quem não vê a Direção só tem as áreas: abre na primeira delas.
+      if (!this.areaId && !App.sessao.veTudo && this.areas.length) this.areaId = this.areas[0].id;
+    }
+    if (this.areaId) {
+      this.plan = (await App.api(`/api/contexto?ciclo_id=${App.contexto.cicloId}&escopo=AREA&area_id=${this.areaId}`)).planejamento;
+      App.planAtual = this.plan;
+    } else {
+      this.plan = await App.planejamento();
+    }
     const [projetos, cascata, responsaveis, ideiasAcao, fatoresAcao, cruzamentosAcao,
-      cenarioAcao] = await Promise.all([
+      cenarioAcao, backlogAcao] = await Promise.all([
       App.api(`/api/projetos?planejamento_id=${this.plan.id}`),
       App.api(`/api/cascata?planejamento_id=${this.plan.id}`),
       App.api(`/api/responsaveis?planejamento_id=${this.plan.id}`),
@@ -1739,6 +1761,8 @@ const SecaoProjetos = {
       App.api(`/api/fatores/aguardando-acao?planejamento_id=${this.plan.id}`).catch(() => []),
       App.api(`/api/cruzamentos/aguardando-acao?planejamento_id=${this.plan.id}`).catch(() => []),
       App.api(`/api/cenario/aguardando-acao?planejamento_id=${this.plan.id}`).catch(() => []),
+      // Quinta origem: o backlog da área (vazio fora dos planos de área)
+      this.areaId ? App.api(`/api/backlog/aguardando-acao?planejamento_id=${this.plan.id}`).catch(() => []) : [],
     ]);
     // Uma fila só: a origem muda o selo e o campo que fecha o vínculo, não o
     // lugar onde a pendência aparece. Duas listas separadas fariam quem
@@ -1752,6 +1776,7 @@ const SecaoProjetos = {
       // separado, e sem o prefixo dois registros diferentes disputariam a
       // mesma linha da fila — o "Virar ação" abriria a pendência errada.
       ...cenarioAcao.map((c) => ({ ...c, chave: `n${c.id}` })),
+      ...backlogAcao.map((b) => ({ ...b, chave: `b${b.id}` })),
     ];
     this.cascata = cascata;
     this.responsaveis = responsaveis;
@@ -1898,6 +1923,10 @@ const SecaoProjetos = {
         data-nivel="${valor}" title="${Modal.esc(dica)}"
         aria-pressed="${nivel === valor}">${rotulo}</button>`;
     el.innerHTML = `
+      <!-- O seletor «Plano de trabalho» fica FORA do cabeçalho fixo, de propósito: no celular o bloco grudado
+           já toma um terço da tela, e mais uma linha ali empurrava a pilha de projeto e frentes. Aqui ele
+           rola junto com a página e o cabeçalho abaixo continua exatamente como era. -->
+      ${this.seletorPlanoTrabalho()}
       <!-- O cabeçalho GRUDA abaixo da topbar: os três botões de nível são o
            controle que se usa lendo a lista, e rolar até o quinto projeto para
            trocar de visão obrigava a subir a página inteira de volta.
@@ -1905,7 +1934,8 @@ const SecaoProjetos = {
            se lê uma vez, e grudado custaria uma faixa de tela em toda rolagem,
            para sempre. Quem precisa dele está no começo, onde ele está. -->
       <div class="cabecalho-projetos d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <h1>Plano de ação — ${Modal.esc(App.rotuloContexto())}</h1>
+        <h1>Plano de ação — ${Modal.esc(App.rotuloContexto())}${this.areaId
+    ? ` · ${Modal.esc(this.areas.find((a) => a.id === this.areaId)?.nome || '')}` : ''}</h1>
         <div class="d-flex gap-2 align-items-center flex-wrap">
           ${projetos.length ? `
           <!-- Pesquisa: enxuta de propósito — mora no cabeçalho fixo, e cada
@@ -2030,6 +2060,14 @@ const SecaoProjetos = {
       const p = pendentes.find((x) => x.chave === b.dataset.tirarFila);
       this.tirarDaFila(b.dataset.tirarFila, p ? (p.texto_tratado || p.texto) : '');
     }));
+
+    el.querySelector('[data-plano-trabalho]')?.addEventListener('change', (ev) => {
+      App.guardarLugar(this.LUGAR_AREA, ev.target.value);
+      this.carregar();
+    });
+    el.querySelectorAll('[data-editar-backlog]').forEach((b) => b.addEventListener('click', () =>
+      this.modalBacklog(pendentes.find((p) => p.chave === b.dataset.editarBacklog))));
+    el.querySelector('[data-novo-backlog]')?.addEventListener('click', () => this.modalBacklog(null));
 
     el.querySelectorAll('[data-modo]').forEach((b) =>
       b.addEventListener('click', () => this.trocarModo(b.dataset.modo)));
@@ -2689,16 +2727,60 @@ const SecaoProjetos = {
     return this.categoriaDoFator(origem, categoria).cor;
   },
 
+  /**
+   * O seletor «Plano de trabalho» (áreas internas, cliente 2026-12-05). Só existe no Corporativo — nos
+   * negócios devolve vazio e a tela fica como sempre foi. Primeiro vem a Direção (o plano corporativo de
+   * sempre, só para quem a vê), depois cada área com o tanto de itens esperando no backlog.
+   */
+  seletorPlanoTrabalho() {
+    if (!App.contexto.corporativo || !this.areas.length) return '';
+    const direcao = App.sessao.veTudo
+      ? `<option value="" ${this.areaId ? '' : 'selected'}>Direção e Diretoria — plano corporativo</option>` : '';
+    const opcoes = this.areas.map((a) => `<option value="${a.id}" ${a.id === this.areaId ? 'selected' : ''}>${
+      Modal.esc(a.nome)}${a.backlog ? ` · ${a.backlog} no backlog` : ''}</option>`).join('');
+    return `<label class="d-flex gap-2 align-items-center small mb-0 seletor-plano-trabalho">
+      <span class="text-muted text-nowrap">Plano de trabalho</span>
+      <select class="form-select form-select-sm" data-plano-trabalho
+        aria-label="Plano de trabalho do Corporativo: Direção ou uma área interna">${direcao}${opcoes}</select>
+    </label>`;
+  },
+
+  /** Novo item do backlog da área, ou a edição de um que está na fila (texto e prioridade). */
+  modalBacklog(item) {
+    if (!this.areaId) return;
+    Modal.abrir({
+      titulo: item ? 'Editar item do backlog' : 'Novo item no backlog',
+      url: item ? `/api/backlog/${item.id}` : '/api/backlog',
+      valores: { planejamento_id: this.plan.id, texto: item?.texto || '', prioridade: item?.prioridade || 'MEDIA' },
+      campos: [
+        { nome: 'planejamento_id', rotulo: '', tipo: 'hidden' },
+        { nome: 'texto', rotulo: 'O que precisa ser feito', tipo: 'textarea', linhas: 4, obrigatorio: true,
+          ajuda: 'Escreva como uma pendência da área; depois ela vira ação do plano.' },
+        { nome: 'prioridade', rotulo: 'Prioridade', tipo: 'select', opcoes: [
+          { valor: 'ALTA', rotulo: 'Alta' }, { valor: 'MEDIA', rotulo: 'Média' }, { valor: 'BAIXA', rotulo: 'Baixa' }] },
+      ],
+    });
+  },
+
   // Pendências encaminhadas ao plano de ação e ainda sem ação criada: ideias da
   // coleta, fatores do PESTEL/Porter/SWOT, cruzamentos (TOWS) e itens da Análise
   // de Cenário, na mesma fila. O selo diz de onde cada uma veio.
   cartaoIdeiasAcao(pendentes) {
-    if (!pendentes || !pendentes.length) return '';
+    // No plano de uma área o cartão fica mesmo com a fila vazia: é dele o "+ Novo item no backlog".
+    if ((!pendentes || !pendentes.length) && !this.areaId) return '';
     const podeConverter = App.podeEditar();
     // Quatro origens, um selo cada. O do cruzamento mostra o BLOCO (atacar,
     // defender…), que é o que diz de que leitura da SWOT a estratégia nasceu —
     // o rótulo do par já vai no texto.
     const selo = (p) => {
+      // O backlog mostra a PRIORIDADE no selo — é ela que ordena a fila dele.
+      if (p.origem === 'BACKLOG') {
+        const cor = { ALTA: 'text-bg-danger', MEDIA: 'text-bg-warning', BAIXA: 'text-bg-secondary' }[p.prioridade] || 'text-bg-light';
+        const nome = this.areas.find((a) => a.id === this.areaId)?.nome || '';
+        return `<span class="badge ${cor}" title="Prioridade ${Modal.esc(p.prioridade)}">${
+          { ALTA: 'Alta', MEDIA: 'Média', BAIXA: 'Baixa' }[p.prioridade] || ''}</span>
+          <span class="badge text-bg-light border" title="Backlog da área">Backlog · ${Modal.esc(nome)}</span>`;
+      }
       if (p.origem === 'TOWS') {
         const b = SecaoCruzamentos.bloco(p.categoria);
         return `<span class="badge text-bg-light border" title="Cruzamento da SWOT · ${
@@ -2742,6 +2824,8 @@ const SecaoProjetos = {
           <span class="text-muted">${p.votos ? ` · ★ ${p.votos}` : ''}</span></span>
         <span class="ms-auto d-flex align-items-center gap-2 flex-shrink-0 acoes-pendencia">
           ${selo(p)}
+          ${podeConverter && p.origem === 'BACKLOG' ? `<button class="btn btn-sm btn-outline-secondary"
+            data-editar-backlog="${p.chave}" title="Editar o texto e a prioridade" aria-label="Editar item do backlog">✎</button>` : ''}
           ${podeConverter ? `<button class="btn btn-sm btn-verde"
             data-virar-acao="${p.chave}">Transformar em ação</button>
           <button class="btn btn-sm btn-outline-danger" data-tirar-fila="${p.chave}"
@@ -2750,9 +2834,14 @@ const SecaoProjetos = {
         </span>
       </div>`).join('');
     return `<div class="card mb-3 card-ideias-acao"><div class="card-body py-2 px-3">
-      <div class="rotulo-secao">Aguardando plano de ação (${pendentes.length})</div>
-      <div class="small text-muted mb-2">Vindas da coleta, da SWOT e dos cruzamentos — atribua cada uma a uma iniciativa para virar ação, ou tire da fila (×) o que não vai virar.</div>
-      ${linhas}
+      <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+        <div class="rotulo-secao">Aguardando plano de ação (${pendentes.length})</div>
+        ${this.areaId && podeConverter ? '<button class="btn btn-sm btn-outline-success" data-novo-backlog>+ Novo item no backlog</button>' : ''}
+      </div>
+      <div class="small text-muted mb-2">${this.areaId
+    ? 'O backlog desta área — atribua cada item a uma iniciativa para virar ação, ou tire da fila (×) o que não vai virar.'
+    : 'Vindas da coleta, da SWOT e dos cruzamentos — atribua cada uma a uma iniciativa para virar ação, ou tire da fila (×) o que não vai virar.'}</div>
+      ${linhas || '<div class="small text-muted py-2">Nenhum item aguardando. Use «+ Novo item no backlog» para registrar a próxima pendência da área.</div>'}
     </div></div>`;
   },
 
@@ -2772,12 +2861,15 @@ const SecaoProjetos = {
       f: [`/api/fatores/${id}/plano-acao`, { marcar: false }],
       x: [`/api/cruzamentos/${id}/plano-acao`, { marcar: false }],
       n: [`/api/cenario/${id}/plano-acao`, { marcar: false }],
+      b: [`/api/backlog/${id}/retirar`, {}],
     }[chave[0]];
     if (!rota) return;
     const resumo = (texto || '').length > 90 ? `${texto.slice(0, 90)}…` : texto;
     if (!confirm(`Tirar «${resumo}» da fila de plano de ação?\n\n`
-      + 'O registro continua na análise de origem (a ideia volta à matriz da Coleta); '
-      + 'só deixa de aguardar uma ação.')) return;
+      + (chave[0] === 'b'
+        ? 'O item continua registrado no backlog da área (como retirado); só deixa de aguardar uma ação.'
+        : 'O registro continua na análise de origem (a ideia volta à matriz da Coleta); '
+          + 'só deixa de aguardar uma ação.'))) return;
     try {
       await App.api(rota[0], { planejamento_id: this.plan.id, ...rota[1] });
     } catch (e) {
@@ -2797,10 +2889,11 @@ const SecaoProjetos = {
     const deFator = origensFator().includes(ideia.origem);
     const doCruzamento = ideia.origem === 'TOWS';
     const doCenario = ideia.origem === 'CENARIO';
+    const doBacklog = ideia.origem === 'BACKLOG';
     // O campo que fecha o vínculo, um por origem. Mandar mais de um faria o
     // servidor fechar um vínculo que ninguém pediu.
     const campoOrigem = doCruzamento ? 'cruzamento_id'
-      : (deFator ? 'fator_id' : (doCenario ? 'cenario_item_id' : 'coleta_item_id'));
+      : (deFator ? 'fator_id' : (doCenario ? 'cenario_item_id' : (doBacklog ? 'backlog_item_id' : 'coleta_item_id')));
     const blocoCruz = doCruzamento ? SecaoCruzamentos.bloco(ideia.categoria) : null;
     const tipoCen = doCenario ? SecaoCenario.TIPOS[ideia.categoria] : null;
 
@@ -2837,6 +2930,13 @@ const SecaoProjetos = {
         pergunta: 'Onde este item vira ação?',
         barra: { cor: tipoCen?.cor || '#007a45', titulo: tipoCen?.rotulo || ideia.categoria || '' },
       },
+      BACKLOG: {
+        titulo: 'Transformar item do backlog em ação',
+        rotulo: 'Item do backlog',
+        pergunta: 'Onde este item vira ação?',
+        barra: { cor: { ALTA: '#b3261e', MEDIA: '#b08d4f', BAIXA: '#6c757d' }[ideia.prioridade] || '#007a45',
+          titulo: `Prioridade ${{ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' }[ideia.prioridade] || ''}` },
+      },
       COLETA: {
         titulo: 'Transformar ideia em ação',
         rotulo: 'Ideia da coleta',
@@ -2844,7 +2944,7 @@ const SecaoProjetos = {
         barra: { cor: '#5a3e2b', titulo: ideia.autor },
       },
     };
-    const fala = falas[doCruzamento ? 'TOWS' : (deFator ? 'FATOR' : (doCenario ? 'CENARIO' : 'COLETA'))];
+    const fala = falas[doCruzamento ? 'TOWS' : (deFator ? 'FATOR' : (doCenario ? 'CENARIO' : (doBacklog ? 'BACKLOG' : 'COLETA')))];
     const projetos = this.projetos || [];
     const comIniciativas = projetos.filter((p) => (p.iniciativas || []).length);
 

@@ -351,7 +351,10 @@ class Avisos
            AND (u.perfil IN ('ADMIN', 'CONTROLADORIA', 'DIRECAO')
                 OR (pl.escopo <> 'CORPORATIVO' AND EXISTS (
                       SELECT 1 FROM usuario_negocio un
-                      WHERE un.usuario_id = u.id AND un.negocio_id = pl.negocio_id)))
+                      WHERE un.usuario_id = u.id AND un.negocio_id = pl.negocio_id))
+                OR (pl.escopo = 'AREA' AND EXISTS (
+                      SELECT 1 FROM usuario_area ua
+                      WHERE ua.usuario_id = u.id AND ua.area_interna_id = pl.area_interna_id)))
          ORDER BY d.data_fim, d.prioridade = 'ALTA' DESC";
 
     /**

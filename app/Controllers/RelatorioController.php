@@ -292,7 +292,8 @@ class RelatorioController
             Json::erro('Só administradores veem esta lista.', 403);
         }
         $linhas = Database::todos(
-            "SELECT COALESCE(CONCAT(n.cod_negocio, ' - ', n.nome), 'Corporativo') AS negocio,
+            "SELECT COALESCE(CONCAT(n.cod_negocio, ' - ', n.nome),
+                             CASE WHEN pl.escopo = 'AREA' THEN CONCAT('Corporativo · ', ai.nome) END, 'Corporativo') AS negocio,
                     c.nome AS ciclo, p.titulo AS projeto, i.titulo AS frente, d.o_que AS acao,
                     NULLIF(TRIM(d.quem), '') AS quem_digitado, d.status, d.data_fim
                FROM desdobramento d
@@ -300,6 +301,7 @@ class RelatorioController
                JOIN planejamento pl ON pl.id = p.planejamento_id
                JOIN ciclo c ON c.id = pl.ciclo_id
                LEFT JOIN negocio n ON n.id = pl.negocio_id
+               LEFT JOIN area_interna ai ON ai.id = pl.area_interna_id
                LEFT JOIN iniciativa i ON i.id = d.iniciativa_id
                LEFT JOIN usuario u ON u.id = d.quem_usuario_id
               WHERE u.id IS NULL

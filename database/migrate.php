@@ -1886,6 +1886,45 @@ if (tabelaExiste($pdo, 'carga_conteudo') && !App\Services\CargaConteudo::jaAplic
     echo "migrate: {$a['chave']} — {$r['gravadas']} filial(is) nas regionais" . ($r['ignoradas'] ? '; fora da Agro ou excluídas: ' . implode(', ', $r['ignoradas']) : '') . ".\n";
 }
 
+// ÁREAS INTERNAS do Corporativo (2026-12-05): cada área administrativa tem o seu plano de trabalho, ao lado
+// do plano da Direção (o corporativo de sempre). Aditivo: o escopo `AREA` é novo, e nada que filtra
+// `CORPORATIVO` ou `NEGOCIO` passa a enxergar as áreas. O `schema.sql` já criou `area_interna`,
+// `usuario_area` e `backlog_item`; aqui entram as peças de `planejamento`, que o CREATE IF NOT EXISTS
+// não alcança numa base existente.
+$tipoEscopo = (string)$pdo->query(
+    "SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'planejamento' AND COLUMN_NAME = 'escopo'"
+)->fetchColumn();
+if (!str_contains($tipoEscopo, "'AREA'")) {
+    $pdo->exec("ALTER TABLE planejamento MODIFY escopo ENUM('NEGOCIO','CORPORATIVO','AREA') NOT NULL DEFAULT 'NEGOCIO'");
+    echo "migrate: planejamento.escopo passou a aceitar 'AREA'.\n";
+}
+garantirColuna($pdo, 'planejamento', 'area_interna_id',
+    'ALTER TABLE planejamento ADD COLUMN area_interna_id INT NULL AFTER negocio_id');
+garantirColuna($pdo, 'planejamento', 'area_chave',
+    'ALTER TABLE planejamento ADD COLUMN area_chave INT AS (COALESCE(area_interna_id, 0)) STORED');
+garantirFk($pdo, 'planejamento', 'fk_plan_area',
+    'ALTER TABLE planejamento ADD CONSTRAINT fk_plan_area FOREIGN KEY (area_interna_id) REFERENCES area_interna(id)');
+// A chave única passa a incluir a área: sem isso, duas áreas do mesmo ciclo colidiriam em (ciclo, 'AREA', 0).
+// DROP e ADD no MESMO comando: o índice sustenta a chave estrangeira do ciclo e não pode ficar sem substituto.
+if (!indiceTemColuna($pdo, 'planejamento', 'uk_ciclo_neg', 'area_chave')) {
+    $pdo->exec('ALTER TABLE planejamento DROP INDEX uk_ciclo_neg,
+                ADD UNIQUE KEY uk_ciclo_neg (ciclo_id, escopo, negocio_chave, area_chave)');
+    echo "migrate: planejamento.uk_ciclo_neg passou a incluir a área.\n";
+}
+require_once __DIR__ . '/../app/Core/Auth.php';
+require_once __DIR__ . '/../app/Services/AreasInternas.php';
+$a = require __DIR__ . '/areas_internas_2027.php';
+if (tabelaExiste($pdo, 'carga_conteudo') && !App\Services\CargaConteudo::jaAplicada($pdo, $a['chave'])) {
+    $r = App\Services\AreasInternas::carregar($pdo, $a);
+    if ($r['ciclo']) {
+        App\Services\CargaConteudo::marcar($pdo, $a['chave'], "Áreas internas: {$r['areas']} área(s), {$r['itens']} item(ns) de backlog");
+        echo "migrate: {$a['chave']} — {$r['areas']} área(s) e {$r['itens']} item(ns) de backlog.\n";
+    } else {
+        echo "migrate: {$a['chave']} — {$r['areas']} área(s); sem ciclo que cubra {$a['ano']}, o backlog fica para o próximo deploy.\n";
+    }
+}
+
 // O progresso das ações anda de 5 em 5 (barra, modal e servidor). Valores
 // legados fora da grade seriam "encaixados" pelo range do navegador e cada
 // salvamento gravaria outro número — normaliza uma vez; o WHERE torna o passo

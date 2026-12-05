@@ -6,6 +6,7 @@ use App\Core\Auth;
 use App\Core\Database;
 use App\Core\Json;
 use App\Core\Versao;
+use App\Services\AreasInternas;
 use App\Services\Bloqueio;
 
 class PlanejamentoController
@@ -35,7 +36,7 @@ class PlanejamentoController
             // `{}`: um ciclo em que ninguém escreveu devolveria uma lista, e a
             // tela faria `mapa[id]` num array. Funciona por acidente (dá
             // `undefined`, lido como zero) e quebra ao iterar as chaves.
-            'versoes' => (object)Versao::doCiclo($cicloId, Auth::escopoNegocios($u)),
+            'versoes' => (object)Versao::doCiclo($cicloId, Auth::escopoNegocios($u), (int)$u['id']),
             // Os cadeados viajam JUNTO com as versões porque respondem à mesma
             // pergunta — "o que está acontecendo agora?" — no mesmo relógio de
             // 4s. Uma rota própria dobraria o tráfego da consulta mais chamada
@@ -52,6 +53,19 @@ class PlanejamentoController
     {
         $u = Auth::exigirLogin();
         $cicloId   = (int)($_GET['ciclo_id'] ?? 0);
+        // O plano de uma ÁREA INTERNA do Corporativo (escopo=AREA&area_id=): resolvido à parte, e o código
+        // abaixo — que serve ao Corporativo e aos negócios — segue exatamente como era.
+        if (($_GET['escopo'] ?? '') === 'AREA') {
+            $areaId = (int)($_GET['area_id'] ?? 0);
+            if (!$cicloId || !$areaId) {
+                Json::erro('Informe o ciclo e a área.');
+            }
+            if (!AreasInternas::podeVer($u, $areaId)) {
+                Json::erro('Sem acesso a esta área.', 403);
+            }
+            $plan = AreasInternas::planejamento($cicloId, $areaId);
+            Json::ok(['planejamento' => $plan, 'checklist' => $this->checklist((int)$plan['id'], $cicloId)]);
+        }
         $corporativo = ($_GET['escopo'] ?? '') === 'CORPORATIVO';
         $negocioId = $corporativo ? null : (int)($_GET['negocio_id'] ?? 0);
 

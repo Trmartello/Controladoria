@@ -98,8 +98,11 @@ const SecaoCadastros = {
             Os demais usuários não veem nada disso, com ou sem esta opção.</div>
         </div>
       </div></div>
-      <div id="cfg-bloqueios"></div>`;
+      <div id="cfg-bloqueios"></div>
+      <div id="cfg-areas"></div>`;
     this.cartaoBloqueios(alvo.querySelector('#cfg-bloqueios'), admin);
+    // Áreas internas: quem administra o cadastro (ADMIN e CONTROLADORIA, como os usuários)
+    if (['ADMIN', 'CONTROLADORIA'].includes(App.sessao.usuario.perfil)) this.cartaoAreas(alvo.querySelector('#cfg-areas'));
     if (!admin) return;
     const sub = alvo.querySelector('#cfg-apresentacao-analises');
     sub.addEventListener('change', async () => {
@@ -189,6 +192,90 @@ const SecaoCadastros = {
         : 'Liberar os lançamentos de TODOS os negócios na Projeção?')) return;
       gravar({ todos: 1, bloqueado: bloquear ? 1 : 0 });
     }));
+  },
+
+  /**
+   * ÁREAS INTERNAS do Corporativo (cliente, 2026-12-05: "permita eu cadastrar também mais outras áreas. Pode
+   * colocar lá nas áreas de configurações"). Cada área tem o plano de trabalho e o backlog dela no Plano de ação
+   * do Corporativo. Uma área não se exclui — desativa-se: o plano e o histórico ficam, e ela sai do seletor.
+   */
+  async cartaoAreas(caixa) {
+    let lista;
+    try {
+      lista = (await App.api('/api/areas/cadastro')).areas || [];
+    } catch (e) {
+      caixa.innerHTML = `<div class="alert alert-warning">Não foi possível ler as áreas internas: ${Modal.esc(e.message)}</div>`;
+      return;
+    }
+    const linhas = lista.map((a, i) => `<tr class="${a.ativo ? '' : 'table-secondary'}" data-area="${a.id}">
+        <td class="text-nowrap">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-area-subir="${a.id}" ${i === 0 ? 'disabled' : ''}
+            title="Subir" aria-label="Subir ${Modal.esc(a.nome)}">↑</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-area-descer="${a.id}"
+            ${i === lista.length - 1 ? 'disabled' : ''} title="Descer" aria-label="Descer ${Modal.esc(a.nome)}">↓</button></td>
+        <td><strong>${Modal.esc(a.nome)}</strong>${a.ativo ? '' : ' <span class="badge text-bg-secondary">Inativa</span>'}</td>
+        <td class="small text-muted">${a.usuarios} pessoa${a.usuarios === 1 ? '' : 's'} · ${a.planos} plano${a.planos === 1 ? '' : 's'}</td>
+        <td class="text-end text-nowrap">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-area-renomear="${a.id}" title="Renomear"
+            aria-label="Renomear ${Modal.esc(a.nome)}">✎</button>
+          <button type="button" class="btn btn-sm ${a.ativo ? 'btn-outline-warning' : 'btn-outline-success'}" data-area-ativo="${a.id}"
+            title="${a.ativo ? 'Desativar: sai do seletor, o histórico fica' : 'Reativar'}">${a.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('');
+    caixa.innerHTML = `<div class="card mb-3" id="cfg-areas-internas"><div class="card-body">
+      <div class="fw-bold">Áreas internas do Corporativo</div>
+      <div class="small text-muted mt-1 mb-2">Cada área tem o <strong>plano de trabalho</strong> e o <strong>backlog</strong> dela no
+        Plano de ação, ao escolher Corporativo. Ver todas as áreas: Admin, Controladoria e Direção; os demais veem só as
+        áreas a que forem ligados em Usuários. Os negócios não são afetados.</div>
+      <form class="d-flex gap-2 mb-2" data-area-nova>
+        <input class="form-control form-control-sm" name="nome" maxlength="120" placeholder="Nova área (ex.: Cobranças)"
+          aria-label="Nome da nova área" required>
+        <button class="btn btn-sm btn-verde text-nowrap" type="submit">+ Adicionar área</button>
+      </form>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0 tabela-padrao">
+        <thead><tr><th style="width:1%">Ordem</th><th>Área</th><th>Uso</th><th></th></tr></thead>
+        <tbody>${linhas || '<tr><td colspan="4" class="text-muted">Nenhuma área cadastrada.</td></tr>'}</tbody></table></div>
+    </div></div>`;
+    const gravar = async (url, corpo) => {
+      caixa.querySelectorAll('input, button').forEach((x) => { x.disabled = true; });
+      try {
+        await App.api(url, corpo);
+      } catch (e) {
+        alert(e.message);
+      }
+      // A lista da sessão (menu de usuários, seletor) muda: o próximo /api/me a refaz
+      App.sessao.areas = (await App.api(`/api/areas?ciclo_id=${App.contexto.cicloId}`).catch(() => ({ areas: App.sessao.areas }))).areas;
+      this.cartaoAreas(caixa);
+    };
+    caixa.querySelector('[data-area-nova]').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      gravar('/api/areas', { nome: ev.target.nome.value });
+    });
+    const achar = (id) => lista.find((a) => String(a.id) === String(id));
+    caixa.querySelectorAll('[data-area-renomear]').forEach((b) => b.addEventListener('click', () => {
+      const a = achar(b.dataset.areaRenomear);
+      const nome = prompt('Novo nome da área:', a.nome);
+      if (nome && nome.trim() && nome.trim() !== a.nome) gravar(`/api/areas/${a.id}`, { nome });
+    }));
+    caixa.querySelectorAll('[data-area-ativo]').forEach((b) => b.addEventListener('click', () => {
+      const a = achar(b.dataset.areaAtivo);
+      if (a.ativo && !confirm(`Desativar «${a.nome}»?\n\nEla sai do seletor do Plano de ação; o plano e o backlog ficam guardados e voltam ao reativar.`)) return;
+      gravar(`/api/areas/${a.id}`, { ativo: a.ativo ? 0 : 1 });
+    }));
+    // Subir/descer troca a ORDEM com a vizinha (duas gravações; o servidor devolve a lista pronta)
+    const mover = async (id, passo) => {
+      const i = lista.findIndex((a) => String(a.id) === String(id));
+      const v = lista[i + passo];
+      if (!v) return;
+      const a = lista[i];
+      caixa.querySelectorAll('input, button').forEach((x) => { x.disabled = true; });
+      try {
+        // Ordens iguais não trocam: empurra pela posição da lista
+        await App.api(`/api/areas/${a.id}`, { ordem: v.ordem === a.ordem ? v.ordem + passo : v.ordem });
+        await App.api(`/api/areas/${v.id}`, { ordem: a.ordem === v.ordem ? a.ordem - passo : a.ordem });
+      } catch (e) { alert(e.message); }
+      this.cartaoAreas(caixa);
+    };
+    caixa.querySelectorAll('[data-area-subir]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.areaSubir, -1)));
+    caixa.querySelectorAll('[data-area-descer]').forEach((b) => b.addEventListener('click', () => mover(b.dataset.areaDescer, 1)));
   },
 
   // ---- Negócios ----
@@ -435,12 +522,14 @@ const SecaoCadastros = {
 
   // ---- Usuários ----
   async usuarios() {
-    const [lista, negocios] = await Promise.all([
+    const [lista, negocios, areasCad] = await Promise.all([
       App.api('/api/usuarios'),
       App.api('/api/negocios'),
+      App.api('/api/areas/cadastro').then((r) => r.areas).catch(() => []),
     ]);
     const alvo = document.getElementById('conteudo-aba');
     const nomeNegocio = (id) => negocios.find((n) => n.id == id)?.rotulo || id;
+    const nomeArea = (id) => areasCad.find((a) => a.id == id)?.nome || id;
 
     const PERFIS = {
       ADMIN: ['Admin', '#06432a'],
@@ -470,6 +559,7 @@ const SecaoCadastros = {
               <span class="badge" style="background:${cor}">${rotuloPerfil}</span>
               <span class="small text-muted">${negociosTxt}</span>
             </div>
+            ${(u.areas || []).length ? `<div class="small text-muted mt-1">Áreas: ${(u.areas || []).map(nomeArea).map(Modal.esc).join(', ')}</div>` : ''}
           </div>
         </div>
       </div>`;
@@ -501,6 +591,9 @@ const SecaoCadastros = {
         { nome: 'negocios', rotulo: 'Negócios vinculados (Gestor/Leitura)', tipo: 'lista_marcavel',
           opcoes: negocios.map((n) => ({ valor: n.id, texto: n.rotulo })),
           ajuda: 'Marque os negócios que este usuário enxerga.' },
+        ...(areasCad.length ? [{ nome: 'areas', rotulo: 'Áreas internas do Corporativo', tipo: 'lista_marcavel',
+          opcoes: areasCad.filter((a) => a.ativo || (u?.areas || []).includes(a.id)).map((a) => ({ valor: a.id, texto: a.nome })),
+          ajuda: 'O plano de trabalho e o backlog das áreas marcadas, no Plano de ação do Corporativo. Admin, Controladoria e Direção já veem todas.' }] : []),
         { nome: 'ativo', rotulo: 'Ativo', tipo: 'checkbox' },
       ],
     });

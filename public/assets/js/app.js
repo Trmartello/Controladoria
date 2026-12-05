@@ -211,7 +211,9 @@ const App = {
 
     const selNegocio = document.getElementById('sel-negocio');
     const opcoes = [];
-    if (this.sessao.veTudo) opcoes.push('<option value="CORP">Corporativo</option>');
+    // Quem só está ligado a áreas internas (não vê a Direção) também escolhe o Corporativo: dentro dele só
+    // existe o Plano de ação, no plano de trabalho das áreas dele.
+    if (this.sessao.veTudo || (this.sessao.areas || []).length) opcoes.push('<option value="CORP">Corporativo</option>');
     for (const n of this.sessao.negocios) {
       opcoes.push(`<option value="${n.id}">${Modal.esc(n.rotulo)}</option>`);
     }
@@ -404,6 +406,13 @@ const App = {
       relatorio: SecaoRelatorio, dossie: SecaoDossie,
       sala: SecaoSala,
     };
+    // Quem só tem áreas internas e está no Corporativo só tem o Plano de ação ali: as outras telas pedem o
+    // plano da Direção e responderiam 403.
+    if (this.sessao && this.contexto.corporativo && !this.sessao.veTudo && this.secaoAtiva !== 'projetos'
+      && this.secaoAtiva !== 'cadastros' && document.getElementById('secao-projetos')) {
+      this.mostrarSecao('projetos');
+      return;
+    }
     const nome = this.secaoAtiva;
     const secao = secoes[nome];
     if (!secao) return;
