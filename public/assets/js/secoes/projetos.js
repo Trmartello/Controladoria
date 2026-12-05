@@ -2820,7 +2820,7 @@ const SecaoProjetos = {
     // no flex que quebra.
     const linhas = pendentes.map((p) => `
       <div class="d-flex align-items-center gap-2 flex-wrap flex-sm-nowrap ideia-acao" data-ideia-acao="${p.chave}">
-        <span class="small flex-grow-1 texto-pendencia">${Modal.esc(p.texto_tratado || p.texto)}
+        <span class="small flex-grow-1 texto-pendencia${p.origem === 'BACKLOG' ? ' texto-backlog' : ''}">${Modal.esc(p.texto_tratado || p.texto)}
           <span class="text-muted">${p.votos ? ` · ★ ${p.votos}` : ''}</span></span>
         <span class="ms-auto d-flex align-items-center gap-2 flex-shrink-0 acoes-pendencia">
           ${selo(p)}
