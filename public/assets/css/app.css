@@ -5344,3 +5344,119 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .filial-regional { display: flex; align-items: center; gap: 4px; background: #f2f5f3; border: 1px solid transparent; border-radius: 5px; padding: 4px 8px; margin: 0; }
 .filial-regional.desmarcada span { text-decoration: line-through; color: #8a958f; }
 .filial-regional.acrescentada { background: #fff4cc; border-color: #f0dc8c; }
+
+/* ===== Acompanhamento do plano (Fase 1, 2026-12-21) =====
+   Uma leitura só: escolha da cascata → indicadores que a medem → frentes que a
+   executam, mais a pauta de atenção. Cores dos selos: verde = na meta/concluído,
+   vermelho = abaixo da meta/atrasado, âmbar = pede providência, cinza = falta
+   cadastro. O texto do selo diz o estado — a cor nunca vai sozinha. */
+.acp { --acp-ok: #1e8e4f; --acp-rs: #b3261e; --acp-at: #b7791f; --acp-bd: #dfe3e1; }
+.acp-topo { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.acp-controles { margin-left: auto; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.acp-dados { display: inline-flex; align-items: center; gap: .4rem; background: #fff; border: 1px solid var(--acp-bd);
+  border-radius: 999px; padding: .2rem .75rem; font-size: .8rem; }
+.acp-dados i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--acp-ok); }
+.acp-seg { display: inline-flex; border: 1px solid var(--acp-bd); border-radius: 8px; background: #fff; overflow: hidden; font-size: .8rem; }
+.acp-seg > span { padding: .3rem .6rem; color: #6c757d; }
+.acp-seg button { border: 0; border-left: 1px solid var(--acp-bd); background: transparent; padding: .3rem .65rem; color: #495057; }
+.acp-seg button.on { background: #e7f3ec; color: var(--verde-escuro); font-weight: 700; }
+.acp-cartoes { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; margin-bottom: .9rem; }
+.acp-cartao { background: #fff; border: 1px solid var(--acp-bd); border-radius: 8px; padding: .7rem .9rem; }
+.acp-cartao .r { font-size: .8rem; color: #6c757d; }
+.acp-cartao .n { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+.acp-cartao .n small { font-size: .9rem; color: #6c757d; font-weight: 500; }
+.acp-cartao .p { font-size: .76rem; color: #6c757d; }
+.acp-cartao.alerta { border-color: #f1c4c0; }
+.acp-cartao.alerta .n { color: var(--acp-rs); }
+.acp-grade { display: grid; grid-template-columns: 240px minmax(0, 1fr) 290px; gap: .9rem; align-items: start; }
+.acp-arvore { background: var(--verde-escuro); color: #dfeee6; border-radius: 8px; padding: .75rem;
+  position: sticky; top: calc(var(--topo-app) + .75rem); font-size: .8rem; }
+.acp-arv-t { color: #fff; font-weight: 700; }
+.acp-arv-s { color: #9fc4b1; font-size: .72rem; margin-bottom: .5rem; }
+.acp-no { display: flex; width: 100%; justify-content: space-between; gap: .4rem; text-align: left; background: transparent;
+  border: 0; border-left: 3px solid transparent; color: inherit; padding: .3rem .4rem; border-radius: 5px; }
+.acp-no:hover { background: rgba(255, 255, 255, .08); }
+.acp-no.on { background: rgba(255, 255, 255, .14); color: #fff; font-weight: 700; border-left-color: #7fd1a4; }
+.acp-no.n2 { padding-left: 1.2rem; color: #b9d6c7; font-size: .76rem; }
+.acp-n { white-space: nowrap; }
+.acp-arv-rod { margin-top: .7rem; border-top: 1px solid rgba(255, 255, 255, .15); padding-top: .5rem; font-size: .7rem; color: #9fc4b1; }
+.acp-bloco { background: #fff; border: 1px solid var(--acp-bd); border-radius: 8px; margin-bottom: .9rem; padding-bottom: .4rem; }
+.acp-bloco-cab { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding: .6rem .9rem;
+  border-bottom: 1px solid #eef0ef; }
+.acp-bloco-cab h3 { font-size: 1rem; font-weight: 700; margin: 0; }
+.acp-escolha { margin: .6rem .9rem .2rem; }
+.acp-esc-cab { border: 1.5px solid var(--verde-coperdia); border-radius: 8px; padding: .6rem .75rem; background: #f6fbf8;
+  display: flex; justify-content: space-between; gap: 1rem; }
+.acp-rot { font-size: .68rem; font-weight: 700; letter-spacing: .04em; color: var(--verde-coperdia); text-transform: uppercase; }
+.acp-esc-cab .tx { font-weight: 600; font-size: .9rem; }
+.acp-duas { display: flex; gap: 1rem; flex: 0 0 auto; align-items: flex-start; }
+.acp-duas .lb { font-size: .7rem; color: #6c757d; white-space: nowrap; }
+.acp-duas .vl { font-weight: 700; font-size: .85rem; }
+.acp-barra { display: inline-flex; align-items: center; gap: .4rem; }
+.acp-barra .faixa-progresso { width: 110px; }
+.acp-sem { font-size: .8rem; color: #6c757d; font-weight: 600; }
+.acp-sub { font-size: .66rem; font-weight: 700; letter-spacing: .04em; color: #495057; text-transform: uppercase; margin: .55rem 0 .25rem 1rem; }
+.acp-linha { margin: 0 0 .35rem 1rem; border: 1px solid #e6e9e7; border-radius: 7px; padding: .45rem .6rem; display: grid;
+  gap: .6rem; align-items: center; }
+.acp-ind { grid-template-columns: minmax(0, 1fr) auto 4.5rem 8.5rem; }
+.acp-fr { grid-template-columns: minmax(0, 1fr) auto 8.5rem; }
+.acp-linha .nm { font-weight: 600; font-size: .84rem; }
+.acp-linha .mt { font-size: .74rem; color: #6c757d; }
+.acp-mr { font-size: .8rem; text-align: right; white-space: nowrap; }
+.acp-pct { font-weight: 700; text-align: right; font-size: .85rem; }
+.acp-pct.acp-verde { color: var(--acp-ok); }
+.acp-pct.acp-vermelho { color: var(--acp-rs); }
+.acp-pct.acp-cinza { color: #6c757d; }
+.acp-ancora { font-size: .65rem; background: #fff4d6; color: #7a5a12; border-radius: 4px; padding: 0 .3rem; font-weight: 700; }
+.acp-nada { margin: 0 0 .35rem 1rem; font-size: .78rem; color: #6c757d; font-style: italic; }
+.acp-vazias { margin: .5rem .9rem .3rem; font-size: .78rem; color: #495057; border-top: 1px dashed #dfe3e1; padding-top: .45rem; }
+.acp-link { border: 0; background: transparent; padding: 0; color: var(--verde-coperdia); font-weight: 600; font-size: .74rem; }
+.acp-link:hover { text-decoration: underline; }
+.acp-selo { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .1rem .55rem; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.acp-selo i { width: .45rem; height: .45rem; border-radius: 50%; }
+.acp-selo.acp-verde { background: #e6f4ec; color: #17693c; } .acp-selo.acp-verde i { background: var(--acp-ok); }
+.acp-selo.acp-vermelho { background: #fbe5e3; color: #8c1d16; } .acp-selo.acp-vermelho i { background: var(--acp-rs); }
+.acp-selo.acp-azul { background: #e8eef9; color: #2a4a7f; } .acp-selo.acp-azul i { background: #4a6fb5; }
+.acp-selo.acp-cinza { background: #eef0ef; color: #495057; } .acp-selo.acp-cinza i { background: #adb5bd; }
+.acp-pauta { background: #fff; border: 1px solid var(--acp-bd); border-radius: 8px; padding: .75rem .9rem;
+  position: sticky; top: calc(var(--topo-app) + .75rem); max-height: calc(100vh - var(--topo-app) - 1.5rem); overflow-y: auto; }
+.acp-pauta h3 { font-size: 1rem; font-weight: 700; margin: 0; }
+.acp-pauta-s { font-size: .76rem; color: #6c757d; margin-bottom: .4rem; }
+.acp-ponto { display: grid; grid-template-columns: .6rem minmax(0, 1fr); gap: .5rem; padding: .5rem 0; border-top: 1px solid #f0f2f1; }
+.acp-ponto > i { width: .55rem; height: .55rem; border-radius: 50%; margin-top: .35rem; }
+.acp-ponto .a { font-weight: 600; font-size: .8rem; }
+.acp-ponto .b { font-size: .76rem; }
+.acp-vermelho > i { background: var(--acp-rs); } .acp-ponto.acp-vermelho .b { color: #8c1d16; }
+.acp-ambar > i { background: var(--acp-at); } .acp-ponto.acp-ambar .b { color: #7c5410; }
+.acp-cinza > i { background: #adb5bd; } .acp-ponto.acp-cinza .b { color: #495057; }
+@media (max-width: 1199.98px) {
+  .acp-grade { grid-template-columns: 220px minmax(0, 1fr); }
+  .acp-pauta { grid-column: 1 / -1; position: static; max-height: none; order: -1; }
+}
+@media (max-width: 767.98px) {
+  .acp-cartoes { grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .acp-cartao .n { font-size: 1.25rem; }
+  .acp-grade { grid-template-columns: minmax(0, 1fr); }
+  .acp-arvore { display: none; }
+  .acp-controles { margin-left: 0; }
+  .acp-esc-cab { flex-direction: column; gap: .5rem; }
+  /* No celular a linha vira duas: nome e % (ou selo) em cima; real × meta e
+     selo (ou a barra) embaixo — sem nada sozinho numa linha. */
+  .acp-ind, .acp-fr { grid-template-columns: minmax(0, 1fr) auto; row-gap: .25rem; }
+  .acp-ind > .acp-pct { order: 2; }
+  .acp-ind > .acp-mr { order: 3; text-align: left; }
+  .acp-ind > :last-child { order: 4; }
+  .acp-fr > :last-child { order: 2; }
+  .acp-fr > .acp-barra { order: 3; grid-column: 1 / -1; }
+  .acp-linha, .acp-nada, .acp-sub { margin-left: 0; }
+  .acp-escolha { margin: .5rem .6rem .2rem; }
+}
+@media print {
+  /* No papel, uma coluna: a pauta primeiro (é o roteiro da reunião), depois os eixos. */
+  .acp-grade { grid-template-columns: minmax(0, 1fr); }
+  .acp-pauta { order: -1; grid-column: auto; }
+  .acp-arvore { display: none; }
+  .acp-pauta, .acp-arvore { position: static; max-height: none; overflow: visible; }
+  .acp-bloco, .acp-escolha { break-inside: avoid-page; }
+  .acp-link[data-ir] { display: none; }
+}

@@ -1,0 +1,271 @@
+<?php
+
+/**
+ * Provas do ACOMPANHAMENTO DO PLANO — Fase 1 (cliente, 2026-12-21; prévia aprovada; proposta em
+ * docs/propostas/2026-12-acompanhamento-do-plano/).
+ *
+ *   DB_HOST=127.0.0.1 DB_PORT=33061 DB_NAME=planejamento DB_USER=app DB_PASS=app \
+ *     php testes/acompanhamento.php
+ *
+ * Bate na aplicação em APP_URL (padrão http://127.0.0.1:8099); sem ela de pé, é pulada. Monta no plano
+ * Corporativo um cenário de prova (indicadores ligados a escolhas, um projeto estratégico com uma frente
+ * que executa uma escolha e outra que não executa nenhuma, ações atrasada, sem dono e cancelada, um projeto
+ * operacional e três investimentos) e o apaga no fim — o banco volta ao que era.
+ *
+ * O que mais pesa: a rota SÓ LÊ. Depois da primeira leitura (que reconcilia os status derivados, como a tela
+ * de Projetos), leituras seguidas não mudam um byte do banco.
+ *
+ * MANTER=1 deixa o cenário no banco (para olhar a tela); LIMPAR=1 só apaga um cenário deixado antes.
+ */
+
+$GLOBALS['config'] = require __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../app/Core/Database.php';
+
+use App\Core\Database;
+
+$ok = 0;
+$bad = [];
+function prova(string $nome, bool $cond, string $extra = ''): void
+{
+    global $ok, $bad;
+    if ($cond) {
+        $ok++;
+        echo "  ✓ {$nome}" . ($extra ? " — {$extra}" : '') . "\n";
+    } else {
+        $bad[] = $nome . ($extra ? " — {$extra}" : '');
+        echo "  ✗ {$nome}" . ($extra ? " — {$extra}" : '') . "\n";
+    }
+}
+
+const MARCA = '[prova acompanhamento]';
+
+/** Apaga tudo o que a prova cria (pela marca no título/nome), na ordem das chaves. */
+function limparCenario(): void
+{
+    foreach (Database::todos('SELECT id FROM projeto WHERE titulo LIKE ?', [MARCA . '%']) as $p) {
+        Database::executar('DELETE FROM investimento WHERE projeto_id = ?', [$p['id']]);
+        Database::executar('DELETE FROM desdobramento WHERE projeto_id = ?', [$p['id']]);
+        Database::executar('DELETE FROM iniciativa WHERE projeto_id = ?', [$p['id']]);
+        Database::executar('DELETE FROM projeto WHERE id = ?', [$p['id']]);
+    }
+    Database::executar('DELETE FROM investimento WHERE descricao LIKE ?', [MARCA . '%']);
+    foreach (Database::todos('SELECT id FROM indicador WHERE nome LIKE ?', [MARCA . '%']) as $i) {
+        Database::executar('DELETE FROM indicador_cascata WHERE indicador_id = ?', [$i['id']]);
+        Database::executar('DELETE FROM indicador_valor WHERE indicador_id = ?', [$i['id']]);
+        Database::executar('DELETE FROM indicador WHERE id = ?', [$i['id']]);
+    }
+    foreach (Database::todos('SELECT id FROM usuario WHERE email LIKE ?', ['prova.acomp.%@teste.local']) as $u) {
+        Database::executar('DELETE FROM usuario_negocio WHERE usuario_id = ?', [$u['id']]);
+        Database::executar('DELETE FROM usuario WHERE id = ?', [$u['id']]);
+    }
+}
+
+if (getenv('LIMPAR')) {
+    limparCenario();
+    echo "  cenário de prova apagado.\n";
+    exit(0);
+}
+
+$base = getenv('APP_URL') ?: 'http://127.0.0.1:8099';
+$sessao = static function () use ($base): callable {
+    $jar = tempnam(sys_get_temp_dir(), 'acp');
+    return static function (string $metodo, string $caminho, ?array $corpo = null, array $cab = []) use ($jar, $base): array {
+        $c = curl_init($base . $caminho);
+        curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar,
+            CURLOPT_CUSTOMREQUEST => $metodo, CURLOPT_TIMEOUT => 60,
+            CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $cab)]);
+        if ($corpo !== null) {
+            curl_setopt($c, CURLOPT_POSTFIELDS, json_encode($corpo));
+        }
+        $r = (string)curl_exec($c);
+        $codigo = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
+        curl_close($c);
+        $j = json_decode($r, true);
+        return [$codigo, is_array($j) ? ($j['dados'] ?? $j) : null, $r];
+    };
+};
+$admin = $sessao();
+if ($admin('GET', '/login')[2] === '') {
+    echo "  ⏭  pulada: a aplicação não responde em {$base}.\n";
+    exit(0);
+}
+
+/** Tudo o que a prova não pode deixar para trás. */
+$fotoTudo = static fn (): string => md5(json_encode([
+    Database::todos('SELECT id, planejamento_id, titulo, status FROM projeto ORDER BY id'),
+    (int)Database::um('SELECT COUNT(*) AS n FROM desdobramento')['n'],
+    (int)Database::um('SELECT COUNT(*) AS n FROM iniciativa')['n'],
+    (int)Database::um('SELECT COUNT(*) AS n FROM indicador')['n'],
+    (int)Database::um('SELECT COUNT(*) AS n FROM indicador_valor')['n'],
+    (int)Database::um('SELECT COUNT(*) AS n FROM indicador_cascata')['n'],
+    (int)Database::um('SELECT COUNT(*) AS n FROM investimento')['n'],
+    (int)Database::um('SELECT COUNT(*) AS n FROM usuario')['n'],
+]));
+
+/**
+ * O banco inteiro em CHECKSUM, menos o que muda a cada pedido por si só (sessão, tentativas de login).
+ * Comparar antes e depois de ler é a prova de que a rota não grava nada.
+ */
+$checksum = static function (): string {
+    $tabelas = array_column(Database::todos(
+        "SELECT table_name AS t FROM information_schema.tables
+          WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'
+            AND table_name NOT IN ('sessao', 'login_tentativa', 'coleta_tentativa')
+          ORDER BY table_name"
+    ), 't');
+    $linhas = Database::todos('CHECKSUM TABLE ' . implode(', ', array_map(static fn ($t) => "`{$t}`", $tabelas)));
+    return md5(json_encode(array_column($linhas, 'Checksum', 'Table')));
+};
+
+limparCenario(); // sobra de uma execução interrompida
+$antesTudo = $fotoTudo();
+try {
+    $admin('POST', '/api/login', ['email' => 'admin@coperdia.com.br', 'senha' => 'trocar123']);
+    $ciclo = Database::um("SELECT c.* FROM ciclo c JOIN planejamento p ON p.ciclo_id = c.id AND p.escopo = 'CORPORATIVO' ORDER BY c.id LIMIT 1");
+    $plano = Database::um("SELECT * FROM planejamento WHERE ciclo_id = ? AND escopo = 'CORPORATIVO'", [$ciclo['id']]);
+    $planId = (int)$plano['id'];
+
+    // ── 1. Acesso ────────────────────────────────────────────────────────────
+    [$cod] = $admin('GET', '/api/acompanhamento?planejamento_id=999999');
+    prova('plano que não existe responde 404', $cod === 404, (string)$cod);
+    $email = 'prova.acomp.gestor.' . getmypid() . '@teste.local';
+    Database::executar("INSERT INTO usuario (nome, email, senha_hash, perfil, ativo) VALUES (?, ?, ?, 'GESTOR', 1)",
+        ['Prova acompanhamento', $email, password_hash('prova123', PASSWORD_DEFAULT)]);
+    $gid = (int)Database::um('SELECT id FROM usuario WHERE email = ?', [$email])['id'];
+    $leite = (int)Database::um("SELECT id FROM negocio WHERE cod_negocio = '4'")['id'];
+    Database::executar('INSERT INTO usuario_negocio (usuario_id, negocio_id) VALUES (?, ?)', [$gid, $leite]);
+    $gestor = $sessao();
+    $gestor('POST', '/api/login', ['email' => $email, 'senha' => 'prova123']);
+    [$cod] = $gestor('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    prova('o gestor de um negócio não lê o Acompanhamento do Corporativo', $cod === 403, (string)$cod);
+    $planoLeite = Database::um("SELECT id FROM planejamento WHERE ciclo_id = ? AND negocio_id = ? AND escopo = 'NEGOCIO'", [$ciclo['id'], $leite]);
+    if ($planoLeite) {
+        [$cod] = $gestor('GET', "/api/acompanhamento?planejamento_id={$planoLeite['id']}");
+        prova('e lê o do negócio dele', $cod === 200, (string)$cod);
+    }
+
+    // ── 2. O cenário de prova ────────────────────────────────────────────────
+    [$cod, $d0] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $ano = (int)$d0['ano_execucao'];
+    $h1 = (int)$d0['horizonte_id'];
+    $hAno = array_values(array_filter($d0['horizontes'], static fn ($h) => $ano >= $h['ano_inicio'] && $ano <= $h['ano_fim']));
+    prova('sem horizonte pedido, abre o do ano em execução', $cod === 200 && $hAno && (int)$hAno[0]['id'] === $h1, "ano {$ano}");
+    $eixo = static fn (string $n) => (int)Database::um('SELECT id FROM eixo WHERE nome = ?', [$n])['id'];
+    $driver = (int)Database::um("SELECT id FROM driver WHERE nome LIKE 'Iniciativas%'")['id'];
+    $escolha = static function (int $eixoId) use ($planId, $h1, $driver): int {
+        $l = Database::um('SELECT id FROM cascata_escolha WHERE planejamento_id = ? AND horizonte_id = ? AND driver_id = ? AND eixo_id = ?',
+            [$planId, $h1, $driver, $eixoId]);
+        return (int)($l['id'] ?? 0);
+    };
+    $escA = $escolha($eixo('Eficiência'));
+    $escB = $escolha($eixo('Portfólio'));
+    prova('o Corporativo tem as escolhas de Eficiência e Portfólio no H1 (base do cenário)', $escA > 0 && $escB > 0);
+
+    $novoIndicador = static function (string $nome, string $sentido, ?int $cascata, ?float $meta, ?float $real) use ($planId, $ano): int {
+        $id = (int)Database::executar('INSERT INTO indicador (planejamento_id, nome, unidade, sentido, agregacao) VALUES (?, ?, ?, ?, ?)',
+            [$planId, MARCA . ' ' . $nome, 'un', $sentido, 'SOMA']);
+        if ($cascata) {
+            Database::executar('INSERT INTO indicador_cascata (indicador_id, cascata_id) VALUES (?, ?)', [$id, $cascata]);
+        }
+        if ($meta !== null) {
+            Database::executar("INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, valor) VALUES (?, ?, 0, 'META', ?)", [$id, $ano, $meta]);
+        }
+        if ($real !== null) {
+            Database::executar("INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, valor) VALUES (?, ?, 0, 'REAL', ?)", [$id, $ano, $real]);
+        }
+        return $id;
+    };
+    $iAbaixo = $novoIndicador('abaixo', 'MAIOR_MELHOR', $escA, 100, 90);
+    $iNaMeta = $novoIndicador('na meta', 'MENOR_MELHOR', $escA, 50, 40);
+    $iSemReal = $novoIndicador('sem real', 'MAIOR_MELHOR', $escB, 70, null);
+    $iSolto = $novoIndicador('solto', 'MAIOR_MELHOR', null, 10, 10);
+
+    $p1 = (int)Database::executar("INSERT INTO projeto (planejamento_id, tipo, ano, titulo, responsavel) VALUES (?, 'ESTRATEGICO', ?, ?, 'Gerência de prova')",
+        [$planId, $ano, MARCA . ' Armazém']);
+    $f1 = (int)Database::executar('INSERT INTO iniciativa (projeto_id, titulo, cascata_id) VALUES (?, ?, ?)', [$p1, 'Obra', $escA]);
+    $f2 = (int)Database::executar('INSERT INTO iniciativa (projeto_id, titulo) VALUES (?, ?)', [$p1, 'Frente sem escolha']);
+    $acao = static fn (int $proj, ?int $frente, string $oque, string $status, int $prog, ?string $fim) => (int)Database::executar(
+        'INSERT INTO desdobramento (projeto_id, iniciativa_id, o_que, status, progresso, data_fim) VALUES (?, ?, ?, ?, ?, ?)',
+        [$proj, $frente, $oque, $status, $prog, $fim]);
+    $acao($p1, $f1, 'vencida há 5 dias', 'EM_ANDAMENTO', 40, date('Y-m-d', strtotime('-5 days')));
+    $acao($p1, $f1, 'em dia', 'EM_ANDAMENTO', 60, date('Y-m-d', strtotime('+30 days')));
+    $acao($p1, $f1, 'cancelada', 'CANCELADO', 0, null);
+    $p2 = (int)Database::executar("INSERT INTO projeto (planejamento_id, tipo, ano, titulo) VALUES (?, 'OPERACIONAL', ?, ?)",
+        [$planId, $ano, MARCA . ' Rotina']);
+    Database::executar('INSERT INTO iniciativa (projeto_id, titulo) VALUES (?, ?)', [$p2, 'Frente operacional']);
+    $inv = static fn (?int $proj, string $desc, string $sit, ?float $real) => Database::executar(
+        'INSERT INTO investimento (planejamento_id, projeto_id, descricao, ano, valor, situacao, valor_realizado) VALUES (?, ?, ?, ?, 1000000, ?, ?)',
+        [$planId, $proj, MARCA . ' ' . $desc, $ano, $sit, $real]);
+    $inv($p1, 'aprovado sem realizado', 'APROVADO', null);
+    $inv($p1, 'aprovado com realizado', 'APROVADO', 250000);
+    $inv(null, 'proposto', 'PROPOSTO', null);
+
+    // ── 3. O que a rota devolve ──────────────────────────────────────────────
+    [$cod, $d] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $porId = static fn (array $lista, int $id) => array_values(array_filter($lista, static fn ($x) => (int)$x['id'] === $id))[0] ?? null;
+    $ia = $porId($d['indicadores'], $iAbaixo);
+    prova('o indicador traz as escolhas que mede e as séries da regra única (meta e real do ano)',
+        $ia && $ia['cascatas'] === [$escA] && ($ia['metas'][0]['valor'] ?? null) == 100 && ($ia['reais'][0]['valor'] ?? null) == 90);
+    prova('o indicador que não mede escolha vem com a lista vazia (a tela o aponta na pauta)',
+        ($porId($d['indicadores'], $iSolto)['cascatas'] ?? null) === []);
+    prova('o indicador só com meta vem sem série de real', ($porId($d['indicadores'], $iSemReal)['reais'] ?? null) === []);
+    $fr = $porId($d['frentes'], $f1);
+    prova('a frente vem com a escolha, o projeto e o responsável', $fr && $fr['cascata_id'] === $escA && $fr['projeto_id'] === $p1
+        && $fr['responsavel'] === 'Gerência de prova');
+    prova('o progresso da frente é a média das ações vivas (cancelada fora): (40 + 60) ÷ 2 = 50',
+        $fr && $fr['progresso'] === 50 && $fr['acoes'] === 2, $fr ? "{$fr['progresso']}% de {$fr['acoes']} ações" : '');
+    prova('a ação vencida foi reconciliada: o projeto aparece ATRASADO', $fr && $fr['projeto_status'] === 'ATRASADO');
+    prova('a frente sem escolha não entra entre as que executam', $porId($d['frentes'], $f2) === null);
+    $atr = array_values(array_filter($d['acoes']['atrasadas_por'], static fn ($l) => $l['projeto_id'] === $p1));
+    prova('as ações atrasadas vêm por projeto e frente, com o maior atraso em dias',
+        $atr && $atr[0]['n'] === 1 && $atr[0]['max_dias'] === 5 && $atr[0]['iniciativa_id'] === $f1,
+        $atr ? "{$atr[0]['n']} ação, {$atr[0]['max_dias']} dias" : 'nenhuma');
+    $sd = array_values(array_filter($d['acoes']['sem_dono'], static fn ($l) => $l['projeto_id'] === $p1));
+    prova('sem responsável = sem usuário ligado, só nas ações com o que fazer (a cancelada não conta)', $sd && $sd[0]['n'] === 2);
+    prova('os cartões contam as ações vivas e as atrasadas do plano',
+        $d['acoes']['vivas'] - $d0['acoes']['vivas'] === 2 && $d['acoes']['atrasadas'] - $d0['acoes']['atrasadas'] === 1);
+    prova('os projetos do plano contam por status (o operacional entra; o cancelado não)',
+        $d['projetos']['total'] - $d0['projetos']['total'] === 2 && $d['projetos']['ATRASADO'] - $d0['projetos']['ATRASADO'] === 1);
+    $invs = array_column($d['investimentos_sem_realizado'], 'descricao');
+    prova('só o investimento APROVADO sem realizado vai à pauta', in_array(MARCA . ' aprovado sem realizado', $invs, true)
+        && !in_array(MARCA . ' aprovado com realizado', $invs, true) && !in_array(MARCA . ' proposto', $invs, true));
+    $fse = array_column($d['frentes_sem_escolha'], 'titulo');
+    prova('frente de projeto ESTRATÉGICO sem escolha vai à pauta; a do operacional não',
+        in_array('Frente sem escolha', $fse, true) && !in_array('Frente operacional', $fse, true));
+
+    // ── 4. Horizontes ────────────────────────────────────────────────────────
+    $outro = array_values(array_filter($d['horizontes'], static fn ($h) => (int)$h['id'] !== $h1))[0] ?? null;
+    if ($outro) {
+        [$cod, $dh] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}&horizonte_id={$outro['id']}");
+        $deles = (int)Database::um('SELECT COUNT(*) AS n FROM cascata_escolha WHERE planejamento_id = ? AND horizonte_id = ?',
+            [$planId, $outro['id']])['n'];
+        prova('pedir outro horizonte traz só as escolhas dele', $cod === 200 && (int)$dh['horizonte_id'] === (int)$outro['id']
+            && count($dh['escolhas']) === $deles, "{$outro['nome']}: {$deles} escolhas");
+    }
+    [$cod, $dx] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}&horizonte_id=999999");
+    prova('horizonte que não é do ciclo cai no do ano em execução', $cod === 200 && (int)$dx['horizonte_id'] === $h1);
+
+    // ── 5. Só leitura ────────────────────────────────────────────────────────
+    $antes = $checksum();
+    $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    if ($outro) {
+        $admin('GET', "/api/acompanhamento?planejamento_id={$planId}&horizonte_id={$outro['id']}");
+    }
+    $gestor('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    prova('leituras seguidas (dois horizontes e um acesso negado) não mudam um byte do banco', $checksum() === $antes);
+} finally {
+    if (!getenv('MANTER')) {
+        limparCenario();
+    }
+}
+if (!getenv('MANTER')) {
+    prova('o cenário de prova foi apagado e o banco voltou ao que era', $fotoTudo() === $antesTudo);
+} else {
+    echo "  (MANTER=1: o cenário ficou no banco; apague com LIMPAR=1)\n";
+}
+
+echo "\n" . $ok . ' ✓ / ' . count($bad) . " ✗\n";
+foreach ($bad as $b) {
+    echo "  ✗ {$b}\n";
+}
+exit($bad ? 1 : 0);

@@ -149,6 +149,8 @@
             aria-controls="grupo-estrategia">Estratégia
             <svg class="chevron" width="14" height="14" aria-hidden="true" focusable="false"><use href="#i-chevron"/></svg></button>
           <ul class="itens-grupo nav flex-column gap-1" id="grupo-estrategia">
+            <!-- A leitura do plano inteiro (Fase 1, 2026-12-21): escolha → indicadores → frentes e a pauta. -->
+            <li><a class="nav-link" href="#acompanhamento" data-secao="acompanhamento">Acompanhamento do plano</a></li>
             <li><a class="nav-link" href="#cascata" data-secao="cascata">Cascata de Escolhas</a></li>
             <li><a class="nav-link" href="#projetos" data-secao="projetos">Plano de ação</a></li>
             <li><a class="nav-link" href="#metas" data-secao="metas">Metas · Indicadores</a></li>
@@ -225,6 +227,7 @@
       <section id="secao-impacto" class="secao d-none"></section>
       <section id="secao-regional" class="secao d-none"></section>
       <section id="secao-cruzamentos" class="secao d-none"></section>
+      <section id="secao-acompanhamento" class="secao d-none"></section>
       <section id="secao-cascata" class="secao d-none"></section>
       <section id="secao-projetos" class="secao d-none"></section>
       <section id="secao-investimentos" class="secao d-none"></section>
@@ -326,6 +329,7 @@
   <script src="<?= versao_asset('/assets/js/secoes/investimentos.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/sinal.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/metas.js') ?>"></script>
+  <script src="<?= versao_asset('/assets/js/secoes/acompanhamento.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/projecao.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/regional.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/relatorio.js') ?>"></script>

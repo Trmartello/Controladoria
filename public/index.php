@@ -222,6 +222,7 @@ use App\Controllers\CruzamentoController;
 use App\Controllers\DriverEixoController;
 use App\Controllers\FatorController;
 use App\Controllers\ImpactoController;
+use App\Controllers\AcompanhamentoController;
 use App\Controllers\IndicadorController;
 use App\Controllers\InvestimentoController;
 use App\Controllers\NegocioController;
@@ -463,6 +464,8 @@ try {
         case (bool)preg_match('#^POST /api/quiz/sugestao/(\d+)/excluir$#', $rota, $m):
             (new QuizController())->excluirSugestao((int)$m[1]); break;
 
+        // Acompanhamento do plano (Fase 1, 2026-12-21): só leitura — escolha, indicadores, frentes e pauta.
+        case $rota === 'GET /api/acompanhamento':   (new AcompanhamentoController())->dados(); break;
         case $rota === 'GET /api/cascata':          (new CascataController())->listar(); break;
         case $rota === 'POST /api/cascata':         (new CascataController())->salvar(); break;
         case (bool)preg_match('#^POST /api/cascata/(\d+)/excluir$#', $rota, $m):
