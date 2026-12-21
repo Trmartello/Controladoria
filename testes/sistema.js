@@ -12705,8 +12705,10 @@ async function provasAcompanhamento(page) {
   const original = await page.evaluate(() => document.querySelector('#sel-negocio').value);
   const tamanho = page.viewportSize();
   let massa = null;
+  // A seção é esvaziada antes: a varredura geral (SECOES) já a pintou antes da massa existir, e esperar só pelo
+  // plano aceitaria essa pintura VELHA — a prova leria "nenhuma escolha ligada" com a massa já gravada.
   const abrir = async () => {
-    await page.evaluate(() => App.mostrarSecao('acompanhamento'));
+    await page.evaluate(() => { document.getElementById('secao-acompanhamento').innerHTML = ''; App.mostrarSecao('acompanhamento'); });
     await esperar(page, `(() => { const r = document.querySelector('#secao-acompanhamento .acp');
       return !!r && !!SecaoAcompanhamento.plan && r.dataset.acpPlano == SecaoAcompanhamento.plan.id
         && SecaoAcompanhamento.plan.escopo === 'CORPORATIVO'; })()`, 40000);
