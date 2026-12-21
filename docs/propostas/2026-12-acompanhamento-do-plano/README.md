@@ -1,6 +1,6 @@
 # Proposta: Acompanhamento do plano (objetivo → indicador → projeto)
 
-Situação: **proposta com prévias, nada implementado** (2026-12-21). Marco de restauração antes
+Situação: **Fase 1 implementada no PR #195** (2026-12-21, só leitura; ver `CLAUDE.md` › Acompanhamento do plano). Fases 2 e 3 não implementadas. Marco de restauração antes
 de começar: `antes-acompanhamento-do-plano` = `main` em
 `0b9ce134141e0ffb6609e7b587d46111b932588c`, mais o backup nativo do MySQL na Railway do mesmo dia (id `5a5a54f3-c281-4cdd-b388-09465fa06478`, 1.736 MB)
 (ver `docs/PONTOS-DE-RESTAURACAO.md` › Marcos nomeados).

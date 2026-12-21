@@ -65,7 +65,8 @@ o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco i
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #194 | 2026-12-21 | Registro da correção do serviço `backup` da Railway (comando de restauração no cron trocado por `./cli/backup.sh`, Volume em `/backups`, primeira execução provada) — só documentação; a correção em si foi na Railway | `59ee2921d4` | (no PR seguinte) | — |
+| #195 | 2026-12-21 | Acompanhamento do plano — Fase 1, só leitura: escolha da cascata → indicadores que a medem → frentes que a executam, cartões, árvore que filtra e pauta de atenção (primeiro item de Estratégia); rota `GET /api/acompanhamento` | `76d122b682` | (no PR seguinte) | — |
+| #194 | 2026-12-21 | Registro da correção do serviço `backup` da Railway (comando de restauração no cron trocado por `./cli/backup.sh`, Volume em `/backups`, primeira execução provada) — só documentação; a correção em si foi na Railway | `59ee2921d4` | `76d122b682` | — |
 | #193 | 2026-12-21 | Marco nomeado "antes-acompanhamento-do-plano" (código + backup do banco) e a proposta do Acompanhamento do plano com as prévias — só documentação | `0b9ce13414` | `59ee2921d4` | — |
 | #192 | 2026-12-05 | Registro no backlog da Controladoria: desenvolver o plano de trabalho (plano de negócio) da área para 2027 | `f0cc5e12d1` | `0b9ce13414` | backlog_registros.php |
 | #191 | 2026-12-05 | Registros no backlog pedidos no chat: `database/backlog_registros.php` (uma linha por pedido, gravada uma vez pelo migrate; cria a área que faltar; não duplica texto) — registros da Controladoria: desafiar as áreas do ADM a montar o plano de trabalho com redução de despesas, e levantamento de custos da Pecuária; quebras de linha valem na fila | `2b8ad0109f` | `f0cc5e12d1` | migrate.php (passo dos registros); backlog_registros.php |

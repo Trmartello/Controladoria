@@ -1,4 +1,4 @@
-// Bateria de sistema: percorre as 18 seções do menu em desktop e celular e afirma que
+// Bateria de sistema: percorre as seções do menu em desktop e celular e afirma que
 // cada uma PINTA de verdade — não só que a casca do shell existe. Registra todo
 // erro de página e de console: um `pageerror` numa seção é falha, mesmo que a
 // tela pareça certa.
@@ -82,6 +82,7 @@ const SECOES = [
   { id: 'swot', nome: 'SWOT', prova: '#secao-swot h1' },
   { id: 'gut', nome: 'Matriz GUT', prova: '#secao-gut .gut-legenda-barra' },
   { id: 'cruzamentos', nome: 'Cruzamentos (TOWS)', prova: '#secao-cruzamentos [data-coluna-categoria]' },
+  { id: 'acompanhamento', nome: 'Acompanhamento do plano', prova: '#secao-acompanhamento h1' },
   { id: 'cascata', nome: 'Cascata de Escolhas', prova: '#secao-cascata h1' },
   { id: 'projetos', nome: 'Plano de ação', prova: '#secao-projetos h1' },
   { id: 'investimentos', nome: 'Investimentos', prova: '#secao-investimentos h1' },
@@ -10762,9 +10763,10 @@ async function provasMenuRecolhido(page, largura) {
       secoes: [...document.querySelectorAll('#nav-secoes .nav-link')].map((a) => a.dataset.secao).sort(),
     };
   });
-  // A Distribuição regional da Agro (provisório, 2026-12-03) mora logo abaixo da Projeção.
-  t(`[${largura}] Estratégia reúne cascata, plano de ação, metas, investimentos, projeção e a distribuição regional`,
-    arranjo.estrategia.join('|') === 'cascata|projetos|metas|investimentos|projecao|regional',
+  // A Distribuição regional da Agro (provisório, 2026-12-03) mora logo abaixo da Projeção; o Acompanhamento do
+  // plano (2026-12-21) é o primeiro, acima da Cascata — a leitura do plano inteiro.
+  t(`[${largura}] Estratégia reúne acompanhamento, cascata, plano de ação, metas, investimentos, projeção e a distribuição regional`,
+    arranjo.estrategia.join('|') === 'acompanhamento|cascata|projetos|metas|investimentos|projecao|regional',
     JSON.stringify(arranjo.estrategia));
   t(`[${largura}] Relatórios reúne o status e o dossiê`,
     arranjo.relatorios.join('|') === 'relatorio|dossie', JSON.stringify(arranjo.relatorios));
@@ -10776,10 +10778,11 @@ async function provasMenuRecolhido(page, largura) {
   // Foram 17 entre 2026-11-03 (quando o cliente pediu o "Impacto por Negócio"
   // fora do menu) e 2026-11-05, quando entrou a Projeção de Resultados — a
   // conta é de tela perdida sem querer, e a que sai por decisão sai nomeada,
-  // aqui e na prova dedicada a ela. 19 desde 2026-12-03 (Distribuição regional, provisória).
+  // aqui e na prova dedicada a ela. 19 desde 2026-12-03 (Distribuição regional, provisória); 20 desde 2026-12-21
+  // (Acompanhamento do plano).
   const FORA_DO_MENU = ['impacto'];
   t(`[${largura}] nenhuma seção se perdeu no reagrupamento`,
-    arranjo.secoes.length === 19 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
+    arranjo.secoes.length === 20 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
     JSON.stringify(arranjo.secoes));
 
   // Navegar para uma tela de tópico fechado abre o tópico — pelo caminho que
@@ -12686,6 +12689,147 @@ async function provasBloqueioLancamento(page) {
  * áreas depois; o plano da Direção segue sem backlog; o da área tem a fila do backlog, com "+ Novo item"; e o
  * cartão de Configurações lista as áreas.
  */
+/**
+ * Acompanhamento do plano — Fase 1 (cliente, 2026-12-21; prévia aprovada). Monta pela API, no Corporativo,
+ * uma escolha com dois indicadores (um abaixo, outro na meta, "menor é melhor") e uma frente com uma ação
+ * vencida e sem responsável; confere o menu, o bloco da escolha, a pauta, o filtro da árvore, o link para
+ * Metas e o celular. Desfaz tudo no fim e volta o negócio do seletor.
+ */
+async function provasAcompanhamento(page) {
+  const l = 'Acompanhamento:';
+  const irPara = (valor) => page.evaluate((v) => {
+    const e = document.querySelector('#sel-negocio');
+    e.value = v;
+    e.dispatchEvent(new Event('change', { bubbles: true }));
+  }, valor);
+  const original = await page.evaluate(() => document.querySelector('#sel-negocio').value);
+  const tamanho = page.viewportSize();
+  let massa = null;
+  // A seção é esvaziada antes: a varredura geral (SECOES) já a pintou antes da massa existir, e esperar só pelo
+  // plano aceitaria essa pintura VELHA — a prova leria "nenhuma escolha ligada" com a massa já gravada.
+  const abrir = async () => {
+    await page.evaluate(() => { document.getElementById('secao-acompanhamento').innerHTML = ''; App.mostrarSecao('acompanhamento'); });
+    await esperar(page, `(() => { const r = document.querySelector('#secao-acompanhamento .acp');
+      return !!r && !!SecaoAcompanhamento.plan && r.dataset.acpPlano == SecaoAcompanhamento.plan.id
+        && SecaoAcompanhamento.plan.escopo === 'CORPORATIVO'; })()`, 40000);
+  };
+  try {
+    await irPara('CORP');
+    await esperar(page, "App.contexto.corporativo === true", 20000);
+    massa = await page.evaluate(async () => {
+      const plan = await App.planejamento();
+      const a = await App.api(`/api/acompanhamento?planejamento_id=${plan.id}`);
+      // Uma escolha ainda sem indicador e sem frente: as contas abaixo ficam exatas, seja o que for que outras
+      // provas tenham ligado às demais.
+      const usadas = new Set([...a.indicadores.flatMap((i) => i.cascatas || []), ...a.frentes.map((f) => f.cascata_id)]);
+      const esc = a.escolhas.find((e) => e.eixo_id && !usadas.has(e.id));
+      if (!esc) return { semCascata: true };
+      const ano = a.ano_execucao;
+      const ind = async (nome, sentido, meta, real) => {
+        const i = await App.api('/api/indicadores', { planejamento_id: plan.id, nome, unidade: 'un', sentido,
+          metrica_ancora: 0, horizonte_id: '', cascatas: [String(esc.id)] });
+        await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'META', valores: { [ano]: meta } });
+        await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'REAL', valores: { [ano]: real } });
+        return i.id;
+      };
+      const i1 = await ind('KPI de prova (acompanhamento) abaixo', 'MAIOR_MELHOR', 100, 90);
+      const i2 = await ind('KPI de prova (acompanhamento) na meta', 'MENOR_MELHOR', 50, 40);
+      const prj = await App.api('/api/projetos', { planejamento_id: plan.id, tipo: 'ESTRATEGICO',
+        titulo: 'Projeto de prova (acompanhamento)', ano, responsavel: 'QA', classificacao: 'NORMAL' });
+      const fr = await App.api('/api/iniciativas', { planejamento_id: plan.id, projeto_id: prj.id,
+        titulo: 'Frente de prova (acompanhamento)', cascata_id: esc.id });
+      const ontem = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+      await App.api('/api/desdobramentos', { planejamento_id: plan.id, projeto_id: prj.id, iniciativa_id: fr.id,
+        o_que: 'Ação vencida de prova (acompanhamento)', como: 'x', quem: 'Nome sem usuário (prova)', prioridade: 'MEDIA',
+        status: 'EM_ANDAMENTO', progresso: 30, recorrencia: 'DATAS', periodos: [{ data_inicio: '', data_fim: ontem }],
+        data_inicio: '', data_fim: ontem });
+      return { plan: plan.id, esc: esc.id, eixo: String(esc.eixo_id), i1, i2, prj: prj.id, fr: fr.id };
+    });
+    if (massa.semCascata) {
+      ok.push(`${l} pulada — o Corporativo não tem escolhas da cascata`);
+      return;
+    }
+    await abrir();
+
+    // 1. O menu: primeiro item de Estratégia
+    const menu = await page.evaluate(() => [...document.querySelectorAll('#grupo-estrategia [data-secao]')].map((a) => a.dataset.secao));
+    t(`${l} é o primeiro item de Estratégia, acima da Cascata`, menu[0] === 'acompanhamento' && menu[1] === 'cascata', menu.join(','));
+
+    // 2. O bloco da escolha: duas leituras, indicadores e frente
+    const b = await page.evaluate((m) => {
+      const e = document.querySelector(`[data-acp-escolha="${m.esc}"]`);
+      if (!e) return null;
+      const linha = (id) => { const x = e.querySelector(`[data-acp-indicador="${id}"]`); return x ? x.textContent.replace(/\s+/g, ' ') : ''; };
+      return { duas: e.querySelector('.acp-duas').textContent.replace(/\s+/g, ' '), i1: linha(m.i1), i2: linha(m.i2),
+        frente: (e.querySelector(`[data-acp-frente="${m.fr}"]`) || {}).textContent?.replace(/\s+/g, ' ') || '' };
+    }, massa);
+    t(`${l} a escolha mostra "indicadores na meta" e "execução das frentes"`,
+      b && /Indicadores na meta\s*1 de 2/.test(b.duas) && /Execução das frentes/.test(b.duas), b ? b.duas : 'sem bloco');
+    t(`${l} indicador abaixo: real ÷ meta = 90% e o selo "Abaixo da meta"`, b && /90%/.test(b.i1) && /Abaixo da meta/.test(b.i1), b?.i1);
+    t(`${l} "menor é melhor" abaixo da meta fica verde: 80% e "Na meta" (regra de 19/11)`,
+      b && /80%/.test(b.i2) && /Na meta/.test(b.i2) && /menor é melhor/.test(b.i2), b?.i2);
+    t(`${l} a frente vem como "projeto › frente", com o status do projeto (Atrasado)`,
+      b && /Projeto de prova \(acompanhamento\) › Frente de prova/.test(b.frente) && /Atrasado/.test(b.frente), b?.frente);
+
+    // 3. A pauta
+    const pauta = await page.evaluate(() => [...document.querySelectorAll('.acp-pauta [data-acp-ponto]')]
+      .map((p) => `${p.dataset.acpPonto}|${p.textContent.replace(/\s+/g, ' ')}`));
+    const tem = (cor, re) => pauta.some((p) => p.startsWith(cor + '|') && re.test(p));
+    t(`${l} pauta: o projeto com ação atrasada, em vermelho`, tem('vermelho', /Projeto de prova \(acompanhamento\).*ação atrasada/), pauta.join(' ¦ ').slice(0, 300));
+    t(`${l} pauta: o indicador abaixo da meta, em vermelho`, tem('vermelho', /KPI de prova \(acompanhamento\) abaixo.*Abaixo da meta/));
+    t(`${l} pauta: a ação sem responsável, em âmbar`, tem('ambar', /Projeto de prova \(acompanhamento\).*sem responsável/));
+    const ordem = pauta.map((p) => p.split('|')[0]);
+    t(`${l} pauta em ordem: vermelhos, depois âmbar, depois cinza`,
+      ordem.join(',') === [...ordem].sort((x, y) => ['vermelho', 'ambar', 'cinza'].indexOf(x) - ['vermelho', 'ambar', 'cinza'].indexOf(y)).join(','));
+
+    // 4. A árvore filtra a tela e a pauta
+    await page.click(`.acp-arvore [data-acp-filtro="raia"][data-acp-chave="${massa.eixo}"]`);
+    await esperar(page, `!!document.querySelector('.acp-arvore [data-acp-chave="${massa.eixo}"].on')`, 10000);
+    const raia = await page.evaluate((m) => ({ blocos: [...document.querySelectorAll('.acp-centro [data-acp-raia]')].map((x) => x.dataset.acpRaia),
+      escolha: !!document.querySelector(`[data-acp-escolha="${m.esc}"]`) }), massa);
+    t(`${l} clicar no eixo deixa só o bloco dele`, raia.blocos.length === 1 && raia.blocos[0] === massa.eixo && raia.escolha, raia.blocos.join(','));
+    await page.click(`.acp-arvore [data-acp-filtro="escolha"][data-acp-id="${massa.esc}"]`);
+    const so = await page.evaluate(() => ({ escolhas: document.querySelectorAll('.acp-centro [data-acp-escolha]').length,
+      cartao: document.querySelector('[data-acp-cartao="indicadores"] .n').textContent.trim() }));
+    t(`${l} clicar na escolha deixa só ela, e o cartão conta os indicadores dela`, so.escolhas === 1 && so.cartao === '1 de 2', JSON.stringify(so));
+    await page.click('.acp-arvore [data-acp-filtro="plano"]');
+
+    // 5. "Abrir em Metas" leva à tela de Metas
+    await page.click('.acp-pauta [data-acp-ponto="vermelho"] [data-ir="metas"]');
+    await esperar(page, "!document.querySelector('#secao-metas').classList.contains('d-none')", 15000);
+    t(`${l} "Abrir em Metas" leva à tela de Metas`, true);
+
+    // 6. Celular: sem rolagem lateral, a pauta antes dos eixos, sem a árvore
+    await page.setViewportSize({ width: 390, height: 844 });
+    await abrir();
+    const cel = await page.evaluate(() => {
+      const pauta = document.querySelector('.acp-pauta').getBoundingClientRect().top;
+      const bloco = document.querySelector('.acp-centro .acp-bloco');
+      return { larg: document.documentElement.scrollWidth, janela: window.innerWidth,
+        pautaPrimeiro: !bloco || pauta < bloco.getBoundingClientRect().top,
+        arvore: getComputedStyle(document.querySelector('.acp-arvore')).display };
+    });
+    t(`${l} [celular] sem rolagem lateral, a pauta antes dos eixos e sem a árvore`,
+      cel.larg <= cel.janela && cel.pautaPrimeiro && cel.arvore === 'none', JSON.stringify(cel));
+  } finally {
+    if (tamanho) await page.setViewportSize(tamanho);
+    if (massa && !massa.semCascata) {
+      // A limpeza que falha vira prova vermelha: calada, ela deixava a massa no banco e a próxima rodada
+      // contava indicadores a mais.
+      const falhas = await page.evaluate(async (m) => {
+        const f = [];
+        for (const [u, n] of [[`/api/projetos/${m.prj}/excluir`, 'projeto'], [`/api/indicadores/${m.i1}/excluir`, 'indicador 1'],
+          [`/api/indicadores/${m.i2}/excluir`, 'indicador 2']]) {
+          await App.api(u, { planejamento_id: m.plan }).catch((e) => f.push(`${n}: ${e.message}`));
+        }
+        return f;
+      }, massa).catch((e) => [`limpeza: ${e.message}`]);
+      t(`${l} a massa de prova foi apagada`, falhas.length === 0, falhas.join('; '));
+    }
+    await irPara(original).catch(() => {});
+  }
+}
+
 async function provasAreasInternas(page) {
   const l = 'Áreas internas:';
   const lugar = await page.evaluate(() => ({ neg: localStorage.getItem('pe_negocio'), area: localStorage.getItem('pe_plano_area') }));
@@ -13195,6 +13339,7 @@ async function provasApontamentoDesafio(page) {
   await provasBloqueioLancamento(page);
   await provasDistribuicaoRegional(page);
   await provasAreasInternas(page);
+  await provasAcompanhamento(page);
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');

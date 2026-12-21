@@ -2861,6 +2861,48 @@ O migrate grava cada registro UMA vez (marca `backlog_registro:<id>` em `carga_c
 tela vale, e o deploy seguinte não o devolve. Texto igual já no plano não duplica. Na fila, os itens do backlog
 respeitam as quebras de linha (`.texto-backlog`, `white-space: pre-line`).
 
+### Acompanhamento do plano — Fase 1 (cliente, 2026-12-21; PR #195)
+
+Tela **Acompanhamento do plano**, primeiro item de *Estratégia* (`#acompanhamento`,
+`secoes/acompanhamento.js`, rota `GET /api/acompanhamento`, `App\Services\Acompanhamento`). Nasceu da
+comparação com um produto de mercado que o cliente mandou (objetivo → KR → projeto); a proposta inteira, as
+três fases, as decisões pendentes e as prévias estão em `docs/propostas/2026-12-acompanhamento-do-plano/`.
+Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs/PONTOS-DE-RESTAURACAO.md`).
+
+- **Só leitura, de propósito (Fase 1).** Nenhuma tabela, coluna ou cadastro novo; a rota só faz SELECT, mais a
+  reconciliação dos status derivados (`Consolidacao::reconciliar`, a mesma de Projetos/Painel/Relatório). A
+  suíte prova com `CHECKSUM TABLE` do banco inteiro que leituras seguidas não mudam um byte.
+- **O que mostra**, por horizonte (padrão: o do ano em execução): cada **escolha da cascata** (síntese e
+  aberturas, por eixo), os **indicadores que a medem** (`indicador_cascata`) e as **frentes que a executam**
+  (`iniciativa.cascata_id`, título "projeto › frente", progresso = média das ações vivas, status do projeto).
+  Quatro cartões (indicadores na meta, cobertura das escolhas, projetos do plano por status, ações atrasadas
+  do plano) e a **árvore** (eixo → escolha) que filtra o centro, os dois primeiros cartões e a pauta.
+- **Regras que NÃO se reescrevem aqui**: meta × real, mês de corte e "atingiu" saem de
+  `SecaoMetas.metaReal`, chamada com um objeto que herda de `SecaoMetas` e tem o `anoExecucao` do plano (sem
+  mexer no estado da tela de Metas); % = **real ÷ meta** (cliente, 2026-11-19), "—" com meta zero ou sinal
+  negativo. Por isso **não se tira média** do % entre indicadores: a escolha mostra as **duas leituras
+  aprovadas** — "indicadores na meta: X de Y" e "execução das frentes: %". O progresso do indicador desde
+  um valor inicial é da Fase 2.
+- **Pauta de atenção** (sete regras aprovadas, ordem vermelho → âmbar → cinza, cada ponto com "Abrir em …"):
+  ações atrasadas por projeto (maior atraso em dias); indicador abaixo da meta; ação sem responsável (sem
+  USUÁRIO ligado, só as que têm o que fazer — critério do disparo); indicador sem realizado no ano ou sem o
+  último mês fechado; investimento APROVADO sem valor realizado; cobertura das escolhas (um ponto por eixo, ou
+  **um só** quando há lacuna em mais de três eixos — sete linhas cinza iguais empurravam os vermelhos para
+  fora da tela); indicador que não mede nenhuma escolha (como o aviso da Matriz de Execução); frente de
+  projeto **estratégico** sem escolha (operacional fica fora). Com a árvore num eixo/escolha, só os pontos
+  dele (ações pela frente; investimento e frente sem escolha só no plano inteiro).
+- **Leitura**: eixo sem nenhuma escolha ligada vai para uma caixa só no fim (no plano inteiro); escolha
+  vazia vira um link na linha "N escolhas sem indicador e sem frente". Celular: pauta primeiro, sem árvore,
+  linhas em duas camadas. Impressão: uma coluna, pauta primeiro, sem links.
+- **Áreas internas** não entram: o plano de área não tem cascata (a tela usa o plano do contexto — Direção ou
+  negócio). Quem só tem área continua sendo levado ao Plano de ação (`recarregarSecaoAtiva`).
+- Provas: `testes/acompanhamento.php` (22; `MANTER=1` deixa o cenário para olhar a tela, `LIMPAR=1` apaga) e
+  `provasAcompanhamento` no `sistema.js` (escolhe uma escolha sem nada ligado, para as contas ficarem exatas;
+  limpeza que falha é prova vermelha).
+- **Fase 2 e 3 não implementadas** (decisões pendentes no README da proposta): vínculo projeto → indicador,
+  valor inicial e % de progresso, confiança, Bloqueado/Aguardando como marca à parte; aba Financeiro, carimbo
+  e filtro por trimestre.
+
 ### Plano de ação (três níveis)
 
 - **Fila de "Aguardando plano de ação"**: o card de Projetos junta QUATRO

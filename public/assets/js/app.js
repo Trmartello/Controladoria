@@ -400,7 +400,7 @@ const App = {
       coleta: SecaoColeta,
       cenario: SecaoCenario, pestel: SecaoPestel, porter: SecaoPorter,
       swot: SecaoSwot, gut: SecaoGut, impacto: SecaoImpacto, cruzamentos: SecaoCruzamentos,
-      cascata: SecaoCascata,
+      acompanhamento: SecaoAcompanhamento, cascata: SecaoCascata,
       projetos: SecaoProjetos, investimentos: SecaoInvestimentos,
       metas: SecaoMetas, projecao: SecaoProjecao, regional: SecaoRegional,
       relatorio: SecaoRelatorio, dossie: SecaoDossie,
