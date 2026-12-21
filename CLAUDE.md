@@ -5183,6 +5183,22 @@ dia, e a vermelha seria lida como regressão de outra mudança.
   | `backup` | `./cli/backup.sh` | `0 7 * * *` | 04h | Volume em `/backups`, `BACKUP_DIR=/backups`, `BACKUP_MANTER=14` |
   | avisos | `php cli/notificar.php` | `0 11 * * *` | 08h | `SMTP_*`, `EMAIL_REMETENTE` |
 
+  > **Estado real lido em 2026-12-21 (conector da Railway), diferente da tabela acima — NÃO rode
+  > o serviço `backup` (nem *Run now*, nem `run-cron`) antes de corrigir:** o *Custom Start
+  > Command* dele está como `ls -1t ./backups/railway-*.sql.gz | head -1 | xargs -I {}
+  > ./cli/backup.sh restaurar {} || echo "Aguardando primeira execução manual"` — isto é uma
+  > **RESTAURAÇÃO** do dump mais novo, não um backup, e roda no cron `0 7 * * *`. Hoje não
+  > estraga nada só por acaso: o serviço está **sem Volume** (não há arquivo para restaurar) e
+  > `CONFIRMAR` não está definida (o `restaurar` recusa sem terminal). Mas também **não gera
+  > backup nenhum**, e o MySQL não tinha nenhum backup nativo da Railway. Se alguém montar um
+  > Volume com dumps e definir `CONFIRMAR`, o banco de produção passa a ser substituído todo dia
+  > às 04h. Correção a propor ao cliente: comando `./cli/backup.sh`, Volume em `/backups`,
+  > `BACKUP_DIR=/backups` (as variáveis `B2_*` já existem, então a cópia fora do provedor sai
+  > junto), e/ou agenda de backup nativo no serviço MySQL. Em 2026-12-21 foi feito um **backup
+  > nativo do volume do MySQL** pelo conector (id `5a5a54f3-c281-4cdd-b388-09465fa06478`,
+  > 1.736 MB, sem expiração) — é o banco do marco `antes-acompanhamento-do-plano`
+  > (`docs/PONTOS-DE-RESTAURACAO.md`).
+
   A Railway agenda em UTC, três horas à frente. *Serverless* fica desligado (a
   própria tela diz que não existe para serviço com cron) e *Teardown* também.
   **Sem o Cron Schedule o serviço vira servidor**: roda, termina em segundos, a

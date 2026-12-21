@@ -35,11 +35,38 @@ coluna, carga) e nunca apaga lançamento — regra do cliente de 2026-11-26, pro
 inofensivo. A coluna "Banco" diz quais PRs mexeram em `database/`: ao reverter um deles,
 confira se a carga/estrutura precisa de algum ajuste manual (nenhum dado lançado é apagado).
 
+## Marcos nomeados
+
+Além da linha por PR, um ponto pode ganhar NOME quando o cliente pede para marcar um momento
+antes de uma mudança grande ("faça uma marcação para que, se precisar olhar este ponto atual,
+seja possível" — 2026-12-21). O marco é um SHA completo do `main`, que nunca é reescrito.
+
+| Marco | Data | Por quê | Código (SHA completo do `main`) | Banco |
+|---|---|---|---|---|
+| **antes-acompanhamento-do-plano** | 2026-12-21 | Último estado antes das três fases do Acompanhamento do plano (objetivo → indicador → projeto, pauta de atenção, confiança, financeiro). Avaliação e prévias em [`docs/propostas/2026-12-acompanhamento-do-plano/`](propostas/2026-12-acompanhamento-do-plano/README.md). É o que está no ar desde o PR #192 (05/12). | `0b9ce134141e0ffb6609e7b587d46111b932588c` | Backup nativo do volume do MySQL na Railway, feito em 2026-12-21 com o nome "Antes do Acompanhamento do plano - 2026-12-21 (main 0b9ce13)" (Railway › MySQL › Backups), id `5a5a54f3-c281-4cdd-b388-09465fa06478`, 1.736 MB, sem expiração |
+
+**Ver o sistema como estava no marco** (sem mexer em nada):
+
+```bash
+git fetch origin main
+git worktree add ../controladoria-marco 0b9ce134141e0ffb6609e7b587d46111b932588c
+# subir o PHP local apontando para essa pasta (receita em CLAUDE.md › Rodando localmente)
+```
+
+**Voltar o código ao marco:** reverter, do mais novo para o mais velho, os PRs mesclados depois
+dele (a tabela abaixo diz quais), ou, em emergência, usar *Redeploy* na Railway › Deployments
+no deploy do commit `0b9ce13`.
+
+**Voltar o banco ao marco** substitui o banco INTEIRO pelo do dia do backup, e tudo o que foi
+lançado depois se perde. Só com decisão explícita do cliente: Railway › MySQL › Backups ›
+o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco inteiro.
+
 ## Tabela
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #192 | 2026-12-05 | Registro no backlog da Controladoria: desenvolver o plano de trabalho (plano de negócio) da área para 2027 | `f0cc5e12d1` | (no PR seguinte) | backlog_registros.php |
+| #193 | 2026-12-21 | Marco nomeado "antes-acompanhamento-do-plano" (código + backup do banco) e a proposta do Acompanhamento do plano com as prévias — só documentação | `0b9ce13414` | (no PR seguinte) | — |
+| #192 | 2026-12-05 | Registro no backlog da Controladoria: desenvolver o plano de trabalho (plano de negócio) da área para 2027 | `f0cc5e12d1` | `0b9ce13414` | backlog_registros.php |
 | #191 | 2026-12-05 | Registros no backlog pedidos no chat: `database/backlog_registros.php` (uma linha por pedido, gravada uma vez pelo migrate; cria a área que faltar; não duplica texto) — registros da Controladoria: desafiar as áreas do ADM a montar o plano de trabalho com redução de despesas, e levantamento de custos da Pecuária; quebras de linha valem na fila | `2b8ad0109f` | `f0cc5e12d1` | migrate.php (passo dos registros); backlog_registros.php |
 | #190 | 2026-12-05 | Áreas internas do Corporativo e backlog no Plano de ação: seletor "Plano de trabalho" dentro do Corporativo (Direção + 6 áreas, cadastro em Cadastros › Configurações, vínculo por usuário), plano 2027 próprio por área e o backlog como 5ª origem da fila "Aguardando plano de ação"; negócios e Direção inalterados | `231968cf42` | `2b8ad0109f` | schema.sql (tabelas `area_interna`, `usuario_area`, `backlog_item`; `planejamento` ganha escopo AREA, `area_interna_id`, `area_chave` e a chave única refeita); migrate.php; areas_internas_2027.php (carga) |
 | #189 | 2026-12-04 | Lista das ações sem responsável (só ADMIN, só leitura): `/api/relatorio/acoes-sem-responsavel`, com o mesmo critério do relatório do disparo — negócio, ciclo, projeto, frente, ação, nome digitado em "Quem?", situação e prazo | `e7c64ee654` | `231968cf42` | — |
@@ -235,5 +262,6 @@ git fetch origin main
 git log origin/main --merges --first-parent --format='%H %P %s' |
   sed -nE 's/^([0-9a-f]+) ([0-9a-f]+) [0-9a-f]+ Merge pull request #([0-9]+).*/\3 \2/p' |
   while read pr antes; do git tag -f "restauracao/pr-$pr" "$antes"; done
-git push origin 'refs/tags/restauracao/*'
+git tag -f marco/antes-acompanhamento-do-plano 0b9ce134141e0ffb6609e7b587d46111b932588c
+git push origin 'refs/tags/restauracao/*' 'refs/tags/marco/*'
 ```
