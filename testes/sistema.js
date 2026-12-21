@@ -1,4 +1,4 @@
-// Bateria de sistema: percorre as 18 seções do menu em desktop e celular e afirma que
+// Bateria de sistema: percorre as seções do menu em desktop e celular e afirma que
 // cada uma PINTA de verdade — não só que a casca do shell existe. Registra todo
 // erro de página e de console: um `pageerror` numa seção é falha, mesmo que a
 // tela pareça certa.
@@ -82,6 +82,7 @@ const SECOES = [
   { id: 'swot', nome: 'SWOT', prova: '#secao-swot h1' },
   { id: 'gut', nome: 'Matriz GUT', prova: '#secao-gut .gut-legenda-barra' },
   { id: 'cruzamentos', nome: 'Cruzamentos (TOWS)', prova: '#secao-cruzamentos [data-coluna-categoria]' },
+  { id: 'acompanhamento', nome: 'Acompanhamento do plano', prova: '#secao-acompanhamento h1' },
   { id: 'cascata', nome: 'Cascata de Escolhas', prova: '#secao-cascata h1' },
   { id: 'projetos', nome: 'Plano de ação', prova: '#secao-projetos h1' },
   { id: 'investimentos', nome: 'Investimentos', prova: '#secao-investimentos h1' },
@@ -10762,9 +10763,10 @@ async function provasMenuRecolhido(page, largura) {
       secoes: [...document.querySelectorAll('#nav-secoes .nav-link')].map((a) => a.dataset.secao).sort(),
     };
   });
-  // A Distribuição regional da Agro (provisório, 2026-12-03) mora logo abaixo da Projeção.
-  t(`[${largura}] Estratégia reúne cascata, plano de ação, metas, investimentos, projeção e a distribuição regional`,
-    arranjo.estrategia.join('|') === 'cascata|projetos|metas|investimentos|projecao|regional',
+  // A Distribuição regional da Agro (provisório, 2026-12-03) mora logo abaixo da Projeção; o Acompanhamento do
+  // plano (2026-12-21) é o primeiro, acima da Cascata — a leitura do plano inteiro.
+  t(`[${largura}] Estratégia reúne acompanhamento, cascata, plano de ação, metas, investimentos, projeção e a distribuição regional`,
+    arranjo.estrategia.join('|') === 'acompanhamento|cascata|projetos|metas|investimentos|projecao|regional',
     JSON.stringify(arranjo.estrategia));
   t(`[${largura}] Relatórios reúne o status e o dossiê`,
     arranjo.relatorios.join('|') === 'relatorio|dossie', JSON.stringify(arranjo.relatorios));
@@ -10776,10 +10778,11 @@ async function provasMenuRecolhido(page, largura) {
   // Foram 17 entre 2026-11-03 (quando o cliente pediu o "Impacto por Negócio"
   // fora do menu) e 2026-11-05, quando entrou a Projeção de Resultados — a
   // conta é de tela perdida sem querer, e a que sai por decisão sai nomeada,
-  // aqui e na prova dedicada a ela. 19 desde 2026-12-03 (Distribuição regional, provisória).
+  // aqui e na prova dedicada a ela. 19 desde 2026-12-03 (Distribuição regional, provisória); 20 desde 2026-12-21
+  // (Acompanhamento do plano).
   const FORA_DO_MENU = ['impacto'];
   t(`[${largura}] nenhuma seção se perdeu no reagrupamento`,
-    arranjo.secoes.length === 19 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
+    arranjo.secoes.length === 20 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
     JSON.stringify(arranjo.secoes));
 
   // Navegar para uma tela de tópico fechado abre o tópico — pelo caminho que

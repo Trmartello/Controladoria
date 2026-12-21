@@ -258,8 +258,8 @@ const SecaoAcompanhamento = {
 
     el.innerHTML = `<div class="acp" data-acp-plano="${d.plano.id}" data-acp-horizonte-atual="${d.horizonte_id}">
       <div class="acp-topo">
-        <div><h2 class="h4 mb-0">Acompanhamento do plano</h2>
-          <div class="text-muted small">${this.esc(plano)} · Ciclo ${this.esc(d.ciclo.nome)} · ano em execução ${d.ano_execucao}</div></div>
+        <div><h1>Acompanhamento do plano — ${this.esc(plano)}</h1>
+          <div class="text-muted small">Ciclo ${this.esc(d.ciclo.nome)} · ano em execução ${d.ano_execucao}</div></div>
         <div class="acp-controles">
           <span class="acp-dados" title="${this.esc(janela.longa)}"><i></i>Meta × real: ${this.esc(janela.curta)}</span>
           <span class="acp-seg" role="group" aria-label="Horizonte"><span>Horizonte</span>${horizontes}</span>
