@@ -5374,7 +5374,14 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 /* O título do eixo fica fixo abaixo da topbar enquanto se rola o eixo, e o do eixo seguinte toma o lugar quando
    ele chega (cliente, 2026-12-22). O sticky vive dentro do .acp-bloco: quando o bloco acaba, o título sai com ele. */
 .acp-bloco > .acp-bloco-cab { position: sticky; top: var(--topo-app); z-index: 5; background: #fff; border-radius: 8px 8px 0 0;
-  box-shadow: 0 1px 0 #eef0ef; }
+  box-shadow: 0 1px 0 #eef0ef; height: var(--acp-cab-h); box-sizing: border-box; }
+/* Logo abaixo do título fixo do eixo, fica fixo o subtítulo do grupo que se está lendo — "Indicadores que medem…"
+   ou "Frentes que executam…" (cliente, 2026-12-22). O sticky vive no .acp-grupo: acabado o grupo, o subtítulo sai
+   e o do grupo seguinte toma o lugar. A altura do título do eixo é fixa (--acp-cab-h) para o encaixe ser exato. */
+.acp { --acp-cab-h: 3.1rem; }
+.acp-grupo > .acp-sub { position: sticky; top: calc(var(--topo-app) + var(--acp-cab-h)); z-index: 4; box-shadow: 0 -.35rem 0 #fff; }
+.acp-cab-esq { flex-wrap: nowrap; min-width: 0; }
+.acp-cab-esq h3 { white-space: nowrap; }
 /* Sem a árvore (cliente, 2026-12-22): o título do eixo é um botão que recolhe/expande, com a contagem à esquerda. */
 button.acp-bloco-cab { width: 100%; border: 0; border-bottom: 1px solid #eef0ef; text-align: left; cursor: pointer; align-items: center; }
 button.acp-bloco-cab:hover { background: #f6fbf8; }
@@ -5460,7 +5467,8 @@ button.acp-bloco-cab:hover { background: #f6fbf8; }
 @media print {
   /* No papel, uma coluna: os pontos gerais no topo (roteiro da reunião), depois os eixos com a pauta nas linhas. */
   .acp-bloco, .acp-escolha { break-inside: avoid-page; }
-  .acp-bloco > .acp-bloco-cab { position: static; box-shadow: none; }
+  .acp-bloco > .acp-bloco-cab { position: static; box-shadow: none; height: auto; }
+  .acp-grupo > .acp-sub { position: static; box-shadow: none; }
   .acp-fechado > .acp-bloco-corpo { display: block; }
   .acp-chev { display: none; }
   .acp-link[data-ir] { display: none; }
@@ -5492,4 +5500,5 @@ strong + .lista-topicos { margin-top: .1rem; }
   .acp-atencao { grid-column: 1 / -1; order: 5; border-left: 0; border-top: 1px dashed #dfe3e1; padding: .3rem 0 0; }
   .acp-sub-ind > span + span, .acp-sub-fr > span + span { display: none; }
   button.acp-bloco-cab > .text-muted { display: none; } /* no celular o título fixo fica numa linha só */
+  .acp-sub { font-size: .68rem; letter-spacing: .02em; } /* o subtítulo fixo cabe numa linha */
 }
