@@ -420,6 +420,24 @@ CREATE TABLE IF NOT EXISTS projeto (
   CONSTRAINT fk_proj_cascata FOREIGN KEY (cascata_id) REFERENCES cascata_escolha(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- O que o projeto pretende mover (Acompanhamento, Fase 2 item 2 — cliente, 2026-12-22): vínculo direto
+-- projeto → indicador, com a contribuição esperada (texto, só informativo). LIGADO vale; DISPENSADO guarda
+-- que a SUGESTÃO (indicadores da escolha que as frentes executam) foi recusada para este projeto, para ela
+-- não voltar. A sugestão nunca vira LIGADO sozinha: só pelo "Confirmar".
+CREATE TABLE IF NOT EXISTS projeto_indicador (
+  projeto_id    INT NOT NULL,
+  indicador_id  INT NOT NULL,
+  estado        ENUM('LIGADO','DISPENSADO') NOT NULL DEFAULT 'LIGADO',
+  contribuicao  VARCHAR(60) NULL,
+  atualizado_por INT NULL,
+  atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (projeto_id, indicador_id),
+  KEY idx_pi_ind (indicador_id),
+  CONSTRAINT fk_pi_proj FOREIGN KEY (projeto_id) REFERENCES projeto(id) ON DELETE CASCADE,
+  CONSTRAINT fk_pi_ind FOREIGN KEY (indicador_id) REFERENCES indicador(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- Frentes de trabalho dentro de um projeto (projeto → iniciativa → ação)
 CREATE TABLE IF NOT EXISTS iniciativa (
   id          INT AUTO_INCREMENT PRIMARY KEY,

@@ -131,6 +131,31 @@ const SecaoAcompanhamento = {
       <span class="acp-prog-cam">${caminho}</span></div>`;
   },
 
+  /** Fase 2, item 2: vínculos projeto → indicador confirmados e sugestões em aberto (da rota). */
+  movidoPor(indId) { return (this.dados.vinculos || []).filter((v) => v.indicador_id === indId); },
+  moveDoProjeto(projId) { return (this.dados.vinculos || []).filter((v) => v.projeto_id === projId); },
+  sugestoesDoProjeto(projId) { return (this.dados.sugestoes || []).filter((s) => s.projeto_id === projId); },
+  sugestoesDoIndicador(indId) { return (this.dados.sugestoes || []).filter((s) => s.indicador_id === indId); },
+
+  /** Os chips embaixo do nome: "Movido por" (indicador) ou "Pretende mover" (frente). */
+  chipsVinculo(tipo, id) {
+    const contrib = (v) => (v.contribuicao ? ` · ${this.esc(v.contribuicao)}` : '');
+    if (tipo === 'ind') {
+      const v = this.movidoPor(id);
+      const n = this.sugestoesDoIndicador(id).length;
+      const corpo = v.length
+        ? v.map((x) => `<span class="acp-chip" data-acp-chip-projeto="${x.projeto_id}">⚑ ${this.esc(x.projeto)}${contrib(x)}</span>`).join('')
+        : `<span class="acp-chip sem">nenhum projeto confirmado${n ? ` · ${n} ${n === 1 ? 'sugestão' : 'sugestões'}` : ''}</span>`;
+      return `<div class="acp-chips" data-acp-movido><span class="acp-chips-rot">Movido por</span>${corpo}</div>`;
+    }
+    const v = this.moveDoProjeto(id);
+    const n = this.sugestoesDoProjeto(id).length;
+    const corpo = v.length
+      ? v.map((x) => `<span class="acp-chip" data-acp-chip-indicador="${x.indicador_id}">◎ ${this.esc(x.indicador)}${contrib(x)}</span>`).join('')
+      : `<span class="acp-chip sem">não diz o que move${n ? ` · ${n} ${n === 1 ? 'sugestão' : 'sugestões'}` : ''}</span>`;
+    return `<div class="acp-chips" data-acp-move><span class="acp-chips-rot">Pretende mover</span>${corpo}</div>`;
+  },
+
   /** Média do progresso dos indicadores que têm valor inicial (as duas leituras aprovadas ganham uma terceira). */
   progressoMedio(inds) {
     const com = inds.filter((i) => i.leitura.prog !== null);
@@ -217,6 +242,7 @@ const SecaoAcompanhamento = {
     const porFrente = new Map();
     const gerais = [];
     const naFrente = (id, ponto) => (porFrente.get(id) || porFrente.set(id, []).get(id)).push(ponto);
+    const naLinhaInd = (id, ponto) => (porIndicador.get(id) || porIndicador.set(id, []).get(id)).push(ponto);
     const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
     // Ações: na linha da frente quando ela aparece; senão, um ponto geral por projeto.
@@ -248,9 +274,13 @@ const SecaoAcompanhamento = {
     // Indicadores: o ponto vai para a linha deles.
     for (const i of this.indicadoresDe(escolhas)) {
       const l = i.leitura;
-      if (l.situacao === 'abaixo') porIndicador.set(i.id, { cor: 'vermelho', ir: 'metas', texto: 'Abaixo da meta' });
-      else if (l.situacao === 'sem_real') porIndicador.set(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado em ${d.ano_execucao}` });
-      else if (l.faltaMes) porIndicador.set(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado de ${this.MESES[l.faltaMes - 1]}/${d.ano_execucao}` });
+      if (l.situacao === 'abaixo') naLinhaInd(i.id, { cor: 'vermelho', ir: 'metas', texto: 'Abaixo da meta' });
+      else if (l.situacao === 'sem_real') naLinhaInd(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado em ${d.ano_execucao}` });
+      else if (l.faltaMes) naLinhaInd(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado de ${this.MESES[l.faltaMes - 1]}/${d.ano_execucao}` });
+      // Fase 2, item 2: indicador fora da meta que nenhum projeto diz mover. O que já está na meta não pede projeto.
+      if (l.situacao !== 'na_meta' && !this.movidoPor(i.id).length) {
+        naLinhaInd(i.id, { cor: 'ambar', ir: 'projetos', texto: 'Nenhum projeto o move' });
+      }
     }
 
     if (tudo) {
@@ -295,9 +325,19 @@ const SecaoAcompanhamento = {
           texto: `${p.n} ${p.n === 1 ? 'frente de projeto estratégico não executa' : 'frentes de projeto estratégico não executam'} nenhuma escolha da cascata` });
       }
     }
+    // Fase 2, item 2: frente cujo PROJETO não diz que indicador pretende mover (com as sugestões em aberto).
+    for (const e of escolhas) {
+      for (const f of e.frs) {
+        if (this.moveDoProjeto(f.projeto_id).length) continue;
+        const n = this.sugestoesDoProjeto(f.projeto_id).length;
+        naFrente(f.id, { cor: 'ambar', ir: 'projetos',
+          texto: `Projeto sem indicador ligado${n ? ` · ${plural(n, 'sugestão', 'sugestões')}` : ''}` });
+      }
+    }
     const ordem = { vermelho: 0, ambar: 1, cinza: 2 };
     gerais.sort((a, b) => ordem[a.cor] - ordem[b.cor]);
-    const nasLinhas = porIndicador.size + [...porFrente.values()].reduce((s, l) => s + l.length, 0);
+    for (const l of [...porIndicador.values(), ...porFrente.values()]) l.sort((a, b) => ordem[a.cor] - ordem[b.cor]);
+    const nasLinhas = [...porIndicador.values(), ...porFrente.values()].reduce((s, l) => s + l.length, 0);
     return { porIndicador, porFrente, gerais, nasLinhas };
   },
 
@@ -446,17 +486,18 @@ const SecaoAcompanhamento = {
       return `<div class="acp-linha acp-ind" data-acp-indicador="${i.id}">
         <div><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}</div>
           <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''}</div>
-          ${this.linhaProgresso(i, fmt)}</div>
+          ${this.linhaProgresso(i, fmt)}${this.chipsVinculo('ind', i.id)}</div>
         <div class="acp-mr">real <b>${fmt(l.vr)}</b> · meta ${fmt(l.vm)}<div class="mt">${this.esc(janela)}</div></div>
         <div class="acp-pct ${cl}">${pct}</div>
-        ${this.celulaPauta(this.pontos.porIndicador.has(i.id) ? [this.pontos.porIndicador.get(i.id)] : [],
+        ${this.celulaPauta(this.pontos.porIndicador.get(i.id) || [],
           l.situacao === 'na_meta' ? this.selo(cl, rot) : '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhum indicador mede esta escolha.</div>';
     const frs = e.frs.length ? e.frs.map((f) => {
       const [cl, rot] = this.STATUS_PROJETO[f.projeto_status] || ['acp-cinza', f.projeto_status];
       return `<div class="acp-linha acp-fr" data-acp-frente="${f.id}">
         <div><div class="nm">${this.esc(f.projeto)} › ${this.esc(f.titulo)}</div>
-          <div class="mt">${f.responsavel ? `${this.esc(f.responsavel)} · ` : ''}${f.acoes} ${f.acoes === 1 ? 'ação' : 'ações'}</div></div>
+          <div class="mt">${f.responsavel ? `${this.esc(f.responsavel)} · ` : ''}${f.acoes} ${f.acoes === 1 ? 'ação' : 'ações'}</div>
+          ${this.chipsVinculo('fr', f.projeto_id)}</div>
         ${this.barra(f.progresso, f.projeto_status === 'ATRASADO')}<div class="text-end">${this.selo(cl, rot)}</div>
         ${this.celulaPauta(this.pontos.porFrente.get(f.id) || [], '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhuma frente executa esta escolha.</div>';

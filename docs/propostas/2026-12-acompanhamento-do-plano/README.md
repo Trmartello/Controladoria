@@ -59,6 +59,7 @@ Uma fase por PR, com ponto de restauração; revert isolado se não agradar.
 5. Bloqueado/Aguardando como marca à parte; % da escolha = média do progresso dos indicadores (recomendação mantida).
 
 Item 1 (valor inicial e progresso): prévia aprovada e implementado — ver `CLAUDE.md` › Acompanhamento do plano.
+Item 2 (vínculo projeto → indicador): prévia aprovada e implementado — idem.
 
 ## Decisões que estavam pendentes (antes da Fase 2)
 
