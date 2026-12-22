@@ -230,6 +230,7 @@ use App\Controllers\PlanejamentoController;
 use App\Controllers\ProjecaoController;
 use App\Controllers\ProjetoController;
 use App\Controllers\RegionalController;
+use App\Controllers\ProjetoIndicadorController;
 use App\Controllers\PublicoController;
 use App\Controllers\RodadaController;
 use App\Controllers\RelatorioController;
@@ -473,6 +474,11 @@ try {
 
         case $rota === 'GET /api/projetos':         (new ProjetoController())->listar(); break;
         case $rota === 'POST /api/projetos':        (new ProjetoController())->salvar(); break;
+        // O que o projeto pretende mover (Acompanhamento, Fase 2 item 2 — 2026-12-22).
+        case (bool)preg_match('#^GET /api/projetos/(\d+)/indicadores$#', $rota, $m):
+            (new ProjetoIndicadorController())->listar((int)$m[1]); break;
+        case (bool)preg_match('#^POST /api/projetos/(\d+)/indicadores$#', $rota, $m):
+            (new ProjetoIndicadorController())->salvar((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/projetos/(\d+)/excluir$#', $rota, $m):
             (new ProjetoController())->excluir((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/projetos/(\d+)$#', $rota, $m):

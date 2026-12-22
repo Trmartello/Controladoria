@@ -65,7 +65,8 @@ o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco i
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #200 | 2026-12-22 | Acompanhamento, Fase 2 item 1: valor inicial do indicador (Metas › Editar indicador) e barra "do valor inicial à meta" + "Progresso dos indicadores" na escolha | `d1f5fd755b` | (no PR seguinte) | sim — colunas `indicador.valor_inicial` e `valor_inicial_ref` (só acrescenta, NULL) |
+| #201 | 2026-12-22 | Acompanhamento, Fase 2 item 2: vínculo projeto → indicador (Editar projeto com sugestões pela escolha, Confirmar/Dispensar/ligar à mão, contribuição esperada); chips "Movido por"/"Pretende mover" e duas regras âmbar na pauta | `5fd4a1b716` | (no PR seguinte) | sim — tabela nova `projeto_indicador` (só acrescenta) |
+| #200 | 2026-12-22 | Acompanhamento, Fase 2 item 1: valor inicial do indicador (Metas › Editar indicador) e barra "do valor inicial à meta" + "Progresso dos indicadores" na escolha | `d1f5fd755b` | `5fd4a1b716` | sim — colunas `indicador.valor_inicial` e `valor_inicial_ref` (só acrescenta, NULL) |
 | #199 | 2026-12-22 | Acompanhamento: ao rolar, o subtítulo "Indicadores que medem…" / "Frentes que executam…" fica fixo logo abaixo do título do eixo | `f31b1ea138` | `d1f5fd755b` | — |
 | #198 | 2026-12-22 | Acompanhamento: abrir a tela ou trocar de negócio (ou de horizonte) recolhe todos os eixos; o estado não fica mais guardado no navegador | `5705215ecb` | `f31b1ea138` | — |
 | #197 | 2026-12-22 | Acompanhamento: a renúncia aparece dentro de cada escolha; subtítulos "Indicadores que medem" e "Frentes que executam" com destaque e contagem; sem a árvore verde: contagem no título de cada eixo, expansor por eixo (Expandir/Recolher todos) e título do eixo fixo ao rolar | `aebcbd0dc0` | `5705215ecb` | — |

@@ -2953,8 +2953,19 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   "menor é melhor" funciona sem caso à parte. Sem inicial: "— defina em Metas". A escolha ganha a terceira leitura
   **"Progresso dos indicadores"** = média das barras dos que têm inicial ("média de X de Y (Z sem valor inicial)").
   O % da coluna continua real ÷ meta. Nada mais lê a coluna: metas e realizados intocados (prova).
-- **Fase 2, itens 2–4 e Fase 3 não implementados**: vínculo projeto → indicador, confiança, Bloqueado/Aguardando;
-  aba Financeiro, carimbo e filtro por trimestre.
+- **Fase 2, item 2 — vínculo projeto → indicador (prévia aprovada, 2026-12-22)**: tabela `projeto_indicador`
+  (projeto, indicador, `estado` LIGADO|DISPENSADO, `contribuicao` em texto, quem/quando; CASCADE dos dois lados).
+  Serviço `App\Services\ProjetoIndicador`: `ligados()` e `sugestoes()` (indicadores das escolhas que as FRENTES do
+  projeto executam, menos ligados e dispensados — sugestão nunca vale sozinha). Rotas `GET|POST
+  /api/projetos/{id}/indicadores` (ações `ligar`, `dispensar`, `desligar` — volta a ser sugestão —, `contribuicao`;
+  leitura para quem lê, gravação para quem edita). No **Editar projeto** (só ao editar), seção "Indicadores que este
+  projeto pretende mover", fora dos `campos` do Modal e montada DEPOIS do `await Modal.abrir` (o cadeado é
+  assíncrono): cada clique grava na hora. No Acompanhamento: chips **"Movido por"** (indicador) e **"Pretende mover"**
+  (frente), e duas regras âmbar na pauta — **"Nenhum projeto o move"** (só indicador FORA da meta: o que já está na
+  meta não pede projeto) e **"Projeto sem indicador ligado · N sugestões"** (na frente). `porIndicador` virou lista
+  (vários pontos por linha, vermelho antes do âmbar). A contribuição esperada não entra em conta nenhuma.
+- **Fase 2, itens 3–4 e Fase 3 não implementados**: confiança, Bloqueado/Aguardando; aba Financeiro, carimbo e
+  filtro por trimestre.
 
 ### Plano de ação (três níveis)
 

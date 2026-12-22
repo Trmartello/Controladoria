@@ -12719,6 +12719,15 @@ async function provasAcompanhamento(page) {
   let massa = null;
   // A seção é esvaziada antes: a varredura geral (SECOES) já a pintou antes da massa existir, e esperar só pelo
   // plano aceitaria essa pintura VELHA — a prova leria "nenhuma escolha ligada" com a massa já gravada.
+  // Fecha o formulário esperando a animação de abrir terminar: clicado no meio do "fade", o Bootstrap ignora o
+  // fechar e o modal fica por cima da tela (a prova seguinte não consegue clicar em nada).
+  const fecharModalForm = async () => {
+    await esperar(page, "(() => { const m = document.querySelector('#modal-form'); return m && m.classList.contains('show') && getComputedStyle(m).opacity === '1'; })()", 10000);
+    for (let i = 0; i < 3; i++) {
+      await page.click('#modal-form .modal-footer [data-bs-dismiss="modal"], #modal-form [data-bs-dismiss="modal"]');
+      if (await esperar(page, "!document.querySelector('#modal-form.show') && !document.querySelector('.modal-backdrop')", 5000)) return;
+    }
+  };
   // A tela abre com os eixos recolhidos (cliente, 2026-12-22); as provas das linhas expandem tudo antes de ler.
   const abrir = async (expandir = true) => {
     await page.evaluate(() => { document.getElementById('secao-acompanhamento').innerHTML = ''; App.mostrarSecao('acompanhamento'); });
@@ -12803,12 +12812,17 @@ async function provasAcompanhamento(page) {
           linhas: document.querySelectorAll('.acp-centro .acp-atencao [data-acp-ponto]').length } : null };
     }, massa);
     t(`${l} pauta: o indicador abaixo da meta traz o ponto vermelho na última coluna da linha dele`,
-      pauta.i1 && pauta.i1.ultima && pauta.i1.pontos.join() === 'vermelho|Abaixo da meta' && /Abrir em Metas/.test(pauta.i1.texto), JSON.stringify(pauta.i1));
+      pauta.i1 && pauta.i1.ultima && pauta.i1.pontos[0] === 'vermelho|Abaixo da meta' && /Abrir em Metas/.test(pauta.i1.texto), JSON.stringify(pauta.i1));
+    // Fase 2, item 2: fora da meta e sem projeto ligado → "Nenhum projeto o move" (âmbar, depois do vermelho).
+    t(`${l} pauta: indicador fora da meta sem projeto ligado ganha "Nenhum projeto o move"`,
+      pauta.i1 && pauta.i1.pontos.join() === 'vermelho|Abaixo da meta,ambar|Nenhum projeto o move', JSON.stringify(pauta.i1));
     t(`${l} pauta: o indicador na meta não tem ponto — a coluna mostra só o selo "Na meta"`,
       pauta.i2 && pauta.i2.pontos.length === 0 && /Na meta/.test(pauta.i2.texto), JSON.stringify(pauta.i2));
     t(`${l} pauta: a frente traz a ação atrasada (vermelho) antes da ação sem responsável (âmbar), com o link ao Plano de ação`,
-      pauta.fr && pauta.fr.ultima && pauta.fr.pontos.length === 2 && /^vermelho\|1 ação atrasada · \d+ dias?$/.test(pauta.fr.pontos[0])
+      pauta.fr && pauta.fr.ultima && pauta.fr.pontos.length === 3 && /^vermelho\|1 ação atrasada · \d+ dias?$/.test(pauta.fr.pontos[0])
         && pauta.fr.pontos[1] === 'ambar|1 ação sem responsável' && /Abrir em Plano de ação/.test(pauta.fr.texto), JSON.stringify(pauta.fr));
+    t(`${l} pauta: a frente de projeto sem indicador ligado diz quantas sugestões há (os 2 KPIs da escolha)`,
+      pauta.fr && pauta.fr.pontos[2] === 'ambar|Projeto sem indicador ligado · 2 sugestões', JSON.stringify(pauta.fr));
     t(`${l} pauta: o cabeçalho das linhas nomeia a coluna "Pauta de atenção"`, /Pauta de atenção/.test(pauta.cabecalho), pauta.cabecalho);
     t(`${l} pauta: não existe mais a coluna da direita`, !pauta.aside);
     const ORDEM = ['vermelho', 'ambar', 'cinza'];
@@ -12851,9 +12865,46 @@ async function provasAcompanhamento(page) {
       ref: document.querySelector('#campo-valor_inicial_ref').value }));
     t(`${l} progresso: Editar indicador traz o valor inicial e a referência gravados`, /^50(,0+)?$/.test(form.v) && form.ref === 'real de 2026',
       JSON.stringify(form));
-    await page.click('#modal-form [data-bs-dismiss="modal"]');
-    await esperar(page, "!document.querySelector('#modal-form.show')", 10000);
+    await fecharModalForm();
     await abrir();
+
+    // 3c. Vínculo projeto → indicador (Fase 2, item 2 — cliente, 2026-12-22, prévia aprovada): no Editar projeto,
+    // as 2 sugestões da escolha; Confirmar uma (com contribuição), Dispensar a outra; o Acompanhamento mostra os chips
+    // e os pontos "sem indicador"/"nenhum projeto" somem.
+    await page.evaluate(() => App.mostrarSecao('projetos'));
+    await esperar(page, '!!document.querySelector("#btn-novo-proj")', 20000);
+    await page.evaluate(async (m) => {
+      const lista = await App.api(`/api/projetos?planejamento_id=${m.plan}`);
+      const projetos = lista.projetos || lista;
+      SecaoProjetos.modalProjeto(projetos.find((p) => Number(p.id) === m.prj), projetos);
+    }, massa);
+    await esperar(page, `document.querySelectorAll('[data-proj-indicadores] [data-proj-sugestao]').length === 2`, 15000);
+    t(`${l} vínculo: Editar projeto traz as 2 sugestões da escolha, com o motivo`,
+      await page.evaluate(() => /executa a escolha/.test(document.querySelector('[data-proj-indicadores]').textContent)));
+    await page.click(`[data-proj-sugestao="${massa.i1}"] [data-proj-acao="ligar"]`);
+    await esperar(page, `!!document.querySelector('[data-proj-ligado="${massa.i1}"]')`, 10000);
+    await page.fill(`[data-proj-contrib="${massa.i1}"]`, '+10 un');
+    await page.dispatchEvent(`[data-proj-contrib="${massa.i1}"]`, 'change');
+    await page.click(`[data-proj-sugestao="${massa.i2}"] [data-proj-acao="dispensar"]`);
+    await esperar(page, `!document.querySelector('[data-proj-sugestao]')`, 10000);
+    const vinc = await page.evaluate(async (m) => (await App.api(`/api/projetos/${m.prj}/indicadores?planejamento_id=${m.plan}`)), massa);
+    t(`${l} vínculo: Confirmar liga (com a contribuição) e Dispensar some com a sugestão, gravando na hora`,
+      vinc.ligados.length === 1 && vinc.ligados[0].indicador_id === massa.i1 && vinc.ligados[0].contribuicao === '+10 un'
+        && vinc.sugestoes.length === 0, JSON.stringify(vinc.ligados));
+    await fecharModalForm();
+    await abrir();
+    const chips = await page.evaluate((m) => {
+      const e = document.querySelector(`[data-acp-escolha="${m.esc}"]`);
+      const t = (sel) => (e.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
+      const pontos = (sel) => [...e.querySelectorAll(`${sel} > .acp-atencao [data-acp-ponto]`)].map((p) => p.textContent.trim());
+      return { movido: t(`[data-acp-indicador="${m.i1}"] [data-acp-movido]`), move: t(`[data-acp-frente="${m.fr}"] [data-acp-move]`),
+        pI1: pontos(`[data-acp-indicador="${m.i1}"]`), pFr: pontos(`[data-acp-frente="${m.fr}"]`) };
+    }, massa);
+    t(`${l} vínculo: o indicador mostra "Movido por" o projeto, e a frente mostra "Pretende mover" o indicador`,
+      /Movido por\s*⚑ Projeto de prova \(acompanhamento\) · \+10 un/.test(chips.movido)
+        && /Pretende mover\s*◎ KPI de prova \(acompanhamento\) abaixo · \+10 un/.test(chips.move), JSON.stringify(chips));
+    t(`${l} vínculo: com o projeto ligado, somem "Nenhum projeto o move" e "Projeto sem indicador ligado"`,
+      !chips.pI1.some((x) => /Nenhum projeto/.test(x)) && !chips.pFr.some((x) => /sem indicador ligado/.test(x)), JSON.stringify(chips));
 
     // 4. Os eixos (cliente, 2026-12-22, prévia aprovada): sem a árvore verde; o título do eixo traz a contagem e
     // recolhe/expande; o estado fica no navegador; "Recolher todos"/"Expandir todos"; o título fica fixo ao rolar.

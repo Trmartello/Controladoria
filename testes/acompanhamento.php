@@ -270,6 +270,47 @@ try {
         $codV === 200 && $linhaV['valor_inicial'] === null && $linhaV['valor_inicial_ref'] === null);
     $admin('POST', "/api/indicadores/{$iAbaixo}", $corpoInd + ['valor_inicial' => 80, 'valor_inicial_ref' => 'real de 2026'], $csrf);
 
+    // ── 3c. Vínculo projeto → indicador (Fase 2, item 2 — cliente, 2026-12-22) ──
+    prova('existe a tabela projeto_indicador', (bool)Database::um("SHOW TABLES LIKE 'projeto_indicador'"));
+    $deP1 = static fn (array $lista) => array_values(array_filter($lista, static fn ($x) => (int)$x['projeto_id'] === $p1));
+    [, $dV] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $sugIds = array_map('intval', array_column($deP1($dV['sugestoes']), 'indicador_id'));
+    sort($sugIds);
+    $esperado = [$iAbaixo, $iNaMeta];
+    sort($esperado);
+    prova('a rota sugere ao projeto os indicadores da escolha que a frente dele executa, e nenhum vínculo vale sozinho',
+        $sugIds === $esperado && !$deP1($dV['vinculos']), json_encode($sugIds));
+    $urlV = "/api/projetos/{$p1}/indicadores";
+    [$codV0, $v0] = $admin('GET', "{$urlV}?planejamento_id={$planId}");
+    $outrosIds = array_map('intval', array_column($v0['outros'] ?? [], 'id'));
+    prova('o formulário do projeto traz 2 sugestões, nenhum ligado e os demais indicadores para ligar à mão',
+        $codV0 === 200 && count($v0['sugestoes']) === 2 && !$v0['ligados'] && in_array($iSolto, $outrosIds, true)
+        && !in_array($iAbaixo, $outrosIds, true), json_encode(array_column($v0['sugestoes'], 'escolha')));
+    $acaoV = static fn (array $c) => $admin('POST', $urlV, ['planejamento_id' => $planId] + $c, $csrf);
+    [$codL, $vL] = $acaoV(['indicador_id' => $iAbaixo, 'acao' => 'ligar', 'contribuicao' => '+5 un']);
+    prova('confirmar a sugestão liga o indicador, com a contribuição esperada, e ela sai das sugestões',
+        $codL === 200 && count($vL['ligados']) === 1 && $vL['ligados'][0]['indicador_id'] === $iAbaixo
+        && $vL['ligados'][0]['contribuicao'] === '+5 un' && count($vL['sugestoes']) === 1);
+    [, $vD] = $acaoV(['indicador_id' => $iNaMeta, 'acao' => 'dispensar']);
+    $estD = Database::um('SELECT estado FROM projeto_indicador WHERE projeto_id = ? AND indicador_id = ?', [$p1, $iNaMeta]);
+    prova('dispensar esconde a sugestão só deste projeto (fica gravado DISPENSADO, não ligado)',
+        !$vD['sugestoes'] && count($vD['ligados']) === 1 && ($estD['estado'] ?? '') === 'DISPENSADO');
+    [, $vC] = $acaoV(['indicador_id' => $iAbaixo, 'acao' => 'contribuicao', 'contribuicao' => '+8 un']);
+    prova('a contribuição esperada se corrige depois', ($vC['ligados'][0]['contribuicao'] ?? '') === '+8 un');
+    [, $dV2] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $vinc = $deP1($dV2['vinculos']);
+    prova('o Acompanhamento lê o vínculo confirmado (projeto, indicador e contribuição)',
+        count($vinc) === 1 && $vinc[0]['indicador_id'] === $iAbaixo && $vinc[0]['contribuicao'] === '+8 un'
+        && $vinc[0]['projeto'] === MARCA . ' Armazém');
+    [$codX2] = $acaoV(['indicador_id' => 999999999, 'acao' => 'ligar']);
+    prova('indicador de fora do plano é recusado', $codX2 >= 400, "HTTP {$codX2}");
+    [, $vDes] = $acaoV(['indicador_id' => $iAbaixo, 'acao' => 'desligar']);
+    prova('desligar devolve o indicador às sugestões (ele vem pela escolha da frente)',
+        !$vDes['ligados'] && in_array($iAbaixo, array_map('intval', array_column($vDes['sugestoes'], 'indicador_id')), true));
+    $acaoV(['indicador_id' => $iAbaixo, 'acao' => 'ligar', 'contribuicao' => '+5 un']);
+    $valoresV = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id IN (?, ?)', [$iAbaixo, $iNaMeta]);
+    prova('o vínculo não mexe em meta nem realizado', (int)$valoresV['n'] === 4, json_encode($valoresV));
+
     // ── 4. Horizontes ────────────────────────────────────────────────────────
     $outro = array_values(array_filter($d['horizontes'], static fn ($h) => (int)$h['id'] !== $h1))[0] ?? null;
     if ($outro) {

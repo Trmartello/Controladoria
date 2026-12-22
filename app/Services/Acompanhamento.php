@@ -73,6 +73,9 @@ class Acompanhamento
             'eixos'          => $eixos,
             'escolhas'       => $escolhas,
             'indicadores'    => self::indicadores($planId),
+            // Fase 2, item 2: o que cada projeto pretende mover (ligados) e as sugestões ainda em aberto.
+            'vinculos'       => ProjetoIndicador::ligados($planId),
+            'sugestoes'      => ProjetoIndicador::sugestoes($planId),
             'frentes'        => self::frentes($planId),
             'projetos'       => self::projetosPorStatus($planId),
             'acoes'          => self::acoes($planId),

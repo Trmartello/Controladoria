@@ -2576,7 +2576,7 @@ const SecaoProjetos = {
     return anos;
   },
 
-  modalProjeto(p, projetos) {
+  async modalProjeto(p, projetos) {
     const anos = this.anosDoCiclo();
     const anoPadrao = Math.min(Math.max(new Date().getFullYear(), anos[0] || 0), anos[anos.length - 1] || 9999);
     const mapaHorizontes = this.cascata.horizontes
@@ -2588,7 +2588,7 @@ const SecaoProjetos = {
       opcoesAno.unshift({ valor: p.ano, rotulo: `${p.ano} (fora dos horizontes — escolha outro)` });
     }
 
-    Modal.abrir({
+    await Modal.abrir({
       titulo: p ? 'Editar projeto' : 'Novo projeto',
       url: p ? `/api/projetos/${p.id}` : '/api/projetos',
       bloqueio: p ? { recurso: 'projeto', registro_id: p.id, planejamento_id: this.plan.id } : null,
@@ -2613,6 +2613,70 @@ const SecaoProjetos = {
           ajuda: 'Pesquise um usuário cadastrado ou digite um nome de fora do sistema.' },
       ],
     });
+    // Depois do `await`: o formulário só existe quando o cadeado (bloqueio) foi tomado e os campos pintados.
+    if (p && document.getElementById('modal-campos')) this.montarIndicadoresDoProjeto(p.id);
+  },
+
+  /**
+   * "Indicadores que este projeto pretende mover" (Acompanhamento, Fase 2 item 2 — cliente, 2026-12-22).
+   * Fica no formulário do projeto, mas fora dos `campos`: cada ação grava NA HORA pela rota própria
+   * (`/api/projetos/{id}/indicadores`), e o "Salvar" do formulário não precisa saber dela. As sugestões vêm
+   * da escolha que as frentes do projeto executam e só valem depois do "Confirmar"; "Dispensar" esconde a
+   * sugestão só para este projeto. Projeto novo não tem a seção: ela aparece ao editar, depois de salvo.
+   */
+  async montarIndicadoresDoProjeto(projetoId) {
+    const raiz = document.getElementById('modal-campos');
+    if (!raiz) return;
+    const caixa = document.createElement('div');
+    caixa.className = 'proj-ind mb-3';
+    caixa.dataset.projIndicadores = String(projetoId);
+    raiz.appendChild(caixa);
+    const pode = App.podeEditar();
+    const esc = (t) => Modal.esc(t ?? '');
+    const pintar = (d) => {
+      const ancora = (x) => (Number(x.metrica_ancora) ? ' <span class="acp-ancora">âncora</span>' : '');
+      const sentido = (x) => `${esc(x.unidade || '')}${x.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''}`;
+      const ligados = d.ligados.length ? d.ligados.map((x) => `<div class="proj-ind-lig" data-proj-ligado="${x.indicador_id}">
+          <div>${esc(x.indicador)}${ancora(x)}<div class="mt">${sentido(x)}</div></div>
+          <input class="form-control form-control-sm" data-proj-contrib="${x.indicador_id}" value="${esc(x.contribuicao || '')}"
+            placeholder="contribuição esperada (opcional)" maxlength="60" ${pode ? '' : 'disabled'}>
+          ${pode ? `<button type="button" class="btn btn-sm btn-outline-danger" data-proj-acao="desligar" data-ind="${x.indicador_id}">Desligar</button>` : ''}
+        </div>`).join('') : '<div class="text-muted small mb-1">Nenhum indicador ligado ainda.</div>';
+      const sugestoes = d.sugestoes.length ? `<div class="proj-ind-sug-tit">Sugestões pela escolha que as frentes executam (confirme uma a uma)</div>
+        ${d.sugestoes.map((x) => `<div class="proj-ind-sug" data-proj-sugestao="${x.indicador_id}">
+          <div>${esc(x.indicador)}${ancora(x)}<div class="mt">a frente "${esc(x.frente)}" executa a escolha <b>${esc(x.escolha)}</b>, que este indicador mede</div></div>
+          ${pode ? `<div class="text-nowrap"><button type="button" class="btn btn-sm btn-success" data-proj-acao="ligar" data-ind="${x.indicador_id}">✓ Confirmar</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-proj-acao="dispensar" data-ind="${x.indicador_id}">Dispensar</button></div>` : ''}
+        </div>`).join('')}` : '';
+      const outros = pode && d.outros.length ? `<select class="form-select form-select-sm mt-2" data-proj-outro>
+          <option value="">+ Ligar outro indicador do plano…</option>
+          ${d.outros.map((o) => `<option value="${o.id}">${esc(o.nome)}</option>`).join('')}</select>` : '';
+      caixa.innerHTML = `<label class="form-label">Indicadores que este projeto pretende mover</label>
+        <div class="form-text mb-2">O que o projeto quer mudar nos números. Aparece no Acompanhamento do plano, na linha
+          do indicador. A contribuição esperada é opcional e só informativa. Cada mudança aqui grava na hora.</div>
+        ${ligados}${sugestoes}${outros}`;
+    };
+    const url = `/api/projetos/${projetoId}/indicadores`;
+    const agir = async (acao, ind, extra = {}) => {
+      try {
+        pintar(await App.api(url, { planejamento_id: this.plan.id, indicador_id: Number(ind), acao, ...extra }));
+      } catch (e) { alert(e.message); }
+    };
+    caixa.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-proj-acao]');
+      if (b) agir(b.dataset.projAcao, b.dataset.ind);
+    });
+    caixa.addEventListener('change', (ev) => {
+      const sel = ev.target.closest('[data-proj-outro]');
+      if (sel && sel.value) agir('ligar', sel.value);
+      const c = ev.target.closest('[data-proj-contrib]');
+      if (c) agir('contribuicao', c.dataset.projContrib, { contribuicao: c.value });
+    });
+    try {
+      pintar(await App.api(`${url}?planejamento_id=${this.plan.id}`));
+    } catch (e) {
+      caixa.innerHTML = `<div class="text-muted small">Indicadores do projeto indisponíveis: ${esc(e.message)}</div>`;
+    }
   },
 
   /**
