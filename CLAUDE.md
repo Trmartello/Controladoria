@@ -2922,8 +2922,10 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   mesmo dia a árvore "só com eixos"): a tela tem uma coluna. O título de cada eixo é um botão
   (`[data-acp-expandir]`, `aria-expanded`) com ▾/▸, o nome e a contagem "X/Y indicadores na meta" à esquerda
   (`[data-acp-meta-eixo]`: verde todos, âmbar parte, vermelho nenhum, cinza sem indicador); recolhe/expande o
-  `.acp-bloco-corpo`. "Expandir todos · Recolher todos" acima dos eixos. Os eixos nascem abertos; o recolhido de
-  cada pessoa fica no `localStorage` (`acp.recolhidos`, só conveniência). O título é `position: sticky` abaixo da
+  `.acp-bloco-corpo`. "Expandir todos · Recolher todos" acima dos eixos. **Toda abertura da tela, troca de negócio
+  ou de horizonte recolhe todos** (cliente, 2026-12-22, depois do #197: "sempre que trocar de negócio ou abrir deve
+  recolher todos os expanders") — `carregar()` refaz `recolhidos` com todos os eixos; nada fica no navegador (o
+  `localStorage` do #197 saiu). Clicar no link de um eixo/escolha vazio abre o eixo dele. O título é `position: sticky` abaixo da
   topbar e o do eixo seguinte toma o lugar (o sticky vive dentro do bloco). Sem a árvore, cartões e pauta mostram
   sempre o plano inteiro; o filtro só sobra nos links de eixo/escolha vazios, com "← Plano completo" para voltar.
   Impressão: tudo aberto, título não fixo. No celular o título fixo traz só nome e contagem.

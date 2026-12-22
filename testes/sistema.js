@@ -12719,11 +12719,13 @@ async function provasAcompanhamento(page) {
   let massa = null;
   // A seção é esvaziada antes: a varredura geral (SECOES) já a pintou antes da massa existir, e esperar só pelo
   // plano aceitaria essa pintura VELHA — a prova leria "nenhuma escolha ligada" com a massa já gravada.
-  const abrir = async () => {
+  // A tela abre com os eixos recolhidos (cliente, 2026-12-22); as provas das linhas expandem tudo antes de ler.
+  const abrir = async (expandir = true) => {
     await page.evaluate(() => { document.getElementById('secao-acompanhamento').innerHTML = ''; App.mostrarSecao('acompanhamento'); });
     await esperar(page, `(() => { const r = document.querySelector('#secao-acompanhamento .acp');
       return !!r && !!SecaoAcompanhamento.plan && r.dataset.acpPlano == SecaoAcompanhamento.plan.id
         && SecaoAcompanhamento.plan.escopo === 'CORPORATIVO'; })()`, 40000);
+    if (expandir && await page.$('[data-acp-todos="abrir"]')) await page.click('[data-acp-todos="abrir"]');
   };
   try {
     await irPara('CORP');
@@ -12835,16 +12837,34 @@ async function provasAcompanhamento(page) {
     t(`${l} eixos: a coluna verde saiu`, !eixo.arvore);
     t(`${l} eixos: o título traz à esquerda a contagem "1/2 indicadores na meta", em âmbar (parte na meta)`,
       eixo.esquerda && /^1\/2 indicadores na meta$/.test(eixo.meta) && /acp-ambar/.test(eixo.cor), JSON.stringify(eixo));
-    await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
-    const fechou = await cab('estado');
-    t(`${l} eixos: clicar no título recolhe o eixo e guarda no navegador`,
-      fechou.fechado && fechou.aria === 'false' && fechou.corpo === 'none' && fechou.guardado.includes(massa.eixo), JSON.stringify(fechou));
-    await abrir();
-    const depois = await cab('estado');
-    t(`${l} eixos: reabrir a tela mantém o eixo recolhido`, depois.fechado, JSON.stringify(depois));
+    // Cliente, 2026-12-22: "sempre que trocar de negócio ou abrir deve recolher todos os expanders".
+    await abrir(false);
+    const aoAbrir = await page.evaluate(() => [...document.querySelectorAll('.acp-bloco[data-acp-raia]')].map((b) => b.classList.contains('acp-fechado')));
+    t(`${l} eixos: ao abrir a tela, todos os eixos vêm recolhidos`, aoAbrir.length > 0 && aoAbrir.every(Boolean), JSON.stringify(aoAbrir));
     await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
     const abriu = await cab('estado');
-    t(`${l} eixos: clicar de novo expande`, !abriu.fechado && abriu.aria === 'true' && abriu.corpo !== 'none', JSON.stringify(abriu));
+    t(`${l} eixos: clicar no título expande o eixo`, !abriu.fechado && abriu.aria === 'true' && abriu.corpo !== 'none', JSON.stringify(abriu));
+    await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
+    const fechou = await cab('estado');
+    t(`${l} eixos: clicar de novo recolhe, e nada fica guardado no navegador`,
+      fechou.fechado && fechou.aria === 'false' && fechou.corpo === 'none' && fechou.guardado === '', JSON.stringify(fechou));
+    await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
+    await abrir(false);
+    const reaberto = await cab('estado');
+    t(`${l} eixos: reabrir a tela recolhe de novo o eixo que estava aberto`, reaberto.fechado, JSON.stringify(reaberto));
+    // Trocar de negócio e voltar também recolhe (a troca passa pelo mesmo carregar).
+    await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
+    const outro = await page.evaluate(() => [...document.querySelectorAll('#sel-negocio option')].map((o) => o.value).find((v) => v && v !== 'CORP'));
+    if (outro) {
+      await irPara(outro);
+      await esperar(page, `!!SecaoAcompanhamento.plan && SecaoAcompanhamento.plan.escopo !== 'CORPORATIVO' && !!document.querySelector('#secao-acompanhamento .acp')`, 30000);
+      const noOutro = await page.evaluate(() => [...document.querySelectorAll('.acp-bloco[data-acp-raia]')].every((b) => b.classList.contains('acp-fechado')));
+      await irPara('CORP');
+      await esperar(page, `!!SecaoAcompanhamento.plan && SecaoAcompanhamento.plan.escopo === 'CORPORATIVO' && !!document.querySelector('#secao-acompanhamento .acp-bloco[data-acp-raia="${massa.eixo}"]')`, 30000);
+      const deVolta = await cab('estado');
+      t(`${l} eixos: trocar de negócio recolhe todos (no outro negócio e ao voltar)`, noOutro && deVolta.fechado, JSON.stringify({ noOutro, deVolta }));
+    }
+    await page.click('[data-acp-todos="abrir"]');
     await page.click('[data-acp-todos="fechar"]');
     const todos = await page.evaluate(() => [...document.querySelectorAll('.acp-bloco[data-acp-raia]')].map((b) => b.classList.contains('acp-fechado')));
     t(`${l} eixos: "Recolher todos" recolhe todos`, todos.length > 0 && todos.every(Boolean), JSON.stringify(todos));
