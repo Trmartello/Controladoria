@@ -144,98 +144,117 @@ const SecaoAcompanhamento = {
   // ── Pauta de atenção ────────────────────────────────────────────────────
 
   /**
-   * Os pontos que pedem conversa, nas sete regras aprovadas. Com a árvore no
-   * plano inteiro entram também os do plano todo (ações, investimentos, frentes
-   * sem escolha); com um eixo ou uma escolha, só o que é dela.
+   * Os pontos que pedem conversa, nas sete regras aprovadas — e ONDE cada um aparece (cliente,
+   * 2026-12-22: "a pauta de atenção poderia estar alinhada com os indicadores, como se fosse mais um
+   * item da tabela central"). Ponto que tem linha na tela vai para ela:
+   *  - indicador abaixo da meta ou sem realizado → na linha do indicador (`porIndicador`);
+   *  - ação atrasada ou sem responsável de uma frente que aparece → na linha da frente (`porFrente`).
+   * O que não tem linha fica nos PONTOS GERAIS, no topo do centro: ação de frente que não executa
+   * escolha deste horizonte, investimento aprovado sem realizado, cobertura das escolhas, indicador
+   * que não mede escolha nenhuma e frente de projeto estratégico sem escolha. Com a árvore num eixo
+   * ou numa escolha, os gerais do plano inteiro (investimentos, soltos, frentes sem escolha) saem.
    */
   pauta() {
     const d = this.dados;
     const escolhas = this.escolhasDoRecorte();
     const tudo = this.filtro.tipo === 'plano';
     const frentesIds = new Set(escolhas.flatMap((e) => e.frs.map((f) => f.id)));
-    const daqui = (linha) => tudo || frentesIds.has(linha.iniciativa_id);
-    const pontos = [];
-    const porProjeto = (linhas) => {
-      const m = new Map();
-      for (const l of linhas.filter(daqui)) {
-        const p = m.get(l.projeto_id) || { projeto: l.projeto, n: 0, dias: 0 };
-        p.n += l.n; p.dias = Math.max(p.dias, l.max_dias || 0);
-        m.set(l.projeto_id, p);
-      }
-      return [...m.values()];
+    const porIndicador = new Map();
+    const porFrente = new Map();
+    const gerais = [];
+    const naFrente = (id, ponto) => (porFrente.get(id) || porFrente.set(id, []).get(id)).push(ponto);
+    const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+    // Ações: na linha da frente quando ela aparece; senão, um ponto geral por projeto.
+    const foraPorProjeto = new Map();
+    const fora = (l, tipo) => {
+      const p = foraPorProjeto.get(`${tipo}${l.projeto_id}`) || { tipo, projeto: l.projeto, n: 0, dias: 0 };
+      p.n += l.n; p.dias = Math.max(p.dias, l.max_dias || 0);
+      foraPorProjeto.set(`${tipo}${l.projeto_id}`, p);
     };
-    for (const p of porProjeto(d.acoes.atrasadas_por)) {
-      pontos.push({ cor: 'vermelho', titulo: p.projeto, ir: 'projetos',
-        texto: `${p.n} ${p.n === 1 ? 'ação atrasada' : 'ações atrasadas'} · maior atraso ${p.dias} ${p.dias === 1 ? 'dia' : 'dias'}` });
+    for (const l of d.acoes.atrasadas_por) {
+      if (frentesIds.has(l.iniciativa_id)) {
+        naFrente(l.iniciativa_id, { cor: 'vermelho', ir: 'projetos',
+          texto: `${plural(l.n, 'ação atrasada', 'ações atrasadas')} · ${plural(l.max_dias, 'dia', 'dias')}` });
+      } else if (tudo) fora(l, 'atraso');
     }
-    const inds = this.indicadoresDe(escolhas);
-    const fmt = (v) => SecaoMetas.fmt(v, 3);
-    for (const i of inds.filter((x) => x.leitura.situacao === 'abaixo')) {
-      pontos.push({ cor: 'vermelho', titulo: i.nome, ir: 'metas',
-        texto: `Abaixo da meta: ${fmt(i.leitura.vr)} contra ${fmt(i.leitura.vm)}${i.sentido === 'MENOR_MELHOR' ? ' (menor é melhor)' : ''}` });
+    for (const l of d.acoes.sem_dono) {
+      if (frentesIds.has(l.iniciativa_id)) {
+        naFrente(l.iniciativa_id, { cor: 'ambar', ir: 'projetos', texto: plural(l.n, 'ação sem responsável', 'ações sem responsável') });
+      } else if (tudo) fora(l, 'dono');
     }
-    for (const p of porProjeto(d.acoes.sem_dono.map((l) => ({ ...l, max_dias: 0 })))) {
-      pontos.push({ cor: 'ambar', titulo: p.projeto, ir: 'projetos',
-        texto: `${p.n} ${p.n === 1 ? 'ação sem responsável' : 'ações sem responsável'} (nenhum usuário ligado)` });
+    for (const p of foraPorProjeto.values()) {
+      gerais.push(p.tipo === 'atraso'
+        ? { cor: 'vermelho', titulo: p.projeto, ir: 'projetos',
+          texto: `${plural(p.n, 'ação atrasada', 'ações atrasadas')} · maior atraso ${plural(p.dias, 'dia', 'dias')} (frente fora das escolhas deste horizonte)` }
+        : { cor: 'ambar', titulo: p.projeto, ir: 'projetos',
+          texto: `${plural(p.n, 'ação sem responsável', 'ações sem responsável')} (frente fora das escolhas deste horizonte)` });
     }
-    for (const i of inds) {
-      if (i.leitura.situacao === 'sem_real') {
-        pontos.push({ cor: 'ambar', titulo: i.nome, ir: 'metas', texto: `Sem realizado em ${d.ano_execucao}` });
-      } else if (i.leitura.faltaMes) {
-        pontos.push({ cor: 'ambar', titulo: i.nome, ir: 'metas',
-          texto: `Sem realizado de ${this.MESES[i.leitura.faltaMes - 1]}/${d.ano_execucao}` });
-      }
+
+    // Indicadores: o ponto vai para a linha deles.
+    for (const i of this.indicadoresDe(escolhas)) {
+      const l = i.leitura;
+      if (l.situacao === 'abaixo') porIndicador.set(i.id, { cor: 'vermelho', ir: 'metas', texto: 'Abaixo da meta' });
+      else if (l.situacao === 'sem_real') porIndicador.set(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado em ${d.ano_execucao}` });
+      else if (l.faltaMes) porIndicador.set(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado de ${this.MESES[l.faltaMes - 1]}/${d.ano_execucao}` });
     }
+
     if (tudo) {
       for (const v of d.investimentos_sem_realizado) {
-        pontos.push({ cor: 'ambar', titulo: v.descricao, ir: 'investimentos',
+        gerais.push({ cor: 'ambar', titulo: v.descricao, ir: 'investimentos',
           texto: `Investimento aprovado sem valor realizado${v.projeto ? ` · ${v.projeto}` : ''} · ${v.ano}` });
       }
     }
-    // Cobertura: um ponto por eixo (por escolha, quando a árvore está numa só) —
-    // um por escolha encheria a pauta com dezenas de linhas iguais.
-    const grupos = this.filtro.tipo === 'escolha'
+    // Cobertura: um ponto por eixo (por escolha, quando a árvore está numa só); um só acima de três eixos.
+    let grupos = this.filtro.tipo === 'escolha'
       ? escolhas.map((e) => ({ nome: `${e.raia.nome} · ${e.driver}`, lista: [e] }))
       : this.raias.filter((r) => tudo || r.chave === this.filtro.chave).map((r) => ({ nome: r.nome, lista: r.escolhas }));
-    const lacunas = grupos.map((g) => ({ ...g, semInd: g.lista.filter((e) => !e.inds.length).length,
+    grupos = grupos.map((g) => ({ ...g, semInd: g.lista.filter((e) => !e.inds.length).length,
       semFr: g.lista.filter((e) => !e.frs.length).length })).filter((g) => g.semInd || g.semFr);
-    // Com lacuna em mais de três eixos, um ponto só: sete linhas cinzentas iguais
-    // empurrariam os pontos vermelhos para fora da primeira tela.
-    if (lacunas.length > 3) {
-      const n = lacunas.reduce((s, g) => s + g.lista.length, 0);
-      const si = lacunas.reduce((s, g) => s + g.semInd, 0);
-      const sf = lacunas.reduce((s, g) => s + g.semFr, 0);
-      pontos.push({ cor: 'cinza', titulo: `Cobertura em ${lacunas.length} eixos`, ir: si ? 'metas' : 'projetos',
-        texto: `${si} de ${n} escolhas sem indicador · ${sf} de ${n} sem frente (${lacunas.map((g) => g.nome).join(', ')})` });
-      grupos.length = 0;
-    }
-    for (const g of grupos) {
-      const semInd = g.lista.filter((e) => !e.inds.length).length;
-      const semFr = g.lista.filter((e) => !e.frs.length).length;
-      if (!semInd && !semFr) continue;
-      const n = g.lista.length;
-      const partes = [];
-      if (semInd) partes.push(n === 1 ? 'sem indicador' : `${semInd} de ${n} escolhas sem indicador`);
-      if (semFr) partes.push(n === 1 ? 'sem frente' : `${semFr} de ${n} sem frente`);
-      pontos.push({ cor: 'cinza', titulo: g.nome, ir: semInd ? 'metas' : 'projetos',
-        texto: n === 1 ? `Escolha ${partes.join(' e ')}` : partes.join(' · ') });
+    if (grupos.length > 3) {
+      const n = grupos.reduce((s, g) => s + g.lista.length, 0);
+      const si = grupos.reduce((s, g) => s + g.semInd, 0);
+      const sf = grupos.reduce((s, g) => s + g.semFr, 0);
+      gerais.push({ cor: 'cinza', titulo: `Cobertura em ${grupos.length} eixos`, ir: si ? 'metas' : 'projetos',
+        texto: `${si} de ${n} escolhas sem indicador · ${sf} de ${n} sem frente (${grupos.map((g) => g.nome).join(', ')})` });
+    } else {
+      for (const g of grupos) {
+        const n = g.lista.length;
+        const partes = [];
+        if (g.semInd) partes.push(n === 1 ? 'sem indicador' : `${g.semInd} de ${n} escolhas sem indicador`);
+        if (g.semFr) partes.push(n === 1 ? 'sem frente' : `${g.semFr} de ${n} sem frente`);
+        gerais.push({ cor: 'cinza', titulo: g.nome, ir: g.semInd ? 'metas' : 'projetos',
+          texto: n === 1 ? `Escolha ${partes.join(' e ')}` : partes.join(' · ') });
+      }
     }
     if (tudo) {
-      // Indicador do plano que não mede escolha nenhuma: some desta tela (e da
-      // Matriz de Execução) sem dizer por quê — por isso vira ponto da pauta.
+      // Indicador do plano que não mede escolha nenhuma some desta tela (e da Matriz de Execução).
       const soltos = d.indicadores.filter((i) => !(i.cascatas || []).length);
       if (soltos.length) {
-        pontos.push({ cor: 'cinza', titulo: soltos.length === 1 ? soltos[0].nome : `${soltos.length} indicadores do plano`, ir: 'metas',
+        gerais.push({ cor: 'cinza', titulo: soltos.length === 1 ? soltos[0].nome : `${soltos.length} indicadores do plano`, ir: 'metas',
           texto: `${soltos.length === 1 ? 'Não mede' : 'Não medem'} nenhuma escolha da cascata${soltos.length > 1 ? ` (${soltos.map((i) => i.nome).join(', ')})` : ''}` });
       }
       const m = new Map();
       for (const f of d.frentes_sem_escolha) m.set(f.projeto_id, { projeto: f.projeto, n: (m.get(f.projeto_id)?.n || 0) + 1 });
       for (const p of m.values()) {
-        pontos.push({ cor: 'cinza', titulo: p.projeto, ir: 'projetos',
+        gerais.push({ cor: 'cinza', titulo: p.projeto, ir: 'projetos',
           texto: `${p.n} ${p.n === 1 ? 'frente de projeto estratégico não executa' : 'frentes de projeto estratégico não executam'} nenhuma escolha da cascata` });
       }
     }
-    return pontos;
+    const ordem = { vermelho: 0, ambar: 1, cinza: 2 };
+    gerais.sort((a, b) => ordem[a.cor] - ordem[b.cor]);
+    const nasLinhas = porIndicador.size + [...porFrente.values()].reduce((s, l) => s + l.length, 0);
+    return { porIndicador, porFrente, gerais, nasLinhas };
+  },
+
+  TELA: { projetos: 'Plano de ação', metas: 'Metas', investimentos: 'Investimentos', cascata: 'Cascata' },
+
+  /** A célula "Pauta de atenção" de uma linha: o ponto (ou os pontos) e o link para onde se resolve. */
+  celulaPauta(pontos, semPonto = '') {
+    if (!pontos.length) return `<div class="acp-atencao acp-atencao-ok">${semPonto}</div>`;
+    return `<div class="acp-atencao">${pontos.map((p) => `<div class="acp-ponto-linha acp-${p.cor}" data-acp-ponto="${p.cor}">
+      <i aria-hidden="true"></i><span>${this.esc(p.texto)}</span></div>`).join('')}
+      <button type="button" class="acp-link" data-ir="${pontos[0].ir}">Abrir em ${this.TELA[pontos[0].ir]} ↗</button></div>`;
   },
 
   // ── Pintura ─────────────────────────────────────────────────────────────
@@ -256,6 +275,7 @@ const SecaoAcompanhamento = {
     const horizontes = d.horizontes.map((h) => `<button type="button" class="${h.id === d.horizonte_id ? 'on' : ''}"
       data-acp-horizonte="${h.id}" aria-pressed="${h.id === d.horizonte_id}">${this.esc(h.nome)}${h.id === d.horizonte_id ? ` · ${h.ano_inicio}–${h.ano_fim}` : ''}</button>`).join('');
 
+    this.pontos = this.pauta();
     el.innerHTML = `<div class="acp" data-acp-plano="${d.plano.id}" data-acp-horizonte-atual="${d.horizonte_id}">
       <div class="acp-topo">
         <div><h1>Acompanhamento do plano — ${this.esc(plano)}</h1>
@@ -269,11 +289,10 @@ const SecaoAcompanhamento = {
       <div class="acp-cartoes">${this.cartoes()}</div>
       ${this.raias.length ? `<div class="acp-grade">
         <nav class="acp-arvore" aria-label="Filtrar por eixo ou escolha">${this.arvore()}</nav>
-        <div class="acp-centro">${this.centro()}</div>
-        <aside class="acp-pauta">${this.pintarPauta()}</aside>
+        <div class="acp-centro">${this.pintarGerais()}${this.centro()}</div>
       </div>` : `<div class="alert alert-info mt-3">Nenhuma escolha da cascata preenchida neste horizonte. As escolhas
         se preenchem em <a href="#cascata" data-ir="cascata">Cascata de Escolhas</a>.</div>
-        <aside class="acp-pauta mt-3">${this.pintarPauta()}</aside>`}
+        ${this.pintarGerais()}`}
     </div>`;
     this.ligar(el);
   },
@@ -376,38 +395,42 @@ const SecaoAcompanhamento = {
         <div><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}</div>
           <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''}</div></div>
         <div class="acp-mr">real <b>${fmt(l.vr)}</b> · meta ${fmt(l.vm)}<div class="mt">${this.esc(janela)}</div></div>
-        <div class="acp-pct ${cl}">${pct}</div><div class="text-end">${this.selo(cl, rot)}</div></div>`;
+        <div class="acp-pct ${cl}">${pct}</div>
+        ${this.celulaPauta(this.pontos.porIndicador.has(i.id) ? [this.pontos.porIndicador.get(i.id)] : [],
+          l.situacao === 'na_meta' ? this.selo(cl, rot) : '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhum indicador mede esta escolha.</div>';
     const frs = e.frs.length ? e.frs.map((f) => {
       const [cl, rot] = this.STATUS_PROJETO[f.projeto_status] || ['acp-cinza', f.projeto_status];
       return `<div class="acp-linha acp-fr" data-acp-frente="${f.id}">
         <div><div class="nm">${this.esc(f.projeto)} › ${this.esc(f.titulo)}</div>
           <div class="mt">${f.responsavel ? `${this.esc(f.responsavel)} · ` : ''}${f.acoes} ${f.acoes === 1 ? 'ação' : 'ações'}</div></div>
-        ${this.barra(f.progresso, f.projeto_status === 'ATRASADO')}<div class="text-end">${this.selo(cl, rot)}</div></div>`;
+        ${this.barra(f.progresso, f.projeto_status === 'ATRASADO')}<div class="text-end">${this.selo(cl, rot)}</div>
+        ${this.celulaPauta(this.pontos.porFrente.get(f.id) || [], '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhuma frente executa esta escolha.</div>';
     return `<article class="acp-escolha" data-acp-escolha="${e.id}">
       <div class="acp-esc-cab">
-        <div><span class="acp-rot">${this.esc(e.driver)} · escolha da cascata</span><div class="tx">${this.esc(e.escolha)}</div></div>
+        <div><span class="acp-rot">${this.esc(e.driver)} · escolha da cascata</span><div class="tx">${Modal.topicos(e.escolha)}</div></div>
         <div class="acp-duas">
           <div><div class="lb">Indicadores na meta</div><div class="vl">${c.total ? `${c.na} de ${c.total}` : '—'}</div></div>
           <div><div class="lb">Execução das frentes</div>${this.barra(media, alerta)}</div>
         </div>
       </div>
-      <div class="acp-sub">Indicadores que medem esta escolha</div>${inds}
-      <div class="acp-sub">Frentes que executam esta escolha</div>${frs}
+      <div class="acp-sub acp-sub-ind"><span>Indicadores que medem esta escolha</span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}
+      <div class="acp-sub acp-sub-fr"><span>Frentes que executam esta escolha</span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}
     </article>`;
   },
 
-  pintarPauta() {
-    const pontos = this.pauta();
-    const ordem = { vermelho: 0, ambar: 1, cinza: 2 };
-    pontos.sort((a, b) => ordem[a.cor] - ordem[b.cor]);
-    const TELA = { projetos: 'Plano de ação', metas: 'Metas', investimentos: 'Investimentos', cascata: 'Cascata' };
-    return `<h3>Pauta de atenção</h3>
-      <div class="acp-pauta-s">${pontos.length ? `${pontos.length} ${pontos.length === 1 ? 'ponto' : 'pontos'} neste recorte · gerada a cada abertura` : 'Nada pede atenção neste recorte.'}</div>
-      ${pontos.map((p) => `<div class="acp-ponto acp-${p.cor}" data-acp-ponto="${p.cor}">
+  /** Os pontos gerais (os que não têm linha na tela), numa faixa no topo do centro. */
+  pintarGerais() {
+    const { gerais, nasLinhas } = this.pontos;
+    const resumo = `${nasLinhas ? `${nasLinhas} ${nasLinhas === 1 ? 'ponto está' : 'pontos estão'} nas linhas abaixo, na coluna "Pauta de atenção"` : 'Nenhum ponto nas linhas abaixo'}`
+      + ` · ${gerais.length ? `${gerais.length} ${gerais.length === 1 ? 'ponto geral' : 'pontos gerais'}` : 'nenhum ponto geral'}`;
+    return `<section class="acp-gerais" data-acp-gerais>
+      <div class="acp-gerais-cab"><h3>Pauta de atenção</h3><span class="text-muted small">${resumo} · gerada a cada abertura</span></div>
+      ${gerais.length ? `<div class="acp-gerais-lista">${gerais.map((p) => `<div class="acp-ponto acp-${p.cor}" data-acp-ponto="${p.cor}">
         <i aria-hidden="true"></i><div><div class="a">${this.esc(p.titulo)}</div><div class="b">${this.esc(p.texto)}</div>
-        <button type="button" class="acp-link" data-ir="${p.ir}">Abrir em ${TELA[p.ir]} ↗</button></div></div>`).join('')}`;
+        <button type="button" class="acp-link" data-ir="${p.ir}">Abrir em ${this.TELA[p.ir]} ↗</button></div></div>`).join('')}</div>` : ''}
+    </section>`;
   },
 
   ligar(el) {

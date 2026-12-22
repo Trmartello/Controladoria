@@ -1988,4 +1988,28 @@ const Modal = {
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     }[ch]));
   },
+
+  /**
+   * Texto escrito em tópicos vira lista na LEITURA (cliente, 2026-12-22: "ao visualizar o texto
+   * que possamos formatar em tópicos para ficar mais legível"). O texto gravado não muda — e o
+   * formulário segue mostrando o que foi digitado.
+   *
+   * Vira lista quando o texto COMEÇA por um marcador (-, –, —, •, *) ou tem duas ou mais linhas que
+   * começam por ele; aí cada marcador com espaço antes abre um tópico. Texto que não começa por
+   * marcador fica como parágrafo: um traço no meio de uma frase comum ("Agro - Super") não quebra
+   * nada. Com menos de dois tópicos, também fica como está. Devolve HTML já escapado.
+   */
+  topicos(texto) {
+    const t = String(texto ?? '').trim();
+    const marca = /^[-–—•*]\s*/;
+    const linhas = t.split(/\n/).filter((l) => marca.test(l.trim())).length;
+    if (marca.test(t) || linhas >= 2) {
+      const itens = t.split(/\n+|(?:^|\s)[-–—•*]\s+|^[-–—•*]/)
+        .map((x) => x.replace(marca, '').trim()).filter(Boolean);
+      if (itens.length >= 2) {
+        return `<ul class="lista-topicos">${itens.map((i) => `<li>${this.esc(i)}</li>`).join('')}</ul>`;
+      }
+    }
+    return this.esc(t);
+  },
 };

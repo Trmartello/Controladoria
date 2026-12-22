@@ -167,8 +167,6 @@ body.menu-aberto .menu-lateral {
 .conteudo { min-width: 0; }
 .conteudo h1 { font-size: 1.4rem; font-weight: 700; }
 
-.cartao-etapa { border-left: 4px solid var(--verde-coperdia); }
-.cartao-etapa.pendente { border-left-color: #d0d7d3; }
 
 .badge-horizonte { background: var(--dourado); }
 
@@ -5368,7 +5366,7 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .acp-cartao .p { font-size: .76rem; color: #6c757d; }
 .acp-cartao.alerta { border-color: #f1c4c0; }
 .acp-cartao.alerta .n { color: var(--acp-rs); }
-.acp-grade { display: grid; grid-template-columns: 240px minmax(0, 1fr) 290px; gap: .9rem; align-items: start; }
+.acp-grade { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: .9rem; align-items: start; }
 .acp-arvore { background: var(--verde-escuro); color: #dfeee6; border-radius: 8px; padding: .75rem;
   position: sticky; top: calc(var(--topo-app) + .75rem); font-size: .8rem; }
 .acp-arv-t { color: #fff; font-weight: 700; }
@@ -5398,8 +5396,8 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .acp-sub { font-size: .66rem; font-weight: 700; letter-spacing: .04em; color: #495057; text-transform: uppercase; margin: .55rem 0 .25rem 1rem; }
 .acp-linha { margin: 0 0 .35rem 1rem; border: 1px solid #e6e9e7; border-radius: 7px; padding: .45rem .6rem; display: grid;
   gap: .6rem; align-items: center; }
-.acp-ind { grid-template-columns: minmax(0, 1fr) auto 4.5rem 8.5rem; }
-.acp-fr { grid-template-columns: minmax(0, 1fr) auto 8.5rem; }
+.acp-ind { grid-template-columns: minmax(0, 1fr) auto 4.5rem 14rem; }
+.acp-fr { grid-template-columns: minmax(0, 1fr) auto 8.5rem 14rem; }
 .acp-linha .nm { font-weight: 600; font-size: .84rem; }
 .acp-linha .mt { font-size: .74rem; color: #6c757d; }
 .acp-mr { font-size: .8rem; text-align: right; white-space: nowrap; }
@@ -5418,10 +5416,6 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .acp-selo.acp-vermelho { background: #fbe5e3; color: #8c1d16; } .acp-selo.acp-vermelho i { background: var(--acp-rs); }
 .acp-selo.acp-azul { background: #e8eef9; color: #2a4a7f; } .acp-selo.acp-azul i { background: #4a6fb5; }
 .acp-selo.acp-cinza { background: #eef0ef; color: #495057; } .acp-selo.acp-cinza i { background: #adb5bd; }
-.acp-pauta { background: #fff; border: 1px solid var(--acp-bd); border-radius: 8px; padding: .75rem .9rem;
-  position: sticky; top: calc(var(--topo-app) + .75rem); max-height: calc(100vh - var(--topo-app) - 1.5rem); overflow-y: auto; }
-.acp-pauta h3 { font-size: 1rem; font-weight: 700; margin: 0; }
-.acp-pauta-s { font-size: .76rem; color: #6c757d; margin-bottom: .4rem; }
 .acp-ponto { display: grid; grid-template-columns: .6rem minmax(0, 1fr); gap: .5rem; padding: .5rem 0; border-top: 1px solid #f0f2f1; }
 .acp-ponto > i { width: .55rem; height: .55rem; border-radius: 50%; margin-top: .35rem; }
 .acp-ponto .a { font-weight: 600; font-size: .8rem; }
@@ -5431,7 +5425,6 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .acp-cinza > i { background: #adb5bd; } .acp-ponto.acp-cinza .b { color: #495057; }
 @media (max-width: 1199.98px) {
   .acp-grade { grid-template-columns: 220px minmax(0, 1fr); }
-  .acp-pauta { grid-column: 1 / -1; position: static; max-height: none; order: -1; }
 }
 @media (max-width: 767.98px) {
   .acp-cartoes { grid-template-columns: 1fr 1fr; gap: .5rem; }
@@ -5445,18 +5438,42 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
   .acp-ind, .acp-fr { grid-template-columns: minmax(0, 1fr) auto; row-gap: .25rem; }
   .acp-ind > .acp-pct { order: 2; }
   .acp-ind > .acp-mr { order: 3; text-align: left; }
-  .acp-ind > :last-child { order: 4; }
-  .acp-fr > :last-child { order: 2; }
+  .acp-fr > .text-end { order: 2; }
   .acp-fr > .acp-barra { order: 3; grid-column: 1 / -1; }
   .acp-linha, .acp-nada, .acp-sub { margin-left: 0; }
   .acp-escolha { margin: .5rem .6rem .2rem; }
 }
 @media print {
-  /* No papel, uma coluna: a pauta primeiro (é o roteiro da reunião), depois os eixos. */
+  /* No papel, uma coluna: os pontos gerais no topo (roteiro da reunião), depois os eixos com a pauta nas linhas. */
   .acp-grade { grid-template-columns: minmax(0, 1fr); }
-  .acp-pauta { order: -1; grid-column: auto; }
   .acp-arvore { display: none; }
-  .acp-pauta, .acp-arvore { position: static; max-height: none; overflow: visible; }
   .acp-bloco, .acp-escolha { break-inside: avoid-page; }
   .acp-link[data-ir] { display: none; }
+}
+
+/* Texto da escolha/renúncia escrito em tópicos vira lista na leitura (Modal.topicos, 2026-12-22).
+   Dentro de .texto-celula (pre-line) a lista volta ao espaçamento normal. */
+.lista-topicos { margin: .15rem 0 0; padding-left: 1.1rem; white-space: normal; }
+.lista-topicos li { margin: .12rem 0; line-height: 1.35; }
+.lista-topicos li::marker { color: var(--verde-coperdia); }
+strong + .lista-topicos { margin-top: .1rem; }
+
+/* Pauta de atenção alinhada às linhas (cliente, 2026-12-22): a última coluna de cada indicador e de
+   cada frente é o ponto dela; o que não tem linha fica nos "pontos gerais", no topo do centro. */
+.acp-sub-ind, .acp-sub-fr { display: flex; justify-content: space-between; padding-right: .6rem; }
+.acp-sub-ind span:last-child, .acp-sub-fr span:last-child { width: 14rem; text-align: left; }
+.acp-atencao { font-size: .76rem; border-left: 1px dashed #dfe3e1; padding-left: .6rem; min-height: 1.4rem; }
+.acp-atencao-ok { color: #6c757d; display: flex; align-items: center; }
+.acp-ponto-linha { display: flex; align-items: center; gap: .35rem; font-weight: 600; }
+.acp-ponto-linha > i { width: .5rem; height: .5rem; border-radius: 50%; flex: 0 0 auto; }
+.acp-ponto-linha.acp-vermelho { color: #8c1d16; } .acp-ponto-linha.acp-vermelho > i { background: #b3261e; }
+.acp-ponto-linha.acp-ambar { color: #7c5410; } .acp-ponto-linha.acp-ambar > i { background: #b7791f; }
+.acp-gerais { background: #fff; border: 1px solid #dfe3e1; border-radius: 8px; padding: .6rem .9rem; margin-bottom: .9rem; }
+.acp-gerais-cab { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.acp-gerais-cab h3 { font-size: 1rem; font-weight: 700; margin: 0; }
+.acp-gerais-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 1rem; }
+@media (max-width: 767.98px) {
+  .acp-ind, .acp-fr { grid-template-columns: minmax(0, 1fr) auto; }
+  .acp-atencao { grid-column: 1 / -1; order: 5; border-left: 0; border-top: 1px dashed #dfe3e1; padding: .3rem 0 0; }
+  .acp-sub-ind span:last-child, .acp-sub-fr span:last-child { display: none; }
 }
