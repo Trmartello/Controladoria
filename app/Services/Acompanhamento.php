@@ -125,8 +125,10 @@ class Acompanhamento
         ) as $v) {
             $vinculos[(int)$v['indicador_id']][] = (int)$v['cascata_id'];
         }
+        $confiancas = Confianca::ultimas($planId);
         foreach ($lista as &$i) {
             $i['id'] = (int)$i['id'];
+            $i['confianca'] = $confiancas[$i['id']] ?? null;
             $i['metrica_ancora'] = (int)$i['metrica_ancora'];
             $i['valor_inicial'] = $i['valor_inicial'] === null ? null : (float)$i['valor_inicial'];
             $i['cascatas'] = $vinculos[$i['id']] ?? [];

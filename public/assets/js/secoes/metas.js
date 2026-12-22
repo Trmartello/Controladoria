@@ -511,6 +511,91 @@ const SecaoMetas = {
    * regra, no idioma errado. Recarregar a seção também não serve — mataria o
    * foco de quem está percorrendo a linha com Tab.
    */
+  // ── Confiança do indicador (Acompanhamento, Fase 2 item 3 — cliente, 2026-12-22) ──────────────────────
+  CONF: { NO_RITMO: ['c-ritmo', 'No ritmo'], ATENCAO: ['c-atencao', 'Atenção'], EM_RISCO: ['c-risco', 'Em risco'] },
+  MESES_CURTOS: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'],
+
+  /** O selo da última confiança declarada, que abre o histórico. Sem declaração, nada. */
+  seloConfianca(i) {
+    const c = i.confianca;
+    if (!c) return '';
+    const [cl, rot] = this.CONF[c.nivel] || ['c-atencao', c.nivel];
+    return `<button type="button" class="conf-selo ${cl}" data-conf-historico="${i.id}" title="${Modal.esc(c.comentario || '')}">
+      <i></i>${rot} · ${this.MESES_CURTOS[c.mes - 1]}/${String(c.ano).slice(-2)} · histórico</button>`;
+  },
+
+  ligarSelosConfianca(raiz) {
+    raiz.querySelectorAll('[data-conf-historico]').forEach((b) => {
+      if (b.dataset.ligado) return;
+      b.dataset.ligado = '1';
+      b.addEventListener('click', () => this.historicoConfianca(this.dados.indicadores.find((x) => x.id == b.dataset.confHistorico)));
+    });
+  },
+
+  /**
+   * A faixa logo abaixo do indicador, depois de lançar o real de um mês: "qual a confiança de que a meta do ano será
+   * atingida?". Não toma o foco — quem está lançando com Tab segue na linha. "Agora não" fecha sem gravar; a
+   * pergunta volta no próximo lançamento. Declarar de novo o mesmo mês substitui.
+   */
+  perguntarConfianca(ind, ano, mes) {
+    const tb = document.querySelector(`#secao-metas tbody[data-id="${ind.id}"]`);
+    if (!tb) return;
+    tb.querySelector('.conf-faixa')?.remove();
+    const cols = [...tb.querySelector('tr').children].reduce((s, td) => s + (td.colSpan || 1), 0);
+    const quando = `${this.MESES_CURTOS[mes - 1]}/${ano}`;
+    const tr = document.createElement('tr');
+    tr.className = 'conf-faixa';
+    tr.dataset.confFaixa = String(ind.id);
+    tr.innerHTML = `<td colspan="${cols}"><div class="conf-caixa">
+      <div class="conf-pergunta"><strong>Atualização de ${quando}</strong> — qual a confiança de que a meta do ano será atingida?
+        <span class="conf-ops">${Object.entries(this.CONF).map(([v, [cl, rot]]) =>
+          `<button type="button" class="conf-op ${cl}" data-conf-nivel="${v}" aria-pressed="false">● ${rot}</button>`).join('')}</span></div>
+      <div class="conf-acoes"><input type="text" class="form-control form-control-sm" data-conf-comentario maxlength="500"
+          placeholder="Comentário (opcional): o que explica a confiança deste mês">
+        <button type="button" class="btn btn-sm btn-success" data-conf-salvar disabled>Salvar</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-conf-fechar>Agora não</button></div>
+      <div class="conf-aviso small text-danger d-none" data-conf-erro></div></div></td>`;
+    tb.appendChild(tr);
+    let nivel = null;
+    tr.querySelectorAll('[data-conf-nivel]').forEach((b) => b.addEventListener('click', () => {
+      nivel = b.dataset.confNivel;
+      tr.querySelectorAll('[data-conf-nivel]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      tr.querySelector('[data-conf-salvar]').disabled = false;
+    }));
+    tr.querySelector('[data-conf-fechar]').addEventListener('click', () => tr.remove());
+    tr.querySelector('[data-conf-salvar]').addEventListener('click', async () => {
+      try {
+        const r = await App.api(`/api/indicadores/${ind.id}/confianca`, { planejamento_id: this.plan.id, ano, mes, nivel,
+          comentario: tr.querySelector('[data-conf-comentario]').value });
+        ind.confianca = r.ultima;
+        const selo = document.querySelector(`#secao-metas [data-conf-selo="${ind.id}"]`);
+        if (selo) { selo.innerHTML = this.seloConfianca(ind); this.ligarSelosConfianca(selo); }
+        tr.remove();
+      } catch (e) {
+        const av = tr.querySelector('[data-conf-erro]');
+        av.textContent = e.message; av.classList.remove('d-none');
+      }
+    });
+  },
+
+  async historicoConfianca(ind) {
+    if (!ind) return;
+    const r = await App.api(`/api/indicadores/${ind.id}/confianca?planejamento_id=${this.plan.id}`);
+    const cor = { NO_RITMO: '#1e8a4c', ATENCAO: '#b7791f', EM_RISCO: '#b3261e' };
+    Modal.abrir({
+      titulo: `${ind.nome} · histórico da confiança`,
+      campos: [{ nome: 'historico_confianca', rotulo: '', tipo: 'info',
+        itens: r.historico.length ? r.historico.map((h) => ({ cor: cor[h.nivel],
+          rotulo: `${this.MESES_CURTOS[h.mes - 1]}/${String(h.ano).slice(-2)} · ${(this.CONF[h.nivel] || [, h.nivel])[1]}`,
+          texto: `${h.comentario || '—'}${h.registrado_por ? ` · ${h.registrado_por}` : ''}${h.registrado_em
+            ? `, ${new Date(h.registrado_em.replace(' ', 'T')).toLocaleDateString('pt-BR')}` : ''}` }))
+          : [{ cor: '#5d6b64', texto: 'Nenhuma confiança declarada ainda.' }] }],
+      salvar: { rotulo: 'Fechar' },
+      enviar: async () => null,
+      aoSalvar: () => {},
+    });
+  },
+
   async gravarCelula(inp) {
     const texto = inp.value.trim().replace(',', '.');
     const vazio = texto === '';
@@ -548,6 +633,10 @@ const SecaoMetas = {
       const cartoes = document.querySelector('[data-cartoes-metas]');
       if (cartoes) cartoes.innerHTML = this.cartoes(this.dados.horizontes, this.dados.indicadores);
       this.repintarDerivadas(ind, inp);
+      // Fase 2, item 3: lançou o real de um MÊS → pergunta a confiança de bater a meta do ano.
+      if (inp.dataset.tipo === 'REAL' && Number(inp.dataset.mes) > 0 && !vazio && App.podeEditar()) {
+        this.perguntarConfianca(ind, Number(inp.dataset.ano), Number(inp.dataset.mes));
+      }
     } catch (e) {
       this.avisar(e.message);
       inp.classList.add('celula-erro');
@@ -658,6 +747,7 @@ const SecaoMetas = {
               ${this.seloHorizonte(i)}
               · ano: ${this.ROTULO_AGREGACAO[i.agregacao] || this.ROTULO_AGREGACAO.SOMA}
               ${this.avisoAgregacao(i)}</div>
+            <div class="conf-linha" data-conf-selo="${i.id}">${this.seloConfianca(i)}</div>
           </td>
           <td class="small text-muted celula-rotulo">Meta</td>
           ${anos.map((a) => this.celulasDoAno(i, 'META', a, metas[a] || null)).join('')}
@@ -739,7 +829,8 @@ const SecaoMetas = {
           { planejamento_id: this.plan.id, ids }),
       });
     }
-    document.getElementById('btn-novo-ind').addEventListener('click', () => this.modalIndicador(null));
+    document.getElementById('btn-novo-ind')?.addEventListener('click', () => this.modalIndicador(null));
+    this.ligarSelosConfianca(el);
     el.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () =>
       this.modalIndicador(indicadores.find((i) => i.id == b.dataset.editar))));
     el.querySelectorAll('[data-excluir]').forEach((b) => b.addEventListener('click', async () => {

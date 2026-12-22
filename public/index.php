@@ -231,6 +231,7 @@ use App\Controllers\ProjecaoController;
 use App\Controllers\ProjetoController;
 use App\Controllers\RegionalController;
 use App\Controllers\ProjetoIndicadorController;
+use App\Controllers\ConfiancaController;
 use App\Controllers\PublicoController;
 use App\Controllers\RodadaController;
 use App\Controllers\RelatorioController;
@@ -527,6 +528,11 @@ try {
         case (bool)preg_match('#^POST /api/envelopes/(\d+)$#', $rota, $m):
             (new InvestimentoController())->salvarEnvelope((int)$m[1]); break;
 
+        // Confiança do indicador (Acompanhamento, Fase 2 item 3 — 2026-12-22).
+        case (bool)preg_match('#^GET /api/indicadores/(\d+)/confianca$#', $rota, $m):
+            (new ConfiancaController())->listar((int)$m[1]); break;
+        case (bool)preg_match('#^POST /api/indicadores/(\d+)/confianca$#', $rota, $m):
+            (new ConfiancaController())->salvar((int)$m[1]); break;
         case $rota === 'GET /api/indicadores':      (new IndicadorController())->listar(); break;
         case $rota === 'POST /api/indicadores':     (new IndicadorController())->salvar(); break;
         // Literal antes da genérica `/api/indicadores/{id}`, como no cenário e

@@ -5431,6 +5431,22 @@ button.acp-bloco-cab:hover { background: #f6fbf8; }
 .proj-ind-sug .mt { color: #3c6e50; }
 .proj-ind-sug-tit { font-size: .8rem; font-weight: 700; color: #3c6e50; margin: .5rem 0 .25rem; }
 @media (max-width: 767.98px) { .proj-ind-lig, .proj-ind-sug { grid-template-columns: 1fr; } }
+/* Confiança do indicador (Fase 2 item 3): selo, faixa em Metas e comentário no Acompanhamento. */
+.conf-selo { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .05rem .55rem; font-size: .72rem;
+  font-weight: 700; border: 0; vertical-align: middle; margin-left: .35rem; }
+.conf-selo i { width: .5rem; height: .5rem; border-radius: 50%; }
+.c-ritmo { background: #e6f4ec; color: #17693c; } .c-ritmo i { background: #1e8a4c; }
+.c-atencao { background: #fff4d6; color: #7a5a12; } .c-atencao i { background: #b7791f; }
+.c-risco { background: #fbe5e3; color: #8c1d16; } .c-risco i { background: #b3261e; }
+.conf-linha .conf-selo { margin: .3rem 0 0; }
+.conf-faixa > td { background: #fffbea !important; border-top: 2px dashed #e2c16a !important; text-align: left; }
+.conf-caixa { position: sticky; left: 0; max-width: min(100vw - 3rem, 60rem); padding: .2rem 0; }
+.conf-pergunta { font-size: .86rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.conf-op { border: 1.5px solid transparent; border-radius: 999px; padding: .15rem .7rem; font-weight: 700; font-size: .8rem; margin-right: .25rem; }
+.conf-op[aria-pressed="true"] { border-color: currentColor; }
+.conf-acoes { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .45rem; }
+.conf-acoes input { max-width: 36rem; flex: 1 1 18rem; }
+.acp-conf-com { font-size: .74rem; color: #495057; font-style: italic; margin-top: .15rem; }
 .acp-chips { margin-top: .3rem; display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; font-size: .74rem; color: #495057; }
 .acp-chip { display: inline-flex; align-items: center; gap: .25rem; background: #eef4fb; color: #2a4a7f; border-radius: 999px;
   padding: .05rem .5rem; font-weight: 600; }
