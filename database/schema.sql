@@ -260,6 +260,11 @@ CREATE TABLE IF NOT EXISTS indicador (
   -- em cima, depois alfabético. A primeira arrastada numera o planejamento
   -- inteiro (1..N) e a ordem passa a ser a de quem planeja, âncora inclusive.
   ordem            SMALLINT NOT NULL DEFAULT 0,
+  -- Ponto de partida do indicador (Fase 2 do Acompanhamento, 2026-12-22). Vazio
+  -- até alguém preencher — decisão do cliente: sem sugestão automática. Só a
+  -- leitura usa: nenhuma meta nem realizado muda com ele.
+  valor_inicial    DECIMAL(18,3) NULL,
+  valor_inicial_ref VARCHAR(60) NULL,
   CONSTRAINT fk_ind_plan FOREIGN KEY (planejamento_id) REFERENCES planejamento(id) ON DELETE CASCADE,
   CONSTRAINT fk_ind_horiz FOREIGN KEY (horizonte_id) REFERENCES horizonte(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

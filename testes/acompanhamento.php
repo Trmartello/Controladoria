@@ -238,6 +238,38 @@ try {
     prova('frente de projeto ESTRATÉGICO sem escolha vai à pauta; a do operacional não',
         in_array('Frente sem escolha', $fse, true) && !in_array('Frente operacional', $fse, true));
 
+    // ── 3b. Valor inicial (Fase 2, item 1 — cliente, 2026-12-22) ────────────
+    $colunas = array_column(Database::todos('SHOW COLUMNS FROM indicador'), 'Field');
+    prova('o indicador tem as colunas valor_inicial e valor_inicial_ref', in_array('valor_inicial', $colunas, true)
+        && in_array('valor_inicial_ref', $colunas, true));
+    $porId2 = static fn (array $d, int $id) => array_values(array_filter($d['indicadores'], static fn ($x) => (int)$x['id'] === $id))[0] ?? null;
+    $ia0 = $porId2($d, $iAbaixo);
+    prova('indicador sem valor inicial vem null na rota (decisão do cliente: vazio até preencher)',
+        $ia0 && array_key_exists('valor_inicial', $ia0) && $ia0['valor_inicial'] === null);
+    $valoresAntes = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id = ?', [$iAbaixo]);
+    preg_match('/name="csrf" content="([^"]*)"/', $admin('GET', '/')[2], $mm);
+    $csrf = ['X-CSRF-Token: ' . ($mm[1] ?? '')];
+    $corpoInd = ['planejamento_id' => $planId, 'nome' => MARCA . ' abaixo', 'unidade' => 'un', 'sentido' => 'MAIOR_MELHOR',
+        'agregacao' => 'SOMA', 'cascatas' => [(string)$escA]];
+    [$codI] = $admin('POST', "/api/indicadores/{$iAbaixo}", $corpoInd + ['valor_inicial' => 80, 'valor_inicial_ref' => 'real de 2026'], $csrf);
+    $linhaI = Database::um('SELECT valor_inicial, valor_inicial_ref FROM indicador WHERE id = ?', [$iAbaixo]);
+    [, $dI] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $ia1 = $porId2($dI, $iAbaixo);
+    prova('gravar o valor inicial pelo formulário de Metas: banco e rota devolvem 80 e a referência',
+        $codI === 200 && (float)$linhaI['valor_inicial'] === 80.0 && $linhaI['valor_inicial_ref'] === 'real de 2026'
+        && $ia1 && (float)$ia1['valor_inicial'] === 80.0 && $ia1['valor_inicial_ref'] === 'real de 2026' && $ia1['cascatas'] === [$escA],
+        json_encode($linhaI));
+    [$codX] = $admin('POST', "/api/indicadores/{$iAbaixo}", $corpoInd + ['valor_inicial' => 'abc'], $csrf);
+    $linhaX = Database::um('SELECT valor_inicial FROM indicador WHERE id = ?', [$iAbaixo]);
+    prova('valor inicial que não é número é recusado e não grava nada', $codX >= 400 && (float)$linhaX['valor_inicial'] === 80.0, "HTTP {$codX}");
+    $valoresDepois = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id = ?', [$iAbaixo]);
+    prova('o valor inicial não mexe em meta nem realizado', $valoresAntes == $valoresDepois);
+    [$codV] = $admin('POST', "/api/indicadores/{$iAbaixo}", $corpoInd + ['valor_inicial' => '', 'valor_inicial_ref' => ''], $csrf);
+    $linhaV = Database::um('SELECT valor_inicial, valor_inicial_ref FROM indicador WHERE id = ?', [$iAbaixo]);
+    prova('apagar o campo volta o valor inicial a vazio (NULL), não a zero',
+        $codV === 200 && $linhaV['valor_inicial'] === null && $linhaV['valor_inicial_ref'] === null);
+    $admin('POST', "/api/indicadores/{$iAbaixo}", $corpoInd + ['valor_inicial' => 80, 'valor_inicial_ref' => 'real de 2026'], $csrf);
+
     // ── 4. Horizontes ────────────────────────────────────────────────────────
     $outro = array_values(array_filter($d['horizontes'], static fn ($h) => (int)$h['id'] !== $h1))[0] ?? null;
     if ($outro) {

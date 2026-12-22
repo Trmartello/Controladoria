@@ -82,6 +82,14 @@ class IndicadorController
         $agregacao = in_array($d['agregacao'] ?? '', Metas::AGREGACOES, true)
             ? $d['agregacao'] : 'SOMA';
         $ancora = !empty($d['metrica_ancora']) ? 1 : 0;
+        // Ponto de partida (opcional). Vazio é NULL — "não informado" não é zero.
+        $inicialBruto = $d['valor_inicial'] ?? null;
+        $inicial = ($inicialBruto === null || $inicialBruto === '') ? null : $inicialBruto;
+        if ($inicial !== null && !is_numeric($inicial)) {
+            Json::erro('Valor inicial inválido: use só número (ex.: 2,65).');
+        }
+        $inicial = $inicial === null ? null : round((float)$inicial, 3);
+        $inicialRef = mb_substr(trim((string)($d['valor_inicial_ref'] ?? '')), 0, 60) ?: null;
 
         $horizonteId = !empty($d['horizonte_id']) ? (int)$d['horizonte_id'] : null;
         if ($horizonteId !== null && !Database::um(
@@ -95,9 +103,9 @@ class IndicadorController
             $this->exigirIndicador($id, $planId);
             Database::executar(
                 'UPDATE indicador SET nome = ?, unidade = ?, sentido = ?, agregacao = ?,
-                        metrica_ancora = ?, horizonte_id = ?
+                        metrica_ancora = ?, horizonte_id = ?, valor_inicial = ?, valor_inicial_ref = ?
                  WHERE id = ?',
-                [$nome, $unidade, $sentido, $agregacao, $ancora, $horizonteId, $id]
+                [$nome, $unidade, $sentido, $agregacao, $ancora, $horizonteId, $inicial, $inicialRef, $id]
             );
         } else {
             // Indicador novo nasce no FIM da lista, e não em zero: com zero ele
@@ -111,9 +119,9 @@ class IndicadorController
             )['m'];
             $id = (int)Database::executar(
                 'INSERT INTO indicador (planejamento_id, nome, unidade, sentido, agregacao,
-                                        metrica_ancora, horizonte_id, ordem)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                [$planId, $nome, $unidade, $sentido, $agregacao, $ancora, $horizonteId, $ordem]
+                                        metrica_ancora, horizonte_id, ordem, valor_inicial, valor_inicial_ref)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$planId, $nome, $unidade, $sentido, $agregacao, $ancora, $horizonteId, $ordem, $inicial, $inicialRef]
             );
         }
         $this->gravarCascatas($id, $planId, $d);

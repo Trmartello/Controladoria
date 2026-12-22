@@ -104,6 +104,7 @@ const Modal = {
     this.ligarBotoesDitado(form);
     this.ligarFerramentasTexto(form);
     this.ligarMoedas(form);
+    this.ligarMoedas(form, { seletor: '.campo-numero', negativos: true, casas: 3 });
     this.ligarSelecaoLivre(form);
     this.ligarListasMarcaveis(form);
     this.ligarDiasSelect(form);
@@ -684,6 +685,12 @@ const Modal = {
         // Com `type=text` o filtro trabalha no cursor (`ligarMoedas`), e
         // `inputmode=decimal` mantém o teclado numérico do celular.
         controle = `<input type="text" class="form-control campo-moeda" id="${id}"
+          value="${this.esc(this.moedaBr(v))}" inputmode="decimal" autocomplete="off"${exemplo}>`;
+        break;
+      }
+      case 'numero': {
+        // Número de indicador: o campo de dinheiro com sinal e três casas (a regra da tabela de Metas).
+        controle = `<input type="text" class="form-control campo-numero" id="${id}"
           value="${this.esc(this.moedaBr(v))}" inputmode="decimal" autocomplete="off"${exemplo}>`;
         break;
       }
@@ -1809,7 +1816,7 @@ const Modal = {
           ? [...el.querySelectorAll('input:checked')].map((ch) => Number(ch.value))
           : String(el.dataset.dias).split(',').map(Number).filter(Boolean);
       }
-      else if (c.tipo === 'moeda') {
+      else if (c.tipo === 'moeda' || c.tipo === 'numero') {
         // O caminho de volta de `moedaBr`: a vírgula da tela vira o ponto que o
         // servidor entende. Vazio é null, não zero — "não informado" e "zero"
         // são respostas diferentes.

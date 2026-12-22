@@ -932,6 +932,11 @@ const SecaoMetas = {
         ], ajuda: 'Totaliza o ano quando o indicador é lançado mês a mês. A unidade sugere, '
           + 'mas não decide: estoque e dívida são R$ como o faturamento e valem pelo último mês, '
           + 'não pela soma.' },
+        // Ponto de partida (Acompanhamento, Fase 2 — cliente, 2026-12-22): vazio até alguém preencher.
+        { nome: 'valor_inicial', rotulo: 'Valor inicial (ponto de partida)', tipo: 'numero', exemplo: 'ex.: 2,65',
+          ajuda: 'De onde o indicador parte. Com ele, o Acompanhamento do plano mostra quanto do caminho até a meta '
+            + 'já foi percorrido. Em branco, o progresso fica "—". Não muda nenhuma meta nem realizado.' },
+        { nome: 'valor_inicial_ref', rotulo: 'Valor inicial referente a', exemplo: 'ex.: média de 2026, dez/2026' },
         { nome: 'horizonte_id', rotulo: 'Horizonte de referência', tipo: 'select', opcoes: opcoesHorizonte },
         { nome: 'metrica_ancora', rotulo: 'Métrica-âncora (destaque no painel do horizonte)', tipo: 'checkbox' },
         ...(opcoesCascata.length ? [{

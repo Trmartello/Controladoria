@@ -82,7 +82,60 @@ const SecaoAcompanhamento = {
       const meses = Object.keys(real.meses).map(Number);
       if (meses.length && Math.max(...meses) < corte - 1) faltaMes = corte - 1;
     }
-    return { vr, vm, pct, situacao, corte, faltaMes };
+    return { vr, vm, pct, situacao, corte, faltaMes, ...this.progresso(ind, vr, vm, meta, corte) };
+  },
+
+  /**
+   * Quanto do caminho do VALOR INICIAL até a meta já foi percorrido (Fase 2, item 1 — cliente, 2026-12-22):
+   * (real − inicial) ÷ (meta − inicial), entre 0 e 1. Real e meta são os da MESMA janela que a linha mostra
+   * ("até nov"). Num indicador que SOMA os meses, a janela é uma fração do ano e o inicial (um valor de ano)
+   * entra na mesma proporção — senão o progresso de fevereiro sairia sempre zero. Vale para "menor é melhor"
+   * sem caso à parte: o sinal do numerador e o do denominador se invertem juntos. Sem valor inicial, "—".
+   */
+  progresso(ind, vr, vm, meta, corte) {
+    const inicial = ind.valor_inicial === null || ind.valor_inicial === undefined ? null : Number(ind.valor_inicial);
+    if (inicial === null) return { prog: null, semInicial: true, inicialJanela: null };
+    const mensal = meta && meta.meses && Object.keys(meta.meses).length;
+    const fracao = ind.agregacao === 'SOMA' && corte && mensal ? Math.min(corte, 12) / 12 : 1;
+    const base = inicial * fracao;
+    if (vr === null || vm === null || vm === base) return { prog: null, semInicial: false, inicialJanela: base };
+    return { prog: Math.max(0, Math.min(1, (vr - base) / (vm - base))), semInicial: false, inicialJanela: base };
+  },
+
+  /** A terceira leitura da escolha: a média das barras "do valor inicial à meta" dos indicadores dela. */
+  leituraProgresso(inds) {
+    if (!inds.length) return '';
+    const m = this.progressoMedio(inds);
+    const nota = m.sem ? `média de ${m.com} de ${m.total} (${m.sem} sem valor inicial)` : `média de ${m.total}`;
+    return `<div data-acp-progresso-escolha><div class="lb">Progresso dos indicadores</div>
+      <div class="vl">${m.media === null ? '—' : `${Math.round(m.media * 100)}%`}</div>
+      <div class="acp-prog-nota">${m.media === null ? 'sem valor inicial nos indicadores' : nota}</div></div>`;
+  },
+
+  /** A linha "Do valor inicial à meta" embaixo do nome do indicador. */
+  linhaProgresso(i, fmt) {
+    const l = i.leitura;
+    if (l.semInicial) {
+      return `<div class="acp-prog" data-acp-prog="sem"><span class="acp-prog-rot">Do valor inicial à meta</span>
+        <span class="acp-prog-sem">— sem valor inicial: defina em Metas para medir o progresso</span></div>`;
+    }
+    const ref = i.valor_inicial_ref ? ` (${this.esc(i.valor_inicial_ref)})` : '';
+    const caminho = `inicial ${fmt(l.inicialJanela)}${ref} → real ${fmt(l.vr)} → meta ${fmt(l.vm)}`;
+    if (l.prog === null) {
+      return `<div class="acp-prog" data-acp-prog="—"><span class="acp-prog-rot">Do valor inicial à meta</span><b>—</b>
+        <span class="acp-prog-cam">${caminho}</span></div>`;
+    }
+    const p = Math.round(l.prog * 100);
+    return `<div class="acp-prog" data-acp-prog="${p}"><span class="acp-prog-rot">Do valor inicial à meta</span>
+      <span class="acp-prog-faixa" aria-hidden="true"><span style="width:${p}%"></span></span><b>${p}%</b>
+      <span class="acp-prog-cam">${caminho}</span></div>`;
+  },
+
+  /** Média do progresso dos indicadores que têm valor inicial (as duas leituras aprovadas ganham uma terceira). */
+  progressoMedio(inds) {
+    const com = inds.filter((i) => i.leitura.prog !== null);
+    return { media: com.length ? com.reduce((s, i) => s + i.leitura.prog, 0) / com.length : null,
+      com: com.length, total: inds.length, sem: inds.filter((i) => i.leitura.semInicial).length };
   },
 
   /** Índices num passe: escolhas por raia, indicadores e frentes por escolha. */
@@ -392,7 +445,8 @@ const SecaoAcompanhamento = {
       const pct = l.pct === null ? '—' : `${(l.pct * 100).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`;
       return `<div class="acp-linha acp-ind" data-acp-indicador="${i.id}">
         <div><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}</div>
-          <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''}</div></div>
+          <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''}</div>
+          ${this.linhaProgresso(i, fmt)}</div>
         <div class="acp-mr">real <b>${fmt(l.vr)}</b> · meta ${fmt(l.vm)}<div class="mt">${this.esc(janela)}</div></div>
         <div class="acp-pct ${cl}">${pct}</div>
         ${this.celulaPauta(this.pontos.porIndicador.has(i.id) ? [this.pontos.porIndicador.get(i.id)] : [],
@@ -412,6 +466,7 @@ const SecaoAcompanhamento = {
           ${String(e.renuncia || '').trim() ? `<div class="acp-renuncia" data-acp-renuncia><span class="acp-rot-ren">Renúncia</span><div class="tx-ren">${Modal.topicos(e.renuncia)}</div></div>` : ''}</div>
         <div class="acp-duas">
           <div><div class="lb">Indicadores na meta</div><div class="vl">${c.total ? `${c.na} de ${c.total}` : '—'}</div></div>
+          ${this.leituraProgresso(e.inds)}
           <div><div class="lb">Execução das frentes</div>${this.barra(media, alerta)}</div>
         </div>
       </div>

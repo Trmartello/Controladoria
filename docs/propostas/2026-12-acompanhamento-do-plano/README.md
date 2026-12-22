@@ -50,7 +50,17 @@ O que falta não é cadastro, é a LEITURA numa tela só, e quatro peças de mod
 Nenhuma fase apaga tela ou dado, nem toca Projeção/DRE/desafio (regra dos lançamentos intocados).
 Uma fase por PR, com ponto de restauração; revert isolado se não agradar.
 
-## Decisões pendentes com o cliente (antes da Fase 2)
+## Decisões do cliente para a Fase 2 (2026-12-22)
+
+1. Valor inicial: **vazio até preencher**, sem sugestão.
+2. Vínculo projeto → indicador: **sugestão pela escolha, confirmada uma a uma, e manual**.
+3. Confiança: **no lançamento do real do mês**, em Metas, com comentário e histórico.
+4. Entrega: **um PR por item** (1 valor inicial/% → 2 vínculo → 3 confiança → 4 Bloqueado/Aguardando).
+5. Bloqueado/Aguardando como marca à parte; % da escolha = média do progresso dos indicadores (recomendação mantida).
+
+Item 1 (valor inicial e progresso): prévia aprovada e implementado — ver `CLAUDE.md` › Acompanhamento do plano.
+
+## Decisões que estavam pendentes (antes da Fase 2)
 
 1. **Valor inicial** dos indicadores existentes: fica "—" até alguém preencher; sugerir o real do
    ano anterior só com confirmação.
