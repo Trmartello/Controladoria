@@ -12821,6 +12821,40 @@ async function provasAcompanhamento(page) {
         && new RegExp(`^Pauta de atenção\\s*${pauta.gerais.linhas} pontos estão nas linhas abaixo`).test(pauta.gerais.resumo.trim()),
       pauta.gerais?.resumo);
 
+    // 3b. Valor inicial e progresso (Fase 2, item 1 — cliente, 2026-12-22, prévia aprovada). O KPI "abaixo" ganha
+    // inicial 50 (meta 100, real 90): (90 − 50) ÷ (100 − 50) = 80%. O "na meta" fica sem valor inicial.
+    await page.evaluate(async (m) => {
+      await App.api(`/api/indicadores/${m.i1}`, { planejamento_id: m.plan, nome: 'KPI de prova (acompanhamento) abaixo', unidade: 'un',
+        sentido: 'MAIOR_MELHOR', agregacao: 'SOMA', metrica_ancora: 0, horizonte_id: '', cascatas: [String(m.esc)],
+        valor_inicial: 50, valor_inicial_ref: 'real de 2026' });
+    }, massa);
+    await abrir();
+    const prog = await page.evaluate((m) => {
+      const linha = (id) => document.querySelector(`[data-acp-escolha="${m.esc}"] [data-acp-indicador="${id}"] [data-acp-prog]`);
+      const e = document.querySelector(`[data-acp-escolha="${m.esc}"] [data-acp-progresso-escolha]`);
+      return { i1: linha(m.i1)?.dataset.acpProg, t1: linha(m.i1)?.textContent.replace(/\s+/g, ' ').trim(),
+        i2: linha(m.i2)?.dataset.acpProg, t2: linha(m.i2)?.textContent.replace(/\s+/g, ' ').trim(),
+        esc: e ? e.textContent.replace(/\s+/g, ' ').trim() : '' };
+    }, massa);
+    t(`${l} progresso: inicial 50, real 90, meta 100 → a barra "do valor inicial à meta" marca 80%`,
+      prog.i1 === '80' && /80%/.test(prog.t1) && /inicial 50 \(real de 2026\) → real 90 → meta 100/.test(prog.t1), JSON.stringify(prog));
+    t(`${l} progresso: o indicador sem valor inicial pede que se defina em Metas`,
+      prog.i2 === 'sem' && /sem valor inicial: defina em Metas/.test(prog.t2), JSON.stringify(prog));
+    t(`${l} progresso: a escolha mostra a média só dos que têm valor inicial, e diz quantos faltam`,
+      /Progresso dos indicadores\s*80%\s*média de 1 de 2 \(1 sem valor inicial\)/.test(prog.esc), prog.esc);
+    // O formulário de Metas tem os dois campos e mostra o valor gravado.
+    await page.evaluate(() => App.mostrarSecao('metas'));
+    await esperar(page, `!!document.querySelector('#secao-metas [data-editar="${massa.i1}"]')`, 20000);
+    await page.click(`#secao-metas [data-editar="${massa.i1}"]`);
+    await esperar(page, "!!document.querySelector('#campo-valor_inicial')", 10000);
+    const form = await page.evaluate(() => ({ v: document.querySelector('#campo-valor_inicial').value,
+      ref: document.querySelector('#campo-valor_inicial_ref').value }));
+    t(`${l} progresso: Editar indicador traz o valor inicial e a referência gravados`, /^50(,0+)?$/.test(form.v) && form.ref === 'real de 2026',
+      JSON.stringify(form));
+    await page.click('#modal-form [data-bs-dismiss="modal"]');
+    await esperar(page, "!document.querySelector('#modal-form.show')", 10000);
+    await abrir();
+
     // 4. Os eixos (cliente, 2026-12-22, prévia aprovada): sem a árvore verde; o título do eixo traz a contagem e
     // recolhe/expande; o estado fica no navegador; "Recolher todos"/"Expandir todos"; o título fica fixo ao rolar.
     const cab = (sel) => page.evaluate(([chave, q]) => {

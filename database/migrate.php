@@ -173,6 +173,15 @@ garantirColuna($pdo, 'fator', 'ordem',
 garantirColuna($pdo, 'indicador', 'ordem',
     'ALTER TABLE indicador ADD COLUMN ordem SMALLINT NOT NULL DEFAULT 0 AFTER horizonte_id');
 
+// Valor inicial do indicador (Acompanhamento, Fase 2, item 1 — cliente,
+// 2026-12-22). NULL para todos os existentes: o cliente decidiu "vazio até
+// preencher", sem sugerir o real do ano anterior. Nada mais lê a coluna além do
+// progresso do Acompanhamento; metas e realizados ficam como estão.
+garantirColuna($pdo, 'indicador', 'valor_inicial',
+    'ALTER TABLE indicador ADD COLUMN valor_inicial DECIMAL(18,3) NULL AFTER ordem');
+garantirColuna($pdo, 'indicador', 'valor_inicial_ref',
+    'ALTER TABLE indicador ADD COLUMN valor_inicial_ref VARCHAR(60) NULL AFTER valor_inicial');
+
 // Fator da SWOT encaminhado ao plano de ação (mesma regra da ideia da Coleta:
 // marcado e sem ação = aguardando alocação em Projetos). A FK do
 // desdobramento é ON DELETE SET NULL: apagada a ação, o fator volta sozinho

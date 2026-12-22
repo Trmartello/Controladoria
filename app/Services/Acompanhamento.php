@@ -105,7 +105,7 @@ class Acompanhamento
     private static function indicadores(int $planId): array
     {
         $lista = Database::todos(
-            'SELECT id, nome, unidade, sentido, agregacao, metrica_ancora
+            'SELECT id, nome, unidade, sentido, agregacao, metrica_ancora, valor_inicial, valor_inicial_ref
                FROM indicador WHERE planejamento_id = ?
               ORDER BY ordem, metrica_ancora DESC, nome',
             [$planId]
@@ -125,6 +125,7 @@ class Acompanhamento
         foreach ($lista as &$i) {
             $i['id'] = (int)$i['id'];
             $i['metrica_ancora'] = (int)$i['metrica_ancora'];
+            $i['valor_inicial'] = $i['valor_inicial'] === null ? null : (float)$i['valor_inicial'];
             $i['cascatas'] = $vinculos[$i['id']] ?? [];
         }
         unset($i);

@@ -2939,9 +2939,22 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
 - Provas: `testes/acompanhamento.php` (22; `MANTER=1` deixa o cenário para olhar a tela, `LIMPAR=1` apaga) e
   `provasAcompanhamento` no `sistema.js` (escolhe uma escolha sem nada ligado, para as contas ficarem exatas;
   limpeza que falha é prova vermelha).
-- **Fase 2 e 3 não implementadas** (decisões pendentes no README da proposta): vínculo projeto → indicador,
-  valor inicial e % de progresso, confiança, Bloqueado/Aguardando como marca à parte; aba Financeiro, carimbo
-  e filtro por trimestre.
+- **Fase 2 — decisões do cliente (2026-12-22)**: valor inicial **vazio até preencher** (sem sugerir o real do ano
+  anterior); vínculo projeto → indicador por **sugestão (indicadores da mesma escolha) confirmada + manual**;
+  confiança declarada **no lançamento do real do mês** em Metas, com comentário e histórico; **um PR por item**, na
+  ordem 1 valor inicial/% → 2 vínculo → 3 confiança → 4 Bloqueado/Aguardando (marca à parte, motivo e data, sem
+  mexer no status calculado). % da escolha = média do progresso dos indicadores dela.
+- **Fase 2, item 1 — valor inicial e progresso (prévia aprovada)**: colunas `indicador.valor_inicial`
+  (DECIMAL 18,3, NULL) e `valor_inicial_ref` (texto livre, "média de 2026"), no formulário Editar indicador de Metas
+  (tipo de campo novo `numero` no `Modal`: o de dinheiro com sinal e três casas; vazio = NULL, não zero; texto
+  recusado). No Acompanhamento, embaixo do nome do indicador, **"Do valor inicial à meta"**: (real − inicial) ÷
+  (meta − inicial), entre 0 e 100%, com real e meta **da mesma janela da linha** ("até nov"); indicador que SOMA
+  os meses usa o inicial **proporcional à janela** (corte ÷ 12), senão o progresso do começo do ano sairia zero;
+  "menor é melhor" funciona sem caso à parte. Sem inicial: "— defina em Metas". A escolha ganha a terceira leitura
+  **"Progresso dos indicadores"** = média das barras dos que têm inicial ("média de X de Y (Z sem valor inicial)").
+  O % da coluna continua real ÷ meta. Nada mais lê a coluna: metas e realizados intocados (prova).
+- **Fase 2, itens 2–4 e Fase 3 não implementados**: vínculo projeto → indicador, confiança, Bloqueado/Aguardando;
+  aba Financeiro, carimbo e filtro por trimestre.
 
 ### Plano de ação (três níveis)
 
