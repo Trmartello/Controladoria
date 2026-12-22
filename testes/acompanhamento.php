@@ -206,6 +206,11 @@ try {
     $ia = $porId($d['indicadores'], $iAbaixo);
     prova('o indicador traz as escolhas que mede e as séries da regra única (meta e real do ano)',
         $ia && $ia['cascatas'] === [$escA] && ($ia['metas'][0]['valor'] ?? null) == 100 && ($ia['reais'][0]['valor'] ?? null) == 90);
+    // A renúncia vem junto da escolha (cliente, 2026-12-22: "dentro de cada escolha ficou faltando a renúncia").
+    $ea = $porId($d['escolhas'], $escA);
+    $renA = Database::um('SELECT renuncia FROM cascata_escolha WHERE id = ?', [$escA])['renuncia'] ?? null;
+    prova('a escolha vem com a renúncia gravada na Cascata, igual ao banco', $ea && array_key_exists('renuncia', $ea)
+        && (string)$ea['renuncia'] === (string)$renA, mb_substr((string)$renA, 0, 40));
     prova('o indicador que não mede escolha vem com a lista vazia (a tela o aponta na pauta)',
         ($porId($d['indicadores'], $iSolto)['cascatas'] ?? null) === []);
     prova('o indicador só com meta vem sem série de real', ($porId($d['indicadores'], $iSemReal)['reais'] ?? null) === []);

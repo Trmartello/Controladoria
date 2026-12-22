@@ -288,8 +288,7 @@ const SecaoAcompanhamento = {
       </div>
       <div class="acp-cartoes">${this.cartoes()}</div>
       ${this.raias.length ? `<div class="acp-grade">
-        <nav class="acp-arvore" aria-label="Filtrar por eixo ou escolha">${this.arvore()}</nav>
-        <div class="acp-centro">${this.pintarGerais()}${this.centro()}</div>
+        <div class="acp-centro">${this.pintarGerais()}${this.barraEixos()}${this.centro()}</div>
       </div>` : `<div class="alert alert-info mt-3">Nenhuma escolha da cascata preenchida neste horizonte. As escolhas
         se preenchem em <a href="#cascata" data-ir="cascata">Cascata de Escolhas</a>.</div>
         ${this.pintarGerais()}`}
@@ -323,27 +322,17 @@ const SecaoAcompanhamento = {
         <div class="p">${a.atrasadas ? `maior atraso: ${a.maior_atraso} ${a.maior_atraso === 1 ? 'dia' : 'dias'}` : 'nenhuma ação atrasada'}</div></div>`;
   },
 
-  arvore() {
-    const f = this.filtro;
-    const item = (rotulo, attrs, ativo, n, classe = '') => `<button type="button" class="acp-no ${classe}${ativo ? ' on' : ''}" ${attrs}
-      aria-current="${ativo}"><span>${this.esc(rotulo)}</span><span class="acp-n">${n}</span></button>`;
-    const fracao = (inds) => { const c = this.contagemMeta(inds); return c.total ? `${c.na}/${c.total}` : '—'; };
-    const todas = this.raias.flatMap((r) => r.escolhas);
-    let html = `<div class="acp-arv-t">${this.esc(this.dados.horizontes.find((h) => h.id === this.dados.horizonte_id)?.nome || '')}</div>
-      <div class="acp-arv-s">Clique num eixo ou numa escolha para filtrar a tela e a pauta</div>`;
-    html += item('Plano completo', 'data-acp-filtro="plano"', f.tipo === 'plano', fracao(this.indicadoresDe(todas)));
-    for (const r of this.raias) {
-      const aberto = f.tipo !== 'plano' && (f.chave === r.chave || r.escolhas.some((e) => e.id === f.id));
-      html += item(`${aberto ? '▾' : '▸'} ${r.nome}`, `data-acp-filtro="raia" data-acp-chave="${r.chave}"`,
-        f.tipo === 'raia' && f.chave === r.chave, fracao(this.indicadoresDe(r.escolhas)));
-      if (aberto) {
-        for (const e of r.escolhas) {
-          html += item(e.driver, `data-acp-filtro="escolha" data-acp-id="${e.id}"`, f.tipo === 'escolha' && f.id === e.id,
-            fracao(e.inds), 'n2');
-        }
-      }
-    }
-    return `${html}<div class="acp-arv-rod">Números = indicadores na meta / indicadores (${this.esc(this.janela().curta)})</div>`;
+  /** Estado recolhido de cada eixo, por quem usa (só conveniência da tela: nada vai ao servidor). */
+  recolhidos: (() => { try { return new Set(JSON.parse(localStorage.getItem('acp.recolhidos') || '[]')); } catch (e) { return new Set(); } })(),
+  guardarRecolhidos() { try { localStorage.setItem('acp.recolhidos', JSON.stringify([...this.recolhidos])); } catch (e) { /* sem storage */ } },
+
+  /** Acima dos eixos: expandir/recolher todos e, com filtro numa escolha, a volta ao plano completo. */
+  barraEixos() {
+    const volta = this.filtro.tipo !== 'plano'
+      ? `<button type="button" class="acp-link" data-acp-filtro="plano">← Plano completo</button>` : '<span></span>';
+    return `<div class="acp-barra-eixos d-print-none">${volta}<span>
+      <button type="button" class="acp-link" data-acp-todos="abrir">Expandir todos</button> ·
+      <button type="button" class="acp-link" data-acp-todos="fechar">Recolher todos</button></span></div>`;
   },
 
   centro() {
@@ -368,13 +357,21 @@ const SecaoAcompanhamento = {
       const raia = lista[0].raia;
       const cheias = lista.filter((e) => e.inds.length || e.frs.length);
       const vazias = lista.filter((e) => !e.inds.length && !e.frs.length);
-      return `<section class="acp-bloco" data-acp-raia="${raia.chave}">
-        <div class="acp-bloco-cab"><h3>${this.esc(raia.nome)}</h3>
-          <span class="text-muted small">${cheias.length} de ${lista.length} ${lista.length === 1 ? 'escolha' : 'escolhas'} com indicador ou frente</span></div>
+      const c = this.contagemMeta(this.indicadoresDe(lista));
+      const fechado = this.recolhidos.has(raia.chave);
+      const cor = !c.total ? 'acp-cinza' : c.na === c.total ? 'acp-verde' : c.na ? 'acp-ambar' : 'acp-vermelho';
+      return `<section class="acp-bloco${fechado ? ' acp-fechado' : ''}" data-acp-raia="${raia.chave}">
+        <button type="button" class="acp-bloco-cab" data-acp-expandir="${raia.chave}" aria-expanded="${!fechado}">
+          <span class="acp-cab-esq"><span class="acp-chev" aria-hidden="true">${fechado ? '▸' : '▾'}</span><h3>${this.esc(raia.nome)}</h3>
+            <span class="acp-meta-eixo ${cor}" data-acp-meta-eixo title="Indicadores na meta / indicadores (${this.esc(this.janela().curta)})">
+              ${c.total ? `${c.na}/${c.total}` : '—'} <small>indicadores na meta</small></span></span>
+          <span class="text-muted small">${cheias.length} de ${lista.length} ${lista.length === 1 ? 'escolha' : 'escolhas'} com indicador ou frente</span></button>
+        <div class="acp-bloco-corpo">
         ${cheias.map((e) => this.escolha(e)).join('')}
         ${vazias.length ? `<div class="acp-vazias"><strong>${vazias.length === 1 ? 'Sem indicador e sem frente' : `${vazias.length} escolhas sem indicador e sem frente`}:</strong>
           ${vazias.map((e) => `<button type="button" class="acp-link" data-acp-filtro="escolha" data-acp-id="${e.id}"
             title="${this.esc(e.escolha)}">${this.esc(e.driver)}</button>`).join(' · ')}</div>` : ''}
+        </div>
       </section>`;
     }).join('') + caixa;
   },
@@ -409,14 +406,15 @@ const SecaoAcompanhamento = {
     }).join('') : '<div class="acp-nada">Nenhuma frente executa esta escolha.</div>';
     return `<article class="acp-escolha" data-acp-escolha="${e.id}">
       <div class="acp-esc-cab">
-        <div><span class="acp-rot">${this.esc(e.driver)} · escolha da cascata</span><div class="tx">${Modal.topicos(e.escolha)}</div></div>
+        <div class="acp-esc-txt"><span class="acp-rot">${this.esc(e.driver)} · escolha da cascata</span><div class="tx">${Modal.topicos(e.escolha)}</div>
+          ${String(e.renuncia || '').trim() ? `<div class="acp-renuncia" data-acp-renuncia><span class="acp-rot-ren">Renúncia</span><div class="tx-ren">${Modal.topicos(e.renuncia)}</div></div>` : ''}</div>
         <div class="acp-duas">
           <div><div class="lb">Indicadores na meta</div><div class="vl">${c.total ? `${c.na} de ${c.total}` : '—'}</div></div>
           <div><div class="lb">Execução das frentes</div>${this.barra(media, alerta)}</div>
         </div>
       </div>
-      <div class="acp-sub acp-sub-ind"><span>Indicadores que medem esta escolha</span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}
-      <div class="acp-sub acp-sub-fr"><span>Frentes que executam esta escolha</span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}
+      <div class="acp-sub acp-sub-ind"><span><i class="acp-sub-ic" aria-hidden="true">◎</i>Indicadores que medem esta escolha <b class="acp-sub-n">${e.inds.length}</b></span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}
+      <div class="acp-sub acp-sub-fr"><span><i class="acp-sub-ic" aria-hidden="true">⚑</i>Frentes que executam esta escolha <b class="acp-sub-n">${e.frs.length}</b></span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}
     </article>`;
   },
 
@@ -438,6 +436,22 @@ const SecaoAcompanhamento = {
       this.horizonteId = Number(b.dataset.acpHorizonte);
       this.filtro = { tipo: 'plano' };
       this.carregar().catch((e) => alert(e.message));
+    }));
+    el.querySelectorAll('[data-acp-expandir]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.acpExpandir;
+      if (this.recolhidos.has(k)) this.recolhidos.delete(k); else this.recolhidos.add(k);
+      this.guardarRecolhidos();
+      const sec = b.closest('.acp-bloco');
+      const fechado = this.recolhidos.has(k);
+      sec.classList.toggle('acp-fechado', fechado);
+      b.setAttribute('aria-expanded', String(!fechado));
+      b.querySelector('.acp-chev').textContent = fechado ? '▸' : '▾';
+    }));
+    el.querySelectorAll('[data-acp-todos]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.acpTodos === 'fechar') this.raias.forEach((r) => this.recolhidos.add(r.chave));
+      else this.recolhidos.clear();
+      this.guardarRecolhidos();
+      this.pintar();
     }));
     el.querySelectorAll('[data-acp-filtro]').forEach((b) => b.addEventListener('click', () => {
       const t = b.dataset.acpFiltro;
