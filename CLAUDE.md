@@ -941,8 +941,17 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
   símbolo é desenhado uma vez no `shell.php`, senão as duas cópias divergiriam
   na primeira revisão do ícone e o leitor lê "mesmo símbolo" como "mesmo
   destino".
+- **Menu sem Hub e sem Cadastros** (cliente, 2026-12-22: "o Hub do planejamento remover totalmente. o Cadastro
+  apenas remova a opção do menu […] e mantenha ele aonde já está"). O **Hub saiu do sistema inteiro**: tela
+  (`secoes/hub.js`), `<section id="secao-hub">`, item do menu, chave em `recarregarSecaoAtiva` e o
+  `PlanejamentoController::checklist()` — doze consultas a cada `/api/contexto`, que agora devolve só
+  `{planejamento}`. Os **Cadastros** continuam inteiros, só fora do `#nav-secoes`: abrem pela engrenagem ⚙ da
+  topbar (`#btn-cadastros`) e pela do cabeçalho do menu (`#link-trocar-ciclo`), e `App.mostrarSecao('cadastros')`
+  segue valendo. O menu tem 18 links desde então (prova "nenhuma seção se perdeu", com `hub` e `cadastros` em
+  `FORA_DO_MENU`). Não devolver nenhum dos dois ao menu sem pedido.
 - **Menu lateral com tópicos recolhíveis** (2026-09-02, pedido do cliente, no
-  padrão do CRM Agro): Painel, Hub e Cadastros soltos; Diagnóstico, Estratégia,
+  padrão do CRM Agro): Painel solto (até 2026-12-22 também o Hub e os Cadastros —
+  ver *Menu sem Hub e sem Cadastros*); Diagnóstico, Estratégia,
   **Relatórios** e Encontro como tópicos com cabeçalho
   (`<button class="cabecalho-grupo">`, `aria-expanded`) e chevron. Nascem
   fechados e **só um fica aberto por vez** (abrir um fecha os outros, como uma
@@ -1558,7 +1567,7 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
   cruzamento e o "Virou ação ↗". A lista por atributo do `@media print` nomeia
   as telas uma a uma e por isso fica atrás de cada tela nova; ali, onde tudo é
   cópia inerte, a regra pode ser a larga. Ficam de fora do dossiê a Coleta
-  (mostra uma `situacao` por vez, sem visão "todas"), o Painel e o Hub (são do
+  (mostra uma `situacao` por vez, sem visão "todas"), o Painel (é do
   ciclo, não do negócio) e o Relatório de Status (é o outro documento).
 - **Cabeçalho fixo das análises** (PESTEL, Porter, SWOT, Cenário): título, ano,
   "+ Novo" e o selo da sala moram num bloco só (`.cabecalho-analise`,
@@ -2883,7 +2892,14 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   negativo. Por isso **não se tira média** do % entre indicadores: a escolha mostra as **duas leituras
   aprovadas** — "indicadores na meta: X de Y" e "execução das frentes: %". O progresso do indicador desde
   um valor inicial é da Fase 2.
-- **Pauta de atenção** (sete regras aprovadas, ordem vermelho → âmbar → cinza, cada ponto com "Abrir em …"):
+- **Pauta de atenção NAS LINHAS** (cliente, 2026-12-22, prévia aprovada: "como se fosse mais um item da tabela
+  central"). Não há mais coluna à direita: o ponto de cada indicador e de cada frente é a **última coluna da linha
+  dela** (`celulaPauta`, cabeçalho "Pauta de atenção" nas sub-linhas; indicador na meta mostra só o selo). O que não
+  tem linha na tela fica nos **pontos gerais**, numa faixa no topo do centro (`[data-acp-gerais]`, com o resumo
+  "N pontos estão nas linhas abaixo · M pontos gerais"). `pauta()` devolve `{porIndicador, porFrente, gerais,
+  nasLinhas}`: ação atrasada/sem responsável vai para a linha da frente quando a frente aparece; senão, um ponto
+  geral por projeto ("frente fora das escolhas deste horizonte"). No celular a célula desce para baixo do nome, na
+  largura inteira — cuidado com regra `:last-child` nas linhas: a célula da pauta é a última. As regras:
   ações atrasadas por projeto (maior atraso em dias); indicador abaixo da meta; ação sem responsável (sem
   USUÁRIO ligado, só as que têm o que fazer — critério do disparo); indicador sem realizado no ano ou sem o
   último mês fechado; investimento APROVADO sem valor realizado; cobertura das escolhas (um ponto por eixo, ou
@@ -2892,8 +2908,12 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   projeto **estratégico** sem escolha (operacional fica fora). Com a árvore num eixo/escolha, só os pontos
   dele (ações pela frente; investimento e frente sem escolha só no plano inteiro).
 - **Leitura**: eixo sem nenhuma escolha ligada vai para uma caixa só no fim (no plano inteiro); escolha
-  vazia vira um link na linha "N escolhas sem indicador e sem frente". Celular: pauta primeiro, sem árvore,
-  linhas em duas camadas. Impressão: uma coluna, pauta primeiro, sem links.
+  vazia vira um link na linha "N escolhas sem indicador e sem frente". Celular: pontos gerais primeiro, sem
+  árvore, linhas em camadas (a pauta embaixo). Impressão: uma coluna, pontos gerais no topo, sem links.
+- **Texto em tópicos** (cliente, 2026-12-22): escolha e renúncia escritas com "- " (ou •, –, *) viram lista
+  (`Modal.topicos`, `ul.lista-topicos`) aqui e na Cascata (célula, detalhe, dossiê do eixo e Matriz de
+  Execução). Vira lista quando o texto COMEÇA com o marcador ou tem 2+ linhas marcadas e sobram 2+ itens; um
+  travessão no meio do texto corrido não quebra nada. O item continua escapado; o texto gravado não muda.
 - **Áreas internas** não entram: o plano de área não tem cascata (a tela usa o plano do contexto — Direção ou
   negócio). Quem só tem área continua sendo levado ao Plano de ação (`recarregarSecaoAtiva`).
 - Provas: `testes/acompanhamento.php` (22; `MANTER=1` deixa o cenário para olhar a tela, `LIMPAR=1` apaga) e

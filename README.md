@@ -9,7 +9,8 @@ em [`docs/PLANEJAMENTO-SISTEMA.md`](docs/PLANEJAMENTO-SISTEMA.md).
 - **Fase 1 — Fundação**: login com sessão, CSRF e perfis (Admin, Controladoria,
   Direção, Gestor, Leitura); autorização por **usuário × negócio**; cadastros em
   formulário modal (negócios com sincronização Qlik, ciclos, horizontes,
-  drivers, eixos, usuários); Hub do Planejamento; deploy no Railway
+  drivers, eixos, usuários; abertos pela engrenagem ⚙ da topbar); deploy no Railway
+  (o Hub do Planejamento existiu até 2026-12-22 e saiu a pedido do cliente)
 - **Fase 2 — Diagnóstico**: análise de cenário, PESTEL, Porter, SWOT, Matriz
   GUT e **Cruzamentos (TOWS)** — **análises anuais** (seletor "Ano da análise"
   em cada seção, do ano do planejamento ao fim do ciclo); horizontes e cascata

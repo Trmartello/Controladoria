@@ -57,8 +57,9 @@ flowchart TD
 - O **diário de bordo** registra o andamento com data e autor (nunca sobrescreve),
   e alimenta o relatório de status das reuniões.
 
-Um **checklist de completude do método** no hub de cada planejamento mostra o
-avanço das etapas.
+Um **checklist de completude do método** no hub de cada planejamento mostrava o
+avanço das etapas — o Hub saiu do sistema em 2026-12-22, a pedido do cliente; o
+acompanhamento do plano mora na tela **Acompanhamento do plano** (Estratégia).
 
 ---
 
@@ -357,7 +358,7 @@ sem build step.
 │   │   ├── NegocioController.php      # cód + nome, seleção "8 - Agropecuária", sync Qlik
 │   │   ├── CicloController.php        # ciclo, ano_base, horizontes e objetivos
 │   │   ├── DriverEixoController.php
-│   │   ├── PlanejamentoController.php # hub/checklist; negócio ou corporativo
+│   │   ├── PlanejamentoController.php # contexto: negócio ou corporativo
 │   │   ├── CenarioController.php
 │   │   ├── PestelController.php
 │   │   ├── PorterController.php
@@ -430,8 +431,8 @@ botão de "+ novo" / "editar" abre um formulário modal** que grava via
 | # | Seção | Conteúdo | Modais |
 |---|-------|----------|--------|
 | 1 | Painel | consolidado (controladoria/direção: todos os negócios + corporativo; gestor: os seus): avanço da cascata, atrasos, envelope × comprometido | — |
-| 2 | Cadastros | negócios (sync Qlik), ciclos + ano do planejamento, horizontes e objetivos, drivers, eixos, usuários e vínculos usuário×negócio | negócio, ciclo, horizonte, driver, eixo, usuário |
-| 3 | Hub do Planejamento | checklist das etapas do método para o contexto selecionado | — |
+| 2 | Cadastros (só pela engrenagem ⚙ desde 2026-12-22) | negócios (sync Qlik), ciclos + ano do planejamento, horizontes e objetivos, drivers, eixos, usuários e vínculos usuário×negócio | negócio, ciclo, horizonte, driver, eixo, usuário |
+| 3 | ~~Hub do Planejamento~~ | removido em 2026-12-22 (pedido do cliente) | — |
 | 4 | Análise de Cenário | situação atual + tendências | item de cenário |
 | 5 | PESTEL | 6 categorias; "promover para SWOT" | fator PESTEL |
 | 6 | Porter | 5 forças; "promover para SWOT" | fator Porter |

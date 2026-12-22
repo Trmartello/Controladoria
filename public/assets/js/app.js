@@ -396,7 +396,7 @@ const App = {
 
   recarregarSecaoAtiva() {
     const secoes = {
-      painel: SecaoPainel, hub: SecaoHub, cadastros: SecaoCadastros,
+      painel: SecaoPainel, cadastros: SecaoCadastros,
       coleta: SecaoColeta,
       cenario: SecaoCenario, pestel: SecaoPestel, porter: SecaoPorter,
       swot: SecaoSwot, gut: SecaoGut, impacto: SecaoImpacto, cruzamentos: SecaoCruzamentos,

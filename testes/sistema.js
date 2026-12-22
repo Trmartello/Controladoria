@@ -73,7 +73,6 @@ async function fecharModal(page) {
 // shell, vazio, desde o começo.
 const SECOES = [
   { id: 'painel', nome: 'Painel', prova: '#secao-painel table, #secao-painel .card, #secao-painel .alert' },
-  { id: 'hub', nome: 'Hub do Planejamento', prova: '#secao-hub .card, #secao-hub .alert' },
   { id: 'cadastros', nome: 'Cadastros', prova: '#secao-cadastros .nav-tabs' },
   { id: 'coleta', nome: 'Coleta e Tempestade', prova: '#secao-coleta h1, #secao-coleta .card' },
   { id: 'cenario', nome: 'Análise de Cenário', prova: '#secao-cenario h1' },
@@ -10779,11 +10778,24 @@ async function provasMenuRecolhido(page, largura) {
   // fora do menu) e 2026-11-05, quando entrou a Projeção de Resultados — a
   // conta é de tela perdida sem querer, e a que sai por decisão sai nomeada,
   // aqui e na prova dedicada a ela. 19 desde 2026-12-03 (Distribuição regional, provisória); 20 desde 2026-12-21
-  // (Acompanhamento do plano).
-  const FORA_DO_MENU = ['impacto'];
+  // (Acompanhamento do plano). 18 desde 2026-12-22: o Hub do Planejamento saiu do sistema e os Cadastros saíram
+  // do menu lateral (ficam só na engrenagem ⚙ da topbar e do cabeçalho do menu) — pedido do cliente.
+  const FORA_DO_MENU = ['impacto', 'hub', 'cadastros'];
   t(`[${largura}] nenhuma seção se perdeu no reagrupamento`,
-    arranjo.secoes.length === 20 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
+    arranjo.secoes.length === 18 && !arranjo.secoes.some((s) => FORA_DO_MENU.includes(s)),
     JSON.stringify(arranjo.secoes));
+  // O pedido de 2026-12-22: abaixo do Painel não há mais nada solto — o Hub sumiu do sistema inteiro (sem tela,
+  // sem script, sem o checklist no /api/contexto) e os Cadastros seguem alcançáveis pela engrenagem.
+  const semHub = await page.evaluate(async () => ({
+    soltos: [...document.querySelectorAll('#nav-secoes > li > a.nav-link')].map((a) => a.dataset.secao),
+    tela: !!document.getElementById('secao-hub'), objeto: typeof window.SecaoHub,
+    engrenagem: !!document.getElementById('btn-cadastros') && !!document.getElementById('link-trocar-ciclo'),
+    contexto: App.contextoParams() ? Object.keys(await App.api(`/api/contexto?${App.contextoParams()}`)).join(',') : 'sem contexto',
+  }));
+  t(`[${largura}] abaixo do Painel não há Hub nem Cadastros no menu; a engrenagem fica`,
+    semHub.soltos.join('|') === 'painel' && !semHub.tela && semHub.objeto === 'undefined' && semHub.engrenagem,
+    JSON.stringify(semHub));
+  t(`[${largura}] o /api/contexto não devolve mais o checklist do Hub`, semHub.contexto === 'planejamento', semHub.contexto);
 
   // Navegar para uma tela de tópico fechado abre o tópico — pelo caminho que
   // o resto do sistema usa (App.mostrarSecao), não só pelo clique no menu.
@@ -12771,16 +12783,41 @@ async function provasAcompanhamento(page) {
     t(`${l} a frente vem como "projeto › frente", com o status do projeto (Atrasado)`,
       b && /Projeto de prova \(acompanhamento\) › Frente de prova/.test(b.frente) && /Atrasado/.test(b.frente), b?.frente);
 
-    // 3. A pauta
-    const pauta = await page.evaluate(() => [...document.querySelectorAll('.acp-pauta [data-acp-ponto]')]
-      .map((p) => `${p.dataset.acpPonto}|${p.textContent.replace(/\s+/g, ' ')}`));
-    const tem = (cor, re) => pauta.some((p) => p.startsWith(cor + '|') && re.test(p));
-    t(`${l} pauta: o projeto com ação atrasada, em vermelho`, tem('vermelho', /Projeto de prova \(acompanhamento\).*ação atrasada/), pauta.join(' ¦ ').slice(0, 300));
-    t(`${l} pauta: o indicador abaixo da meta, em vermelho`, tem('vermelho', /KPI de prova \(acompanhamento\) abaixo.*Abaixo da meta/));
-    t(`${l} pauta: a ação sem responsável, em âmbar`, tem('ambar', /Projeto de prova \(acompanhamento\).*sem responsável/));
-    const ordem = pauta.map((p) => p.split('|')[0]);
-    t(`${l} pauta em ordem: vermelhos, depois âmbar, depois cinza`,
-      ordem.join(',') === [...ordem].sort((x, y) => ['vermelho', 'ambar', 'cinza'].indexOf(x) - ['vermelho', 'ambar', 'cinza'].indexOf(y)).join(','));
+    // 3. A pauta de atenção nas linhas (cliente, 2026-12-22: "como se fosse mais um item da tabela central") —
+    // cada ponto na coluna da linha a que se refere; o que não tem linha vai para a faixa no topo.
+    const pauta = await page.evaluate((m) => {
+      const celula = (sel) => {
+        const c = document.querySelector(`[data-acp-escolha="${m.esc}"] ${sel} > .acp-atencao`);
+        return c ? { pontos: [...c.querySelectorAll('[data-acp-ponto]')].map((p) => `${p.dataset.acpPonto}|${p.textContent.trim()}`),
+          texto: c.textContent.replace(/\s+/g, ' ').trim(), ultima: c === c.parentElement.lastElementChild } : null;
+      };
+      const g = document.querySelector('.acp-centro > [data-acp-gerais]');
+      const cab = document.querySelector(`[data-acp-escolha="${m.esc}"] .acp-sub-ind`);
+      return { i1: celula(`[data-acp-indicador="${m.i1}"]`), i2: celula(`[data-acp-indicador="${m.i2}"]`),
+        fr: celula(`[data-acp-frente="${m.fr}"]`), cabecalho: cab ? cab.textContent.replace(/\s+/g, ' ') : '',
+        aside: !!document.querySelector('.acp-pauta'),
+        gerais: g ? { primeiro: g === g.parentElement.firstElementChild, resumo: g.querySelector('.acp-gerais-cab').textContent.replace(/\s+/g, ' '),
+          cores: [...g.querySelectorAll('[data-acp-ponto]')].map((p) => p.dataset.acpPonto),
+          linhas: document.querySelectorAll('.acp-centro .acp-atencao [data-acp-ponto]').length } : null };
+    }, massa);
+    t(`${l} pauta: o indicador abaixo da meta traz o ponto vermelho na última coluna da linha dele`,
+      pauta.i1 && pauta.i1.ultima && pauta.i1.pontos.join() === 'vermelho|Abaixo da meta' && /Abrir em Metas/.test(pauta.i1.texto), JSON.stringify(pauta.i1));
+    t(`${l} pauta: o indicador na meta não tem ponto — a coluna mostra só o selo "Na meta"`,
+      pauta.i2 && pauta.i2.pontos.length === 0 && /Na meta/.test(pauta.i2.texto), JSON.stringify(pauta.i2));
+    t(`${l} pauta: a frente traz a ação atrasada (vermelho) antes da ação sem responsável (âmbar), com o link ao Plano de ação`,
+      pauta.fr && pauta.fr.ultima && pauta.fr.pontos.length === 2 && /^vermelho\|1 ação atrasada · \d+ dias?$/.test(pauta.fr.pontos[0])
+        && pauta.fr.pontos[1] === 'ambar|1 ação sem responsável' && /Abrir em Plano de ação/.test(pauta.fr.texto), JSON.stringify(pauta.fr));
+    t(`${l} pauta: o cabeçalho das linhas nomeia a coluna "Pauta de atenção"`, /Pauta de atenção/.test(pauta.cabecalho), pauta.cabecalho);
+    t(`${l} pauta: não existe mais a coluna da direita`, !pauta.aside);
+    const ORDEM = ['vermelho', 'ambar', 'cinza'];
+    t(`${l} pauta: os pontos gerais ficam numa faixa no topo do centro, em ordem (vermelho, âmbar, cinza)`,
+      pauta.gerais && pauta.gerais.primeiro
+        && pauta.gerais.cores.join() === [...pauta.gerais.cores].sort((x, y) => ORDEM.indexOf(x) - ORDEM.indexOf(y)).join(),
+      JSON.stringify(pauta.gerais));
+    t(`${l} pauta: o resumo da faixa conta os pontos que estão nas linhas`,
+      pauta.gerais && pauta.gerais.linhas >= 3
+        && new RegExp(`^Pauta de atenção\\s*${pauta.gerais.linhas} pontos estão nas linhas abaixo`).test(pauta.gerais.resumo.trim()),
+      pauta.gerais?.resumo);
 
     // 4. A árvore filtra a tela e a pauta
     await page.click(`.acp-arvore [data-acp-filtro="raia"][data-acp-chave="${massa.eixo}"]`);
@@ -12795,22 +12832,44 @@ async function provasAcompanhamento(page) {
     await page.click('.acp-arvore [data-acp-filtro="plano"]');
 
     // 5. "Abrir em Metas" leva à tela de Metas
-    await page.click('.acp-pauta [data-acp-ponto="vermelho"] [data-ir="metas"]');
+    await page.click(`[data-acp-indicador="${massa.i1}"] .acp-atencao [data-ir="metas"]`);
     await esperar(page, "!document.querySelector('#secao-metas').classList.contains('d-none')", 15000);
     t(`${l} "Abrir em Metas" leva à tela de Metas`, true);
 
-    // 6. Celular: sem rolagem lateral, a pauta antes dos eixos, sem a árvore
+    // 6. Celular: sem rolagem lateral, os pontos gerais antes dos eixos, sem a árvore; na linha, a pauta desce
+    // para baixo do nome, na largura inteira (a regra antiga `.acp-fr > :last-child` a puxava para o lado do nome).
     await page.setViewportSize({ width: 390, height: 844 });
     await abrir();
-    const cel = await page.evaluate(() => {
-      const pauta = document.querySelector('.acp-pauta').getBoundingClientRect().top;
+    const cel = await page.evaluate((m) => {
+      const gerais = document.querySelector('[data-acp-gerais]').getBoundingClientRect().top;
       const bloco = document.querySelector('.acp-centro .acp-bloco');
+      const fr = document.querySelector(`[data-acp-frente="${m.fr}"]`);
+      const nome = fr.firstElementChild.getBoundingClientRect();
+      const at = fr.querySelector('.acp-atencao').getBoundingClientRect();
       return { larg: document.documentElement.scrollWidth, janela: window.innerWidth,
-        pautaPrimeiro: !bloco || pauta < bloco.getBoundingClientRect().top,
-        arvore: getComputedStyle(document.querySelector('.acp-arvore')).display };
-    });
-    t(`${l} [celular] sem rolagem lateral, a pauta antes dos eixos e sem a árvore`,
-      cel.larg <= cel.janela && cel.pautaPrimeiro && cel.arvore === 'none', JSON.stringify(cel));
+        geraisPrimeiro: !bloco || gerais < bloco.getBoundingClientRect().top,
+        arvore: getComputedStyle(document.querySelector('.acp-arvore')).display,
+        pautaEmbaixo: at.top >= nome.bottom - 1, pautaLarga: at.width >= fr.getBoundingClientRect().width * 0.8 };
+    }, massa);
+    t(`${l} [celular] sem rolagem lateral, os pontos gerais antes dos eixos e sem a árvore`,
+      cel.larg <= cel.janela && cel.geraisPrimeiro && cel.arvore === 'none', JSON.stringify(cel));
+    t(`${l} [celular] na linha da frente, a pauta fica embaixo do nome, na largura inteira`,
+      cel.pautaEmbaixo && cel.pautaLarga, JSON.stringify(cel));
+
+    // 7. Tópicos (cliente, 2026-12-22): texto de escolha escrito com "- " vira lista; texto corrido segue texto.
+    const top = await page.evaluate(() => ({
+      lista: Modal.topicos('- Ampliar a fotovoltaica\n- Reduzir o custo da ração'),
+      corrida: Modal.topicos('Programa de eficiência de ração - com energia própria'),
+      escapa: Modal.topicos('- a <b>\n- c & d'),
+      umaLinha: Modal.topicos('- Primeiro tópico - Segundo tópico'),
+    }));
+    t(`${l} tópicos: duas linhas com "- " viram uma lista de dois itens`,
+      /^<ul class="lista-topicos"><li>Ampliar a fotovoltaica<\/li><li>Reduzir o custo da ração<\/li><\/ul>$/.test(top.lista), top.lista);
+    t(`${l} tópicos: um travessão no meio do texto corrido não quebra o texto`,
+      top.corrida === 'Programa de eficiência de ração - com energia própria', top.corrida);
+    t(`${l} tópicos: o texto do item continua escapado`, top.escapa.includes('&lt;b&gt;') && top.escapa.includes('c &amp; d'), top.escapa);
+    t(`${l} tópicos: colado numa linha só, começando por "- ", também vira lista`,
+      (top.umaLinha.match(/<li>/g) || []).length === 2, top.umaLinha);
   } finally {
     if (tamanho) await page.setViewportSize(tamanho);
     if (massa && !massa.semCascata) {

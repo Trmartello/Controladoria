@@ -124,7 +124,7 @@ const SecaoCascata = {
     const cartao = (it) => `
       <div class="card mb-2"><div class="card-body py-2 px-3">
         <div class="fw-bold small">${Modal.esc(it.driver)} · ${Modal.esc(it.rotulo)}</div>
-        <div class="small texto-fator texto-celula mt-1">${Modal.esc(it.registro.escolha)}</div>
+        <div class="small texto-fator texto-celula mt-1">${Modal.topicos(it.registro.escolha)}</div>
         ${this.notasEscolha(it.registro).map((n) =>
           `<div class="small text-muted texto-fator mt-1">${Modal.esc(n)}</div>`).join('')}
       </div></div>`;
@@ -273,9 +273,9 @@ const SecaoCascata = {
 
         const celulaEscolha = `<td rowspan="${altura}" class="align-middle celula-escolha">
           <div class="fw-bold small text-uppercase text-muted">${Modal.esc(x.driver)}</div>
-          <div class="small texto-celula">${Modal.esc(x.escolha.escolha)}</div>
+          <div class="small texto-celula">${Modal.topicos(x.escolha.escolha)}</div>
           ${x.escolha.renuncia ? `<div class="small text-muted texto-celula mt-1">
-            <strong>Renúncia:</strong> ${Modal.esc(x.escolha.renuncia)}</div>` : ''}</td>`;
+            <strong>Renúncia:</strong> ${Modal.topicos(x.escolha.renuncia)}</div>` : ''}</td>`;
 
         const celulaAcoes = `<td rowspan="${altura}" class="align-middle">${x.acoes.length
           ? x.acoes.map((p) => {
@@ -474,7 +474,7 @@ const SecaoCascata = {
           .map((e) => `cascata_escolha:${e.id}`).join(' ');
         return `<td class="celula-cascata ${ativa ? 'ativa' : ''}" data-driver="${d.id}" data-horizonte="${h.id}"
           data-cadeado="${cadeados}">
-          <div class="small texto-celula">${sintese ? Modal.esc(sintese.escolha) : '<span class="text-muted">— definir síntese —</span>'}</div>
+          <div class="small texto-celula">${sintese ? Modal.topicos(sintese.escolha) : '<span class="text-muted">— definir síntese —</span>'}</div>
           <span class="badge ${aberturas === eixos.length ? 'text-bg-success' : 'text-bg-light border'} mt-1">${aberturas}/${eixos.length} eixos</span>
         </td>`;
       }).join('');
@@ -702,8 +702,8 @@ const SecaoCascata = {
         <div class="d-flex justify-content-between gap-2">
           <div>
             <div class="fw-bold small text-uppercase">${Modal.esc(rotulo)}</div>
-            <div class="small mt-1 texto-celula">${registro ? Modal.esc(registro.escolha) : '<span class="text-muted">Não definida.</span>'}</div>
-            ${registro?.renuncia ? `<div class="small text-muted mt-1 texto-celula"><strong>Renúncia:</strong> ${Modal.esc(registro.renuncia)}</div>` : ''}
+            <div class="small mt-1 texto-celula">${registro ? Modal.topicos(registro.escolha) : '<span class="text-muted">Não definida.</span>'}</div>
+            ${registro?.renuncia ? `<div class="small text-muted mt-1 texto-celula"><strong>Renúncia:</strong> ${Modal.topicos(registro.renuncia)}</div>` : ''}
             ${fatores ? `<div class="mt-1 d-flex gap-1 flex-wrap">${fatores}</div>` : ''}
           </div>
           ${App.podeEditar() ? `<div class="d-flex gap-1 flex-shrink-0 align-items-start">

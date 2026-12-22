@@ -106,8 +106,6 @@
       -->
       <ul class="nav nav-pills flex-column gap-1" id="nav-secoes">
         <li><a class="nav-link" href="#painel" data-secao="painel">Painel</a></li>
-        <li><a class="nav-link" href="#hub" data-secao="hub">Hub do Planejamento</a></li>
-        <li><a class="nav-link" href="#cadastros" data-secao="cadastros">Cadastros</a></li>
 
         <li class="grupo-menu" data-grupo="diagnostico">
           <button type="button" class="cabecalho-grupo" aria-expanded="false"
@@ -216,7 +214,6 @@
     <!-- Conteúdo -->
     <main class="conteudo flex-grow-1 p-4">
       <section id="secao-painel" class="secao d-none"></section>
-      <section id="secao-hub" class="secao d-none"></section>
       <section id="secao-cadastros" class="secao d-none"></section>
       <section id="secao-coleta" class="secao d-none"></section>
       <section id="secao-cenario" class="secao d-none"></section>
@@ -318,7 +315,6 @@
   <script src="<?= versao_asset('/assets/js/vivo.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/cadeado.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/painel.js') ?>"></script>
-  <script src="<?= versao_asset('/assets/js/secoes/hub.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/cadastros.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/diagnostico.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/impacto.js') ?>"></script>
