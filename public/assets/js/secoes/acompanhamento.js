@@ -49,6 +49,7 @@ const SecaoAcompanhamento = {
     this.dados = await App.api(`/api/acompanhamento?planejamento_id=${plan.id}${h}`);
     this.horizonteId = this.dados.horizonte_id;
     this.preparar();
+    this.recolhidos = new Set(this.raias.map((r) => r.chave));
     this.pintar();
   },
 
@@ -322,9 +323,10 @@ const SecaoAcompanhamento = {
         <div class="p">${a.atrasadas ? `maior atraso: ${a.maior_atraso} ${a.maior_atraso === 1 ? 'dia' : 'dias'}` : 'nenhuma ação atrasada'}</div></div>`;
   },
 
-  /** Estado recolhido de cada eixo, por quem usa (só conveniência da tela: nada vai ao servidor). */
-  recolhidos: (() => { try { return new Set(JSON.parse(localStorage.getItem('acp.recolhidos') || '[]')); } catch (e) { return new Set(); } })(),
-  guardarRecolhidos() { try { localStorage.setItem('acp.recolhidos', JSON.stringify([...this.recolhidos])); } catch (e) { /* sem storage */ } },
+  /** Eixos recolhidos. Toda abertura da tela (e troca de negócio ou de horizonte) recolhe todos — cliente,
+   *  2026-12-22: "sempre que trocar de negócio ou abrir deve recolher todos os expanders". Dentro da tela o estado
+   *  vale até a próxima abertura; não fica guardado no navegador. */
+  recolhidos: new Set(),
 
   /** Acima dos eixos: expandir/recolher todos e, com filtro numa escolha, a volta ao plano completo. */
   barraEixos() {
@@ -440,7 +442,6 @@ const SecaoAcompanhamento = {
     el.querySelectorAll('[data-acp-expandir]').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.acpExpandir;
       if (this.recolhidos.has(k)) this.recolhidos.delete(k); else this.recolhidos.add(k);
-      this.guardarRecolhidos();
       const sec = b.closest('.acp-bloco');
       const fechado = this.recolhidos.has(k);
       sec.classList.toggle('acp-fechado', fechado);
@@ -450,7 +451,6 @@ const SecaoAcompanhamento = {
     el.querySelectorAll('[data-acp-todos]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.acpTodos === 'fechar') this.raias.forEach((r) => this.recolhidos.add(r.chave));
       else this.recolhidos.clear();
-      this.guardarRecolhidos();
       this.pintar();
     }));
     el.querySelectorAll('[data-acp-filtro]').forEach((b) => b.addEventListener('click', () => {
@@ -458,6 +458,10 @@ const SecaoAcompanhamento = {
       this.filtro = t === 'plano' ? { tipo: 'plano' }
         : t === 'raia' ? { tipo: 'raia', chave: b.dataset.acpChave }
           : { tipo: 'escolha', id: Number(b.dataset.acpId) };
+      // Quem clicou num eixo ou numa escolha quer ver o conteúdo: o eixo dela abre.
+      const raia = this.filtro.tipo === 'raia' ? this.filtro.chave
+        : this.filtro.tipo === 'escolha' ? this.raias.find((r) => r.escolhas.some((e) => e.id === this.filtro.id))?.chave : null;
+      if (raia) this.recolhidos.delete(raia);
       this.pintar();
     }));
     el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', (ev) => {
