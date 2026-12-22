@@ -5366,20 +5366,30 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .acp-cartao .p { font-size: .76rem; color: #6c757d; }
 .acp-cartao.alerta { border-color: #f1c4c0; }
 .acp-cartao.alerta .n { color: var(--acp-rs); }
-.acp-grade { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: .9rem; align-items: start; }
-.acp-arvore { background: var(--verde-escuro); color: #dfeee6; border-radius: 8px; padding: .75rem;
-  position: sticky; top: calc(var(--topo-app) + .75rem); font-size: .8rem; }
-.acp-arv-t { color: #fff; font-weight: 700; }
-.acp-arv-s { color: #9fc4b1; font-size: .72rem; margin-bottom: .5rem; }
-.acp-no { display: flex; width: 100%; justify-content: space-between; gap: .4rem; text-align: left; background: transparent;
-  border: 0; border-left: 3px solid transparent; color: inherit; padding: .3rem .4rem; border-radius: 5px; }
-.acp-no:hover { background: rgba(255, 255, 255, .08); }
-.acp-no.on { background: rgba(255, 255, 255, .14); color: #fff; font-weight: 700; border-left-color: #7fd1a4; }
-.acp-n { white-space: nowrap; }
-.acp-arv-rod { margin-top: .7rem; border-top: 1px solid rgba(255, 255, 255, .15); padding-top: .5rem; font-size: .7rem; color: #9fc4b1; }
+/* Uma coluna desde 2026-12-22: a árvore verde saiu (a contagem foi para o título de cada eixo). */
+.acp-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; align-items: start; }
 .acp-bloco { background: #fff; border: 1px solid var(--acp-bd); border-radius: 8px; margin-bottom: .9rem; padding-bottom: .4rem; }
 .acp-bloco-cab { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; padding: .6rem .9rem;
   border-bottom: 1px solid #eef0ef; }
+/* O título do eixo fica fixo abaixo da topbar enquanto se rola o eixo, e o do eixo seguinte toma o lugar quando
+   ele chega (cliente, 2026-12-22). O sticky vive dentro do .acp-bloco: quando o bloco acaba, o título sai com ele. */
+.acp-bloco > .acp-bloco-cab { position: sticky; top: var(--topo-app); z-index: 5; background: #fff; border-radius: 8px 8px 0 0;
+  box-shadow: 0 1px 0 #eef0ef; }
+/* Sem a árvore (cliente, 2026-12-22): o título do eixo é um botão que recolhe/expande, com a contagem à esquerda. */
+button.acp-bloco-cab { width: 100%; border: 0; border-bottom: 1px solid #eef0ef; text-align: left; cursor: pointer; align-items: center; }
+button.acp-bloco-cab:hover { background: #f6fbf8; }
+.acp-fechado > .acp-bloco-cab { border-bottom: 0; border-radius: 8px; }
+.acp-fechado > .acp-bloco-corpo { display: none; }
+.acp-bloco.acp-fechado { padding-bottom: 0; }
+.acp-cab-esq { display: inline-flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+.acp-chev { color: var(--verde-coperdia); font-size: .9rem; width: 1rem; }
+.acp-meta-eixo { font-weight: 800; font-size: .82rem; border-radius: 999px; padding: .1rem .6rem; }
+.acp-meta-eixo small { font-weight: 600; font-size: .72rem; }
+.acp-meta-eixo.acp-verde { background: #e6f4ec; color: #17693c; }
+.acp-meta-eixo.acp-ambar { background: #fff4d6; color: #7a5a12; }
+.acp-meta-eixo.acp-vermelho { background: #fbe5e3; color: #8c1d16; }
+.acp-meta-eixo.acp-cinza { background: #eef0ef; color: #495057; }
+.acp-barra-eixos { display: flex; justify-content: space-between; align-items: center; margin: -.3rem 0 .5rem; font-size: .8rem; }
 .acp-bloco-cab h3 { font-size: 1rem; font-weight: 700; margin: 0; }
 .acp-escolha { margin: .6rem .9rem .2rem; }
 .acp-esc-cab { border: 1.5px solid var(--verde-coperdia); border-radius: 8px; padding: .6rem .75rem; background: #f6fbf8;
@@ -5432,14 +5442,9 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 .acp-vermelho > i { background: var(--acp-rs); } .acp-ponto.acp-vermelho .b { color: #8c1d16; }
 .acp-ambar > i { background: var(--acp-at); } .acp-ponto.acp-ambar .b { color: #7c5410; }
 .acp-cinza > i { background: #adb5bd; } .acp-ponto.acp-cinza .b { color: #495057; }
-@media (max-width: 1199.98px) {
-  .acp-grade { grid-template-columns: 220px minmax(0, 1fr); }
-}
 @media (max-width: 767.98px) {
   .acp-cartoes { grid-template-columns: 1fr 1fr; gap: .5rem; }
   .acp-cartao .n { font-size: 1.25rem; }
-  .acp-grade { grid-template-columns: minmax(0, 1fr); }
-  .acp-arvore { display: none; }
   .acp-controles { margin-left: 0; }
   .acp-esc-cab { flex-direction: column; gap: .5rem; }
   /* No celular a linha vira duas: nome e % (ou selo) em cima; real × meta e
@@ -5454,9 +5459,10 @@ body.diagnostico-leitura #secao-cenario .expansor-anexos summary { font-size: .9
 }
 @media print {
   /* No papel, uma coluna: os pontos gerais no topo (roteiro da reunião), depois os eixos com a pauta nas linhas. */
-  .acp-grade { grid-template-columns: minmax(0, 1fr); }
-  .acp-arvore { display: none; }
   .acp-bloco, .acp-escolha { break-inside: avoid-page; }
+  .acp-bloco > .acp-bloco-cab { position: static; box-shadow: none; }
+  .acp-fechado > .acp-bloco-corpo { display: block; }
+  .acp-chev { display: none; }
   .acp-link[data-ir] { display: none; }
 }
 
@@ -5470,7 +5476,7 @@ strong + .lista-topicos { margin-top: .1rem; }
 /* Pauta de atenção alinhada às linhas (cliente, 2026-12-22): a última coluna de cada indicador e de
    cada frente é o ponto dela; o que não tem linha fica nos "pontos gerais", no topo do centro. */
 .acp-sub-ind, .acp-sub-fr { display: flex; justify-content: space-between; padding-right: .6rem; }
-.acp-sub-ind span:last-child, .acp-sub-fr span:last-child { width: 14rem; text-align: left; }
+.acp-sub-ind > span + span, .acp-sub-fr > span + span { width: 14rem; text-align: left; }
 .acp-atencao { font-size: .76rem; border-left: 1px dashed #dfe3e1; padding-left: .6rem; min-height: 1.4rem; }
 .acp-atencao-ok { color: #6c757d; display: flex; align-items: center; }
 .acp-ponto-linha { display: flex; align-items: center; gap: .35rem; font-weight: 600; }
@@ -5484,5 +5490,6 @@ strong + .lista-topicos { margin-top: .1rem; }
 @media (max-width: 767.98px) {
   .acp-ind, .acp-fr { grid-template-columns: minmax(0, 1fr) auto; }
   .acp-atencao { grid-column: 1 / -1; order: 5; border-left: 0; border-top: 1px dashed #dfe3e1; padding: .3rem 0 0; }
-  .acp-sub-ind span:last-child, .acp-sub-fr span:last-child { display: none; }
+  .acp-sub-ind > span + span, .acp-sub-fr > span + span { display: none; }
+  button.acp-bloco-cab > .text-muted { display: none; } /* no celular o título fixo fica numa linha só */
 }

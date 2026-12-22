@@ -12819,17 +12819,61 @@ async function provasAcompanhamento(page) {
         && new RegExp(`^Pauta de atenção\\s*${pauta.gerais.linhas} pontos estão nas linhas abaixo`).test(pauta.gerais.resumo.trim()),
       pauta.gerais?.resumo);
 
-    // 4. A árvore filtra a tela e a pauta
-    await page.click(`.acp-arvore [data-acp-filtro="raia"][data-acp-chave="${massa.eixo}"]`);
-    await esperar(page, `!!document.querySelector('.acp-arvore [data-acp-chave="${massa.eixo}"].on')`, 10000);
-    const raia = await page.evaluate((m) => ({ blocos: [...document.querySelectorAll('.acp-centro [data-acp-raia]')].map((x) => x.dataset.acpRaia),
-      escolha: !!document.querySelector(`[data-acp-escolha="${m.esc}"]`) }), massa);
-    t(`${l} clicar no eixo deixa só o bloco dele`, raia.blocos.length === 1 && raia.blocos[0] === massa.eixo && raia.escolha, raia.blocos.join(','));
-    // Cliente, 2026-12-22: "o eixo ao clicar não precisa abrir o Aonde Jogar" — a árvore tem só os eixos.
-    const arv = await page.evaluate(() => ({ escolhas: document.querySelectorAll('.acp-arvore [data-acp-filtro="escolha"]').length,
-      setas: /[▸▾]/.test(document.querySelector('.acp-arvore').textContent) }));
-    t(`${l} clicar no eixo filtra sem abrir as escolhas dele na árvore`, arv.escolhas === 0 && !arv.setas, JSON.stringify(arv));
-    await page.click('.acp-arvore [data-acp-filtro="plano"]');
+    // 4. Os eixos (cliente, 2026-12-22, prévia aprovada): sem a árvore verde; o título do eixo traz a contagem e
+    // recolhe/expande; o estado fica no navegador; "Recolher todos"/"Expandir todos"; o título fica fixo ao rolar.
+    const cab = (sel) => page.evaluate(([chave, q]) => {
+      const b = document.querySelector(`.acp-bloco[data-acp-raia="${chave}"]`);
+      return q === 'estado' ? { fechado: b.classList.contains('acp-fechado'), aria: b.querySelector('[data-acp-expandir]').getAttribute('aria-expanded'),
+        corpo: getComputedStyle(b.querySelector('.acp-bloco-corpo')).display, guardado: localStorage.getItem('acp.recolhidos') || '' } : null;
+    }, [massa.eixo, sel]);
+    const eixo = await page.evaluate((m) => {
+      const b = document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"]`);
+      const c = b.querySelector('[data-acp-meta-eixo]');
+      return { arvore: !!document.querySelector('.acp-arvore'), meta: c ? c.textContent.replace(/\s+/g, ' ').trim() : '', cor: c ? c.className : '',
+        esquerda: c ? c.closest('.acp-cab-esq') !== null : false };
+    }, massa);
+    t(`${l} eixos: a coluna verde saiu`, !eixo.arvore);
+    t(`${l} eixos: o título traz à esquerda a contagem "1/2 indicadores na meta", em âmbar (parte na meta)`,
+      eixo.esquerda && /^1\/2 indicadores na meta$/.test(eixo.meta) && /acp-ambar/.test(eixo.cor), JSON.stringify(eixo));
+    await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
+    const fechou = await cab('estado');
+    t(`${l} eixos: clicar no título recolhe o eixo e guarda no navegador`,
+      fechou.fechado && fechou.aria === 'false' && fechou.corpo === 'none' && fechou.guardado.includes(massa.eixo), JSON.stringify(fechou));
+    await abrir();
+    const depois = await cab('estado');
+    t(`${l} eixos: reabrir a tela mantém o eixo recolhido`, depois.fechado, JSON.stringify(depois));
+    await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
+    const abriu = await cab('estado');
+    t(`${l} eixos: clicar de novo expande`, !abriu.fechado && abriu.aria === 'true' && abriu.corpo !== 'none', JSON.stringify(abriu));
+    await page.click('[data-acp-todos="fechar"]');
+    const todos = await page.evaluate(() => [...document.querySelectorAll('.acp-bloco[data-acp-raia]')].map((b) => b.classList.contains('acp-fechado')));
+    t(`${l} eixos: "Recolher todos" recolhe todos`, todos.length > 0 && todos.every(Boolean), JSON.stringify(todos));
+    await page.click('[data-acp-todos="abrir"]');
+    const nenhum = await page.evaluate(() => [...document.querySelectorAll('.acp-bloco[data-acp-raia]')].some((b) => b.classList.contains('acp-fechado')));
+    t(`${l} eixos: "Expandir todos" abre todos`, !nenhum);
+    const fixo = await page.evaluate((m) => {
+      const b = document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"]`);
+      const topo = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topo-app')) || 52;
+      // Com pouca massa a página é curta e não rola até o meio do eixo: um espaçador provisório garante a rolagem.
+      const esp = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'height:3000px' }));
+      window.scrollTo({ top: b.getBoundingClientRect().top + window.scrollY + Math.min(200, b.offsetHeight / 2), behavior: 'instant' });
+      const c = b.querySelector('.acp-bloco-cab').getBoundingClientRect();
+      const r = { topo, cab: Math.round(c.top), dentro: b.getBoundingClientRect().bottom > c.bottom };
+      esp.remove();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return r;
+    }, massa);
+    t(`${l} eixos: ao rolar dentro do eixo, o título dele fica fixo logo abaixo da topbar`,
+      fixo.dentro && Math.abs(fixo.cab - fixo.topo) <= 2, JSON.stringify(fixo));
+    // O filtro por eixo continua nos links dos eixos vazios; a volta é "← Plano completo".
+    const vazio = await page.$('[data-acp-sem-nada] [data-acp-filtro="raia"]');
+    if (vazio) {
+      await vazio.click();
+      const volta = await page.evaluate(() => ({ blocos: document.querySelectorAll('.acp-centro .acp-bloco[data-acp-raia]').length,
+        volta: !!document.querySelector('.acp-barra-eixos [data-acp-filtro="plano"]') }));
+      t(`${l} eixos: o link de um eixo vazio mostra só ele, com "← Plano completo" para voltar`, volta.blocos === 1 && volta.volta, JSON.stringify(volta));
+      await page.click('.acp-barra-eixos [data-acp-filtro="plano"]');
+    }
 
     // Renúncia dentro da escolha e subtítulos com a contagem (cliente, 2026-12-22, prévia aprovada).
     const ren = await page.evaluate(async (m) => {
@@ -12863,7 +12907,7 @@ async function provasAcompanhamento(page) {
       const at = fr.querySelector('.acp-atencao').getBoundingClientRect();
       return { larg: document.documentElement.scrollWidth, janela: window.innerWidth,
         geraisPrimeiro: !bloco || gerais < bloco.getBoundingClientRect().top,
-        arvore: getComputedStyle(document.querySelector('.acp-arvore')).display,
+        arvore: document.querySelector('.acp-arvore') ? 'existe' : 'none',
         pautaEmbaixo: at.top >= nome.bottom - 1, pautaLarga: at.width >= fr.getBoundingClientRect().width * 0.8 };
     }, massa);
     t(`${l} [celular] sem rolagem lateral, os pontos gerais antes dos eixos e sem a árvore`,

@@ -2885,7 +2885,7 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   aberturas, por eixo), os **indicadores que a medem** (`indicador_cascata`) e as **frentes que a executam**
   (`iniciativa.cascata_id`, título "projeto › frente", progresso = média das ações vivas, status do projeto).
   Quatro cartões (indicadores na meta, cobertura das escolhas, projetos do plano por status, ações atrasadas
-  do plano) e a **árvore** (eixo → escolha) que filtra o centro, os dois primeiros cartões e a pauta.
+  do plano) e, até 2026-12-22, a árvore (eixo → escolha) que filtrava a tela — ver *Sem a árvore verde* abaixo.
 - **Regras que NÃO se reescrevem aqui**: meta × real, mês de corte e "atingiu" saem de
   `SecaoMetas.metaReal`, chamada com um objeto que herda de `SecaoMetas` e tem o `anoExecucao` do plano (sem
   mexer no estado da tela de Metas); % = **real ÷ meta** (cliente, 2026-11-19), "—" com meta zero ou sinal
@@ -2914,12 +2914,19 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (`Modal.topicos`, `ul.lista-topicos`) aqui e na Cascata (célula, detalhe, dossiê do eixo e Matriz de
   Execução). Vira lista quando o texto COMEÇA com o marcador ou tem 2+ linhas marcadas e sobram 2+ itens; um
   travessão no meio do texto corrido não quebra nada. O item continua escapado; o texto gravado não muda.
-- **Renúncia, subtítulos e árvore** (cliente, 2026-12-22, prévia aprovada): a rota devolve `renuncia` com a escolha e
+- **Renúncia e subtítulos** (cliente, 2026-12-22, prévia aprovada): a rota devolve `renuncia` com a escolha e
   a tela a pinta dentro do bloco (`[data-acp-renuncia]`, quadro rosado com filete vermelho, também em tópicos);
   "Indicadores que medem…" e "Frentes que executam…" viraram faixas verde-claras com filete, fonte maior e a
-  contagem (`.acp-sub-n`). A **árvore tem só os eixos** ("o eixo ao clicar não precisa abrir o Aonde Jogar"): o
-  clique filtra e não abre segundo nível; o filtro por uma escolha só sobra nos links das escolhas vazias (o eixo
-  dela fica marcado).
+  contagem (`.acp-sub-n`).
+- **Sem a árvore verde; eixos recolhíveis e título fixo** (cliente, 2026-12-22, prévia aprovada — substituiu no
+  mesmo dia a árvore "só com eixos"): a tela tem uma coluna. O título de cada eixo é um botão
+  (`[data-acp-expandir]`, `aria-expanded`) com ▾/▸, o nome e a contagem "X/Y indicadores na meta" à esquerda
+  (`[data-acp-meta-eixo]`: verde todos, âmbar parte, vermelho nenhum, cinza sem indicador); recolhe/expande o
+  `.acp-bloco-corpo`. "Expandir todos · Recolher todos" acima dos eixos. Os eixos nascem abertos; o recolhido de
+  cada pessoa fica no `localStorage` (`acp.recolhidos`, só conveniência). O título é `position: sticky` abaixo da
+  topbar e o do eixo seguinte toma o lugar (o sticky vive dentro do bloco). Sem a árvore, cartões e pauta mostram
+  sempre o plano inteiro; o filtro só sobra nos links de eixo/escolha vazios, com "← Plano completo" para voltar.
+  Impressão: tudo aberto, título não fixo. No celular o título fixo traz só nome e contagem.
 - **Áreas internas** não entram: o plano de área não tem cascata (a tela usa o plano do contexto — Direção ou
   negócio). Quem só tem área continua sendo levado ao Plano de ação (`recarregarSecaoAtiva`).
 - Provas: `testes/acompanhamento.php` (22; `MANTER=1` deixa o cenário para olhar a tela, `LIMPAR=1` apaga) e
