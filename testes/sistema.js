@@ -12825,11 +12825,26 @@ async function provasAcompanhamento(page) {
     const raia = await page.evaluate((m) => ({ blocos: [...document.querySelectorAll('.acp-centro [data-acp-raia]')].map((x) => x.dataset.acpRaia),
       escolha: !!document.querySelector(`[data-acp-escolha="${m.esc}"]`) }), massa);
     t(`${l} clicar no eixo deixa só o bloco dele`, raia.blocos.length === 1 && raia.blocos[0] === massa.eixo && raia.escolha, raia.blocos.join(','));
-    await page.click(`.acp-arvore [data-acp-filtro="escolha"][data-acp-id="${massa.esc}"]`);
-    const so = await page.evaluate(() => ({ escolhas: document.querySelectorAll('.acp-centro [data-acp-escolha]').length,
-      cartao: document.querySelector('[data-acp-cartao="indicadores"] .n').textContent.trim() }));
-    t(`${l} clicar na escolha deixa só ela, e o cartão conta os indicadores dela`, so.escolhas === 1 && so.cartao === '1 de 2', JSON.stringify(so));
+    // Cliente, 2026-12-22: "o eixo ao clicar não precisa abrir o Aonde Jogar" — a árvore tem só os eixos.
+    const arv = await page.evaluate(() => ({ escolhas: document.querySelectorAll('.acp-arvore [data-acp-filtro="escolha"]').length,
+      setas: /[▸▾]/.test(document.querySelector('.acp-arvore').textContent) }));
+    t(`${l} clicar no eixo filtra sem abrir as escolhas dele na árvore`, arv.escolhas === 0 && !arv.setas, JSON.stringify(arv));
     await page.click('.acp-arvore [data-acp-filtro="plano"]');
+
+    // Renúncia dentro da escolha e subtítulos com a contagem (cliente, 2026-12-22, prévia aprovada).
+    const ren = await page.evaluate(async (m) => {
+      const a = await App.api(`/api/acompanhamento?planejamento_id=${SecaoAcompanhamento.plan.id}`);
+      const blocos = [...document.querySelectorAll('.acp-centro [data-acp-escolha]')];
+      const comRen = blocos.filter((b) => (a.escolhas.find((e) => e.id === Number(b.dataset.acpEscolha))?.renuncia || '').trim());
+      const e = document.querySelector(`[data-acp-escolha="${m.esc}"]`);
+      return { campo: a.escolhas.every((x) => 'renuncia' in x), esperadas: comRen.length,
+        pintadas: blocos.filter((b) => b.querySelector('[data-acp-renuncia]')).length,
+        dentroDoCab: blocos.every((b) => !b.querySelector('[data-acp-renuncia]') || !!b.querySelector('.acp-esc-cab [data-acp-renuncia]')),
+        nInd: e.querySelector('.acp-sub-ind .acp-sub-n')?.textContent, nFr: e.querySelector('.acp-sub-fr .acp-sub-n')?.textContent };
+    }, massa);
+    t(`${l} a leitura traz a renúncia de cada escolha, e a tela a pinta dentro do bloco de toda escolha que tem renúncia`,
+      ren.campo && ren.pintadas === ren.esperadas && ren.dentroDoCab, JSON.stringify(ren));
+    t(`${l} os subtítulos mostram a contagem: 2 indicadores e 1 frente`, ren.nInd === '2' && ren.nFr === '1', JSON.stringify(ren));
 
     // 5. "Abrir em Metas" leva à tela de Metas
     await page.click(`[data-acp-indicador="${massa.i1}"] .acp-atencao [data-ir="metas"]`);

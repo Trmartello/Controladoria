@@ -330,18 +330,14 @@ const SecaoAcompanhamento = {
     const fracao = (inds) => { const c = this.contagemMeta(inds); return c.total ? `${c.na}/${c.total}` : '—'; };
     const todas = this.raias.flatMap((r) => r.escolhas);
     let html = `<div class="acp-arv-t">${this.esc(this.dados.horizontes.find((h) => h.id === this.dados.horizonte_id)?.nome || '')}</div>
-      <div class="acp-arv-s">Clique num eixo ou numa escolha para filtrar a tela e a pauta</div>`;
+      <div class="acp-arv-s">Clique num eixo para filtrar a tela e a pauta</div>`;
     html += item('Plano completo', 'data-acp-filtro="plano"', f.tipo === 'plano', fracao(this.indicadoresDe(todas)));
+    // Só os eixos (cliente, 2026-12-22: "o eixo ao clicar não precisa abrir o Aonde Jogar") — o clique filtra, não
+    // abre um segundo nível com as escolhas. O eixo fica marcado também quando o filtro é uma escolha dele.
     for (const r of this.raias) {
-      const aberto = f.tipo !== 'plano' && (f.chave === r.chave || r.escolhas.some((e) => e.id === f.id));
-      html += item(`${aberto ? '▾' : '▸'} ${r.nome}`, `data-acp-filtro="raia" data-acp-chave="${r.chave}"`,
-        f.tipo === 'raia' && f.chave === r.chave, fracao(this.indicadoresDe(r.escolhas)));
-      if (aberto) {
-        for (const e of r.escolhas) {
-          html += item(e.driver, `data-acp-filtro="escolha" data-acp-id="${e.id}"`, f.tipo === 'escolha' && f.id === e.id,
-            fracao(e.inds), 'n2');
-        }
-      }
+      html += item(r.nome, `data-acp-filtro="raia" data-acp-chave="${r.chave}"`,
+        (f.tipo === 'raia' && f.chave === r.chave) || (f.tipo === 'escolha' && r.escolhas.some((e) => e.id === f.id)),
+        fracao(this.indicadoresDe(r.escolhas)));
     }
     return `${html}<div class="acp-arv-rod">Números = indicadores na meta / indicadores (${this.esc(this.janela().curta)})</div>`;
   },
@@ -409,14 +405,15 @@ const SecaoAcompanhamento = {
     }).join('') : '<div class="acp-nada">Nenhuma frente executa esta escolha.</div>';
     return `<article class="acp-escolha" data-acp-escolha="${e.id}">
       <div class="acp-esc-cab">
-        <div><span class="acp-rot">${this.esc(e.driver)} · escolha da cascata</span><div class="tx">${Modal.topicos(e.escolha)}</div></div>
+        <div class="acp-esc-txt"><span class="acp-rot">${this.esc(e.driver)} · escolha da cascata</span><div class="tx">${Modal.topicos(e.escolha)}</div>
+          ${String(e.renuncia || '').trim() ? `<div class="acp-renuncia" data-acp-renuncia><span class="acp-rot-ren">Renúncia</span><div class="tx-ren">${Modal.topicos(e.renuncia)}</div></div>` : ''}</div>
         <div class="acp-duas">
           <div><div class="lb">Indicadores na meta</div><div class="vl">${c.total ? `${c.na} de ${c.total}` : '—'}</div></div>
           <div><div class="lb">Execução das frentes</div>${this.barra(media, alerta)}</div>
         </div>
       </div>
-      <div class="acp-sub acp-sub-ind"><span>Indicadores que medem esta escolha</span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}
-      <div class="acp-sub acp-sub-fr"><span>Frentes que executam esta escolha</span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}
+      <div class="acp-sub acp-sub-ind"><span><i class="acp-sub-ic" aria-hidden="true">◎</i>Indicadores que medem esta escolha <b class="acp-sub-n">${e.inds.length}</b></span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}
+      <div class="acp-sub acp-sub-fr"><span><i class="acp-sub-ic" aria-hidden="true">▸</i>Frentes que executam esta escolha <b class="acp-sub-n">${e.frs.length}</b></span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}
     </article>`;
   },
 

@@ -49,7 +49,7 @@ class Acompanhamento
         $eixos = Database::todos('SELECT id, nome FROM eixo WHERE ativo = 1 ORDER BY ordem, nome');
 
         $escolhas = $horizonte ? Database::todos(
-            'SELECT id, driver_id, eixo_id, escolha FROM cascata_escolha
+            'SELECT id, driver_id, eixo_id, escolha, renuncia FROM cascata_escolha
               WHERE planejamento_id = ? AND horizonte_id = ?',
             [$planId, (int)$horizonte['id']]
         ) : [];

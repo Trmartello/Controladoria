@@ -2914,6 +2914,12 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (`Modal.topicos`, `ul.lista-topicos`) aqui e na Cascata (célula, detalhe, dossiê do eixo e Matriz de
   Execução). Vira lista quando o texto COMEÇA com o marcador ou tem 2+ linhas marcadas e sobram 2+ itens; um
   travessão no meio do texto corrido não quebra nada. O item continua escapado; o texto gravado não muda.
+- **Renúncia, subtítulos e árvore** (cliente, 2026-12-22, prévia aprovada): a rota devolve `renuncia` com a escolha e
+  a tela a pinta dentro do bloco (`[data-acp-renuncia]`, quadro rosado com filete vermelho, também em tópicos);
+  "Indicadores que medem…" e "Frentes que executam…" viraram faixas verde-claras com filete, fonte maior e a
+  contagem (`.acp-sub-n`). A **árvore tem só os eixos** ("o eixo ao clicar não precisa abrir o Aonde Jogar"): o
+  clique filtra e não abre segundo nível; o filtro por uma escolha só sobra nos links das escolhas vazias (o eixo
+  dela fica marcado).
 - **Áreas internas** não entram: o plano de área não tem cascata (a tela usa o plano do contexto — Direção ou
   negócio). Quem só tem área continua sendo levado ao Plano de ação (`recarregarSecaoAtiva`).
 - Provas: `testes/acompanhamento.php` (22; `MANTER=1` deixa o cenário para olhar a tela, `LIMPAR=1` apaga) e
