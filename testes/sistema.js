@@ -12825,6 +12825,19 @@ async function provasAcompanhamento(page) {
       pauta.fr && pauta.fr.pontos[2] === 'ambar|Projeto sem indicador ligado · 2 sugestões', JSON.stringify(pauta.fr));
     t(`${l} pauta: o cabeçalho das linhas nomeia a coluna "Pauta de atenção"`, /Pauta de atenção/.test(pauta.cabecalho), pauta.cabecalho);
     t(`${l} pauta: não existe mais a coluna da direita`, !pauta.aside);
+    // Cartões redistribuídos (cliente, 2026-12-22): REAL · META · ATINGIDO lado a lado, progresso e vínculos no
+    // rodapé, e o título "Pauta de atenção" em cima da coluna da pauta.
+    const cartao = await page.evaluate((m) => {
+      const e = document.querySelector(`[data-acp-escolha="${m.esc}"]`);
+      const linha = e.querySelector(`[data-acp-indicador="${m.i1}"]`);
+      const rotulos = [...linha.querySelectorAll('.acp-nums .rt')].map((x) => x.textContent.trim());
+      const cab = e.querySelector('.acp-sub-ind > span + span').getBoundingClientRect().left;
+      const col = linha.querySelector('.acp-atencao').getBoundingClientRect().left;
+      return { rotulos, rodape: !!linha.querySelector('.acp-rodape [data-acp-prog]') && !!linha.querySelector('.acp-rodape [data-acp-movido]'),
+        desvio: Math.round(Math.abs(cab - col)) };
+    }, massa);
+    t(`${l} cartão: REAL · META · ATINGIDO lado a lado, progresso e "Movido por" no rodapé, e "Pauta de atenção" em cima da coluna dela`,
+      cartao.rotulos.join('|') === 'Real|Meta|Atingido' && cartao.rodape && cartao.desvio <= 12, JSON.stringify(cartao));
     const ORDEM = ['vermelho', 'ambar', 'cinza'];
     t(`${l} pauta: os pontos gerais ficam numa faixa no topo do centro, em ordem (vermelho, âmbar, cinza)`,
       pauta.gerais && pauta.gerais.primeiro
