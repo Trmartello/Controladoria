@@ -12885,6 +12885,21 @@ async function provasAcompanhamento(page) {
     }, massa);
     t(`${l} eixos: ao rolar dentro do eixo, o título dele fica fixo logo abaixo da topbar`,
       fixo.dentro && Math.abs(fixo.cab - fixo.topo) <= 2, JSON.stringify(fixo));
+    // E logo abaixo dele, o subtítulo do grupo que se está lendo (cliente, 2026-12-22): ao rolar dentro das frentes,
+    // "Frentes que executam esta escolha" fica fixo encostado no título do eixo.
+    const subFixo = await page.evaluate((m) => {
+      const g = document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"] [data-acp-escolha="${m.esc}"] [data-acp-grupo="fr"]`);
+      const esp = document.body.appendChild(Object.assign(document.createElement('div'), { style: 'height:3000px' }));
+      const cab = g.closest('.acp-bloco').querySelector('.acp-bloco-cab');
+      window.scrollTo({ top: g.getBoundingClientRect().top + window.scrollY - cab.offsetHeight - 52 + 25, behavior: 'instant' });
+      const r = { cab: Math.round(cab.getBoundingClientRect().bottom), sub: Math.round(g.querySelector('.acp-sub').getBoundingClientRect().top),
+        dentro: g.getBoundingClientRect().bottom > g.querySelector('.acp-sub').getBoundingClientRect().bottom };
+      esp.remove();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return r;
+    }, massa);
+    t(`${l} eixos: ao rolar dentro das frentes, o subtítulo delas fica fixo logo abaixo do título do eixo`,
+      subFixo.dentro && Math.abs(subFixo.sub - subFixo.cab) <= 2, JSON.stringify(subFixo));
     // O filtro por eixo continua nos links dos eixos vazios; a volta é "← Plano completo".
     const vazio = await page.$('[data-acp-sem-nada] [data-acp-filtro="raia"]');
     if (vazio) {

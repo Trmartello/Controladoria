@@ -2929,6 +2929,11 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   topbar e o do eixo seguinte toma o lugar (o sticky vive dentro do bloco). Sem a árvore, cartões e pauta mostram
   sempre o plano inteiro; o filtro só sobra nos links de eixo/escolha vazios, com "← Plano completo" para voltar.
   Impressão: tudo aberto, título não fixo. No celular o título fixo traz só nome e contagem.
+- **Subtítulo do grupo fixo abaixo do título do eixo** (cliente, 2026-12-22): "◎ Indicadores que medem…" e "⚑ Frentes
+  que executam…" ficam em `.acp-grupo` (`[data-acp-grupo="ind"|"fr"]`) e são `sticky` em `top: topo-app +
+  --acp-cab-h` — encostados no título fixo do eixo, cuja altura passou a ser fixa (`--acp-cab-h: 3.1rem`) para o
+  encaixe ser exato. Acabado o grupo, o subtítulo sai e o seguinte toma o lugar. Prova: o subtítulo das frentes encosta
+  no título do eixo ao rolar (com espaçador, porque a massa de prova é curta).
 - **Áreas internas** não entram: o plano de área não tem cascata (a tela usa o plano do contexto — Direção ou
   negócio). Quem só tem área continua sendo levado ao Plano de ação (`recarregarSecaoAtiva`).
 - Provas: `testes/acompanhamento.php` (22; `MANTER=1` deixa o cenário para olhar a tela, `LIMPAR=1` apaga) e

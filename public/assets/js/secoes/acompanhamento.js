@@ -415,8 +415,8 @@ const SecaoAcompanhamento = {
           <div><div class="lb">Execução das frentes</div>${this.barra(media, alerta)}</div>
         </div>
       </div>
-      <div class="acp-sub acp-sub-ind"><span><i class="acp-sub-ic" aria-hidden="true">◎</i>Indicadores que medem esta escolha <b class="acp-sub-n">${e.inds.length}</b></span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}
-      <div class="acp-sub acp-sub-fr"><span><i class="acp-sub-ic" aria-hidden="true">⚑</i>Frentes que executam esta escolha <b class="acp-sub-n">${e.frs.length}</b></span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}
+      <div class="acp-grupo" data-acp-grupo="ind"><div class="acp-sub acp-sub-ind"><span><i class="acp-sub-ic" aria-hidden="true">◎</i>Indicadores que medem esta escolha <b class="acp-sub-n">${e.inds.length}</b></span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}</div>
+      <div class="acp-grupo" data-acp-grupo="fr"><div class="acp-sub acp-sub-fr"><span><i class="acp-sub-ic" aria-hidden="true">⚑</i>Frentes que executam esta escolha <b class="acp-sub-n">${e.frs.length}</b></span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}</div>
     </article>`;
   },
 
