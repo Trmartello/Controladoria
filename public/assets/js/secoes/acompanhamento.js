@@ -483,22 +483,27 @@ const SecaoAcompanhamento = {
       const l = i.leitura;
       const [cl, rot] = SIT[l.situacao];
       const pct = l.pct === null ? '—' : `${(l.pct * 100).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`;
+      // Cartão em três zonas (cliente, 2026-12-22: "aproximando campos e descrições"): quem é o indicador, os três
+      // números lado a lado com rótulo em cima, e a pauta; o progresso e os projetos ficam num rodapé do cartão.
       return `<div class="acp-linha acp-ind" data-acp-indicador="${i.id}">
-        <div><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}</div>
-          <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''}</div>
-          ${this.linhaProgresso(i, fmt)}${this.chipsVinculo('ind', i.id)}</div>
-        <div class="acp-mr">real <b>${fmt(l.vr)}</b> · meta ${fmt(l.vm)}<div class="mt">${this.esc(janela)}</div></div>
-        <div class="acp-pct ${cl}">${pct}</div>
+        <div class="acp-ident"><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}</div>
+          <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''} · ${this.esc(janela)}</div></div>
+        <div class="acp-nums">
+          <div class="acp-num"><span class="rt">Real</span><b>${fmt(l.vr)}</b></div>
+          <div class="acp-num"><span class="rt">Meta</span><b>${fmt(l.vm)}</b></div>
+          <div class="acp-num acp-pct ${cl}"><span class="rt">Atingido</span><b>${pct}</b></div>
+        </div>
+        <div class="acp-rodape">${this.linhaProgresso(i, fmt)}${this.chipsVinculo('ind', i.id)}</div>
         ${this.celulaPauta(this.pontos.porIndicador.get(i.id) || [],
           l.situacao === 'na_meta' ? this.selo(cl, rot) : '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhum indicador mede esta escolha.</div>';
     const frs = e.frs.length ? e.frs.map((f) => {
       const [cl, rot] = this.STATUS_PROJETO[f.projeto_status] || ['acp-cinza', f.projeto_status];
       return `<div class="acp-linha acp-fr" data-acp-frente="${f.id}">
-        <div><div class="nm">${this.esc(f.projeto)} › ${this.esc(f.titulo)}</div>
-          <div class="mt">${f.responsavel ? `${this.esc(f.responsavel)} · ` : ''}${f.acoes} ${f.acoes === 1 ? 'ação' : 'ações'}</div>
-          ${this.chipsVinculo('fr', f.projeto_id)}</div>
-        ${this.barra(f.progresso, f.projeto_status === 'ATRASADO')}<div class="text-end">${this.selo(cl, rot)}</div>
+        <div class="acp-ident"><div class="nm">${this.esc(f.projeto)} › ${this.esc(f.titulo)}</div>
+          <div class="mt">${f.responsavel ? `${this.esc(f.responsavel)} · ` : ''}${f.acoes} ${f.acoes === 1 ? 'ação' : 'ações'}</div></div>
+        <div class="acp-exec">${this.barra(f.progresso, f.projeto_status === 'ATRASADO')}${this.selo(cl, rot)}</div>
+        <div class="acp-rodape">${this.chipsVinculo('fr', f.projeto_id)}</div>
         ${this.celulaPauta(this.pontos.porFrente.get(f.id) || [], '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhuma frente executa esta escolha.</div>';
     return `<article class="acp-escolha" data-acp-escolha="${e.id}">

@@ -65,7 +65,8 @@ o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco i
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #201 | 2026-12-22 | Acompanhamento, Fase 2 item 2: vínculo projeto → indicador (Editar projeto com sugestões pela escolha, Confirmar/Dispensar/ligar à mão, contribuição esperada); chips "Movido por"/"Pretende mover" e duas regras âmbar na pauta | `5fd4a1b716` | (no PR seguinte) | sim — tabela nova `projeto_indicador` (só acrescenta) |
+| #202 | 2026-12-22 | Acompanhamento: cartões redistribuídos (REAL · META · ATINGIDO lado a lado, progresso e vínculos num rodapé, colunas aproximadas e "Pauta de atenção" alinhada com a coluna dela) | `edfb3cefce` | (no PR seguinte) | — |
+| #201 | 2026-12-22 | Acompanhamento, Fase 2 item 2: vínculo projeto → indicador (Editar projeto com sugestões pela escolha, Confirmar/Dispensar/ligar à mão, contribuição esperada); chips "Movido por"/"Pretende mover" e duas regras âmbar na pauta | `5fd4a1b716` | `edfb3cefce` | sim — tabela nova `projeto_indicador` (só acrescenta) |
 | #200 | 2026-12-22 | Acompanhamento, Fase 2 item 1: valor inicial do indicador (Metas › Editar indicador) e barra "do valor inicial à meta" + "Progresso dos indicadores" na escolha | `d1f5fd755b` | `5fd4a1b716` | sim — colunas `indicador.valor_inicial` e `valor_inicial_ref` (só acrescenta, NULL) |
 | #199 | 2026-12-22 | Acompanhamento: ao rolar, o subtítulo "Indicadores que medem…" / "Frentes que executam…" fica fixo logo abaixo do título do eixo | `f31b1ea138` | `d1f5fd755b` | — |
 | #198 | 2026-12-22 | Acompanhamento: abrir a tela ou trocar de negócio (ou de horizonte) recolhe todos os eixos; o estado não fica mais guardado no navegador | `5705215ecb` | `f31b1ea138` | — |

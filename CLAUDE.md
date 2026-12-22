@@ -2964,6 +2964,13 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (frente), e duas regras âmbar na pauta — **"Nenhum projeto o move"** (só indicador FORA da meta: o que já está na
   meta não pede projeto) e **"Projeto sem indicador ligado · N sugestões"** (na frente). `porIndicador` virou lista
   (vários pontos por linha, vermelho antes do âmbar). A contribuição esperada não entra em conta nenhuma.
+- **Cartões redistribuídos (cliente, 2026-12-22, prévia aprovada: "melhore a leitura dos dados, aproximando campos e
+  descrições")**: cada linha de indicador/frente é um grid de três zonas com `grid-template-areas` — `.acp-ident` (nome;
+  unidade · sentido · janela), `.acp-nums` (REAL · META · ATINGIDO, rótulo em cima) ou `.acp-exec` (barra + status da
+  frente), e a pauta — mais `.acp-rodape` embaixo das duas primeiras ("Do valor inicial à meta" e "Movido por"/"Pretende
+  mover"). Colunas em `--acp-cols` (larguras com teto, `justify-content: start`: em tela larga o conteúdo não estica e não
+  abre vão entre nome e números); o subtítulo usa as MESMAS colunas, para "Pauta de atenção" ficar em cima da pauta. A
+  pauta continua o ÚLTIMO filho da linha (provas). Celular: tudo empilhado (id → números → rodapé → pauta).
 - **Fase 2, itens 3–4 e Fase 3 não implementados**: confiança, Bloqueado/Aguardando; aba Financeiro, carimbo e
   filtro por trimestre.
 
