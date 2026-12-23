@@ -4152,7 +4152,7 @@ async function provasMatrizExecucao(page) {
       planejamento_id: plan.id, tipo: 'META', valores: { 2027: 80 },
     });
     await App.api(`/api/indicadores/${ind.id}/valores`, {
-      planejamento_id: plan.id, tipo: 'REAL', valores: { 2027: 85 },
+      planejamento_id: plan.id, tipo: 'REAL', mes: 1, valores: { 2027: 85 },
     });
     // Um real num ano POSTERIOR, de propósito: era ele que a regra antiga
     // elegia como referência (o último lançado), e a matriz passava a falar de
@@ -11632,6 +11632,21 @@ async function provasMesAMes(page, largura) {
     await page.keyboard.press('Tab');
     await esperar(page, `!document.querySelector('${sel(tipo, mes)} input')?.classList.contains('celula-gravando')`);
   };
+  // Realizado ANUAL antigo (gravado quando o ano era um campo só) não pode aparecer no total com os doze meses em
+  // branco — o "43" que o cliente viu em Faturamento Nutrição animal (2026-12-23).
+  await page.evaluate(async (d) => {
+    await App.api(`/api/indicadores/${d.id}/valores`, { planejamento_id: 1, tipo: 'REAL', mes: 0, valores: { [d.exec]: 43 } });
+    await App.api(`/api/indicadores/${d.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 1, valores: { [d.exec]: 100 } });
+    await SecaoMetas.carregar();
+  }, { id: ind, exec });
+  await esperar(page, `!!document.querySelector('${sel('REAL', 1)} input')`, 15000);
+  const fantasma = await page.evaluate((s) => document.querySelector(s)?.textContent.trim(), sel('REAL', 0));
+  t(`${l} realizado anual antigo não aparece no total do ano sem mês lançado`, fantasma === '—', String(fantasma));
+  await page.evaluate(async (d) => {
+    await App.api(`/api/indicadores/${d.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 1, valores: { [d.exec]: null } });
+    await SecaoMetas.carregar();
+  }, { id: ind, exec });
+  await esperar(page, `!!document.querySelector('${sel('REAL', 1)} input')`, 15000);
   await lancar('REAL', 1, '10');
   await lancar('REAL', 2, '20');
   await lancar('REAL', 3, '30');
@@ -12752,7 +12767,8 @@ async function provasAcompanhamento(page) {
         const i = await App.api('/api/indicadores', { planejamento_id: plan.id, nome, unidade: 'un', sentido,
           metrica_ancora: 0, horizonte_id: '', cascatas: [String(esc.id)] });
         await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'META', valores: { [ano]: meta } });
-        await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'REAL', valores: { [ano]: real } });
+        // No MÊS: no ano em execução o realizado só vale pelos meses (cliente, 2026-12-23).
+        await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'REAL', mes: 1, valores: { [ano]: real } });
         return i.id;
       };
       const i1 = await ind('KPI de prova (acompanhamento) abaixo', 'MAIOR_MELHOR', 100, 90);
@@ -12986,12 +13002,12 @@ async function provasAcompanhamento(page) {
     t(`${l} confiança: o Acompanhamento mostra o selo, o comentário e "Confiança: em risco (jan)" na pauta`,
       confAcp.selo === 'Em risco · jan' && confAcp.com === '“Tarifa subiu (prova)”' && confAcp.pauta.includes('vermelho|Confiança: em risco (jan)'),
       JSON.stringify(confAcp));
-    // Desfaz o real de prova do mês (o indicador volta a ser lido pelo valor do ano) e a confiança declarada.
+    // Devolve o real do mês ao valor da massa (90), que as provas seguintes leem.
     await page.evaluate(() => { document.getElementById('secao-metas').innerHTML = ''; App.mostrarSecao('metas'); });
     await esperar(page, `!!document.querySelector('#secao-metas input[data-ind="${massa.i1}"][data-tipo="REAL"][data-mes="1"]')`, 20000);
     await page.evaluate(async (m) => {
       const inp = document.querySelector(`#secao-metas input[data-ind="${m.i1}"][data-tipo="REAL"][data-mes="1"]`);
-      inp.value = '';
+      inp.value = '90';
       await SecaoMetas.gravarCelula(inp);
     }, massa);
     await abrir();

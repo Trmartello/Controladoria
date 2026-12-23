@@ -172,7 +172,8 @@ try {
             Database::executar("INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, valor) VALUES (?, ?, 0, 'META', ?)", [$id, $ano, $meta]);
         }
         if ($real !== null) {
-            Database::executar("INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, valor) VALUES (?, ?, 0, 'REAL', ?)", [$id, $ano, $real]);
+            // No MÊS: no ano em execução o realizado só vale pelos meses (cliente, 2026-12-23).
+            Database::executar("INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, valor) VALUES (?, ?, 1, 'REAL', ?)", [$id, $ano, $real]);
         }
         return $id;
     };
@@ -340,6 +341,27 @@ try {
     prova('a lista de Metas traz a última confiança para o selo', $imC && ($imC['confianca']['nivel'] ?? '') === 'EM_RISCO');
     $valoresC1 = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id = ?', [$iAbaixo]);
     prova('a confiança não mexe em meta nem realizado', $valoresC0 == $valoresC1);
+
+    // ── 3d-2. Realizado anual antigo no ano em execução (cliente, 2026-12-23): "43" no total de 2027 com os
+    // doze meses em branco. O valor continua guardado, mas não aparece; o de outro ano segue valendo; a meta também.
+    $lerInd = static function (int $id) use ($admin, $planId): array {
+        [, $r] = $admin('GET', "/api/indicadores?planejamento_id={$planId}");
+        $i = array_values(array_filter($r['indicadores'], static fn ($x) => (int)$x['id'] === $id))[0];
+        return ['reais' => array_column($i['reais'], 'valor', 'ano'), 'metas' => array_column($i['metas'], 'valor', 'ano')];
+    };
+    Database::executar("INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, valor) VALUES (?, ?, 0, 'REAL', 43), (?, ?, 0, 'REAL', 14)",
+        [$iSemReal, $ano, $iSemReal, $ano + 1]);
+    $lido = $lerInd($iSemReal);
+    prova('realizado anual antigo não aparece no ano em execução sem nenhum mês lançado', !isset($lido['reais'][$ano]), json_encode($lido));
+    prova('o realizado anual dos outros anos e a meta anual do ano em execução continuam valendo',
+        (float)($lido['reais'][$ano + 1] ?? 0) === 14.0 && (float)($lido['metas'][$ano] ?? 0) === 70.0, json_encode($lido));
+    [, $dR] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    prova('o Acompanhamento também não o lê como realizado do ano', !in_array($ano, array_column($porId2($dR, $iSemReal)['reais'], 'ano'), true));
+    Database::executar("INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, valor) VALUES (?, ?, 2, 'REAL', 10)", [$iSemReal, $ano]);
+    prova('com um mês lançado, o ano é a soma dos meses (10), sem o anual antigo', (float)($lerInd($iSemReal)['reais'][$ano] ?? 0) === 10.0);
+    prova('o valor antigo continua guardado no banco (nenhum lançamento é apagado)',
+        (float)Database::um("SELECT valor FROM indicador_valor WHERE indicador_id = ? AND ano = ? AND mes = 0 AND tipo = 'REAL'", [$iSemReal, $ano])['valor'] === 43.0);
+    Database::executar("DELETE FROM indicador_valor WHERE indicador_id = ? AND tipo = 'REAL'", [$iSemReal]);
 
     // ── 3e. Impedimento do projeto (Fase 2, item 4 — cliente, 2026-12-23) ────
     prova('existe a tabela projeto_impedimento', (bool)Database::um("SHOW TABLES LIKE 'projeto_impedimento'"));
