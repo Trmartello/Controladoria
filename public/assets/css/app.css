@@ -5458,19 +5458,28 @@ button.acp-bloco-cab:hover { background: #f6fbf8; }
 .acp-renuncia .lista-topicos li::marker { color: #c0392b; }
 .acp-linha { margin: 0 0 .35rem 1rem; border: 1px solid #e6e9e7; border-radius: 7px; padding: .45rem .6rem; display: grid;
   gap: .6rem; align-items: center; }
-/* Cartão em três zonas (cliente, 2026-12-22: "melhore a leitura, aproximando campos e descrições"): quem é | os
-   números (ou a execução da frente) | a pauta; o progresso e os vínculos num rodapé embaixo das duas primeiras. */
-.acp { --acp-cols: minmax(14rem, 30rem) 17rem minmax(13rem, 24rem); }
-.acp-ind, .acp-fr { grid-template-columns: var(--acp-cols); justify-content: start;
-  grid-template-areas: "id num pauta" "rod rod pauta"; column-gap: 1.2rem; row-gap: .35rem; align-items: start; }
-.acp-ident { grid-area: id; min-width: 0; }
-.acp-nums, .acp-exec { grid-area: num; }
-.acp-rodape { grid-area: rod; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.4rem;
-  border-top: 1px dashed #eef0ef; padding-top: .35rem; }
-.acp-rodape:empty { display: none; }
-.acp-rodape .acp-prog, .acp-rodape .acp-chips { margin-top: 0; }
-.acp-linha > .acp-atencao { grid-area: pauta; align-self: stretch; }
-.acp-nums { display: grid; grid-template-columns: repeat(3, minmax(4.2rem, auto)); column-gap: 1.1rem; }
+/* Cartão em TRÊS COLUNAS no computador (cliente, 2026-12-23: "divida em três colunas para melhor separar os
+   tópicos"): 1 quem é (e os projetos ligados) | 2 os números e o progresso, ou a execução da frente | 3 a pauta.
+   As colunas ocupam a largura toda e são separadas por um traço; o subtítulo do grupo usa as mesmas colunas. */
+/* Larguras pelo conteúdo (cliente, 2026-12-23: "não precisam ser do mesmo tamanho; redimensionadas, otimizando o
+   espaço horizontal"): a 1ª e a 2ª colunas ficam do tamanho do que mostram (com teto) e a pauta leva o resto. A
+   escolha inteira é a grade e os subtítulos e cartões a herdam (subgrid), para as colunas baterem entre as linhas. */
+.acp { --acp-cols: fit-content(32rem) fit-content(30rem) minmax(15rem, 1fr); }
+.acp-ind, .acp-fr { grid-template-columns: var(--acp-cols); column-gap: 0; align-items: stretch; padding: .55rem 0; }
+@media (min-width: 768px) {
+  .acp-escolha { display: grid; grid-template-columns: var(--acp-cols); }
+  .acp-escolha > * { grid-column: 1 / -1; }
+  .acp-grupo { display: grid; grid-template-columns: subgrid; }
+  .acp-grupo > * { grid-column: 1 / -1; }
+  .acp-grupo > .acp-linha, .acp-grupo > .acp-sub-ind, .acp-grupo > .acp-sub-fr { grid-template-columns: subgrid; }
+}
+.acp-col { min-width: 0; padding: 0 1rem; }
+.acp-col + .acp-col { border-left: 1px dashed #dfe3e1; }
+.acp-col-pe { margin-top: .45rem; padding-top: .4rem; border-top: 1px dashed #eef0ef; }
+.acp-col-pe:empty { display: none; }
+.acp-col-pe .acp-prog, .acp-col-pe .acp-chips { margin-top: 0; }
+.acp-linha > .acp-atencao { align-self: stretch; padding: 0 1rem; }
+.acp-nums { display: grid; grid-template-columns: repeat(3, minmax(4.2rem, auto)); justify-content: start; column-gap: 2.2rem; }
 .acp-num .rt { display: block; font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #6c757d; }
 .acp-num b { font-size: .95rem; font-weight: 700; color: #212529; white-space: nowrap; }
 .acp-num.acp-pct b { color: inherit; }
@@ -5506,7 +5515,10 @@ button.acp-bloco-cab:hover { background: #f6fbf8; }
   .acp-esc-cab { flex-direction: column; gap: .5rem; }
   /* No celular a linha vira duas: nome e % (ou selo) em cima; real × meta e
      selo (ou a barra) embaixo — sem nada sozinho numa linha. */
-  .acp-ind, .acp-fr { grid-template-columns: minmax(0, 1fr); grid-template-areas: "id" "num" "rod" "pauta"; row-gap: .4rem; }
+  .acp-ind, .acp-fr { grid-template-columns: minmax(0, 1fr); row-gap: .5rem; padding: .5rem .1rem; }
+  .acp-col, .acp-linha > .acp-atencao { padding: 0 .55rem; }
+  .acp-col + .acp-col, .acp-linha > .acp-atencao { border-left: 0; border-top: 1px dashed #dfe3e1; padding-top: .45rem; }
+  .acp-sub-ind > span + span, .acp-sub-fr > span + span { display: none; }
   .acp-linha, .acp-nada, .acp-sub { margin-left: 0; }
   .acp-escolha { margin: .5rem .6rem .2rem; }
 }
@@ -5530,11 +5542,11 @@ strong + .lista-topicos { margin-top: .1rem; }
 /* Pauta de atenção alinhada às linhas (cliente, 2026-12-22): a última coluna de cada indicador e de
    cada frente é o ponto dela; o que não tem linha fica nos "pontos gerais", no topo do centro. */
 /* O subtítulo usa as MESMAS colunas do cartão: "Pauta de atenção" fica em cima da coluna da pauta. */
-.acp-sub-ind, .acp-sub-fr { display: grid; grid-template-columns: var(--acp-cols); justify-content: start; column-gap: 1.2rem; }
-.acp-sub-ind > span:first-child, .acp-sub-fr > span:first-child { grid-column: 1 / 3; }
-.acp-sub-ind > span + span, .acp-sub-fr > span + span { grid-column: 3; text-align: left; }
+.acp-sub-ind, .acp-sub-fr { display: grid; grid-template-columns: var(--acp-cols); column-gap: 0; }
+.acp-sub-ind > span, .acp-sub-fr > span { min-width: 0; padding-right: 1rem; }
+.acp-sub-ind > span + span, .acp-sub-fr > span + span { padding-left: 1rem; text-align: left; }
 .acp-atencao { font-size: .76rem; border-left: 1px dashed #dfe3e1; padding-left: .6rem; min-height: 1.4rem; }
-.acp-atencao-ok { color: #6c757d; display: flex; align-items: center; }
+.acp-atencao-ok { color: #6c757d; display: flex; align-items: flex-start; }
 .acp-ponto-linha { display: flex; align-items: center; gap: .35rem; font-weight: 600; }
 .acp-ponto-linha > i { width: .5rem; height: .5rem; border-radius: 50%; flex: 0 0 auto; }
 .acp-ponto-linha.acp-vermelho { color: #8c1d16; } .acp-ponto-linha.acp-vermelho > i { background: #b3261e; }
@@ -5547,10 +5559,39 @@ strong + .lista-topicos { margin-top: .1rem; }
   .acp-atencao { border-left: 0; border-top: 1px dashed #dfe3e1; padding: .3rem 0 0; }
   .acp-sub-ind > span + span, .acp-sub-fr > span + span { display: none; }
   .acp-sub-ind, .acp-sub-fr { grid-template-columns: minmax(0, 1fr); }
+  .acp-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: .8rem; }
   .acp-sub-ind > span:first-child, .acp-sub-fr > span:first-child { grid-column: auto; }
   button.acp-bloco-cab > .text-muted { display: none; } /* no celular o título fixo fica numa linha só */
   .acp-sub { font-size: .68rem; letter-spacing: .02em; } /* o subtítulo fixo cabe numa linha */
   .acp-duas { flex-wrap: wrap; row-gap: .5rem; } /* três leituras na escolha: quebram em vez de rolar */
   .acp-duas .lb { white-space: normal; }
   .acp-prog-faixa { flex-basis: 100px; }
+}
+
+/* Impedimento do projeto (Acompanhamento, Fase 2 item 4 — cliente, 2026-12-23): Bloqueado (vermelho) ou Aguardando
+   aprovação (âmbar), à parte do status que as ações calculam — no formulário do projeto, no cartão e nas frentes. */
+.imp-selo { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .08rem .6rem; font-size: .74rem;
+  font-weight: 700; white-space: nowrap; }
+.imp-selo.imp-bloq { background: #fbe5e3; color: #8c1d16; }
+.imp-selo.imp-aguard { background: #fff4d6; color: #7a5a12; }
+.imp-faixa { margin-top: .45rem; border-left: 4px solid; border-radius: 0 6px 6px 0; padding: .35rem .6rem; font-size: .82rem; }
+.imp-faixa.imp-bloq { border-color: #b3261e; background: #fdf3f2; color: #5c2b26; }
+.imp-faixa.imp-aguard { border-color: #b7791f; background: #fffbea; color: #5e4510; }
+.imp-caixa { background: #fffbea; border: 1px dashed #e2c16a; border-radius: 8px; padding: .65rem .8rem; }
+.imp-ops { display: flex; flex-wrap: wrap; gap: .35rem; }
+.imp-op { border: 1.5px solid #dfe3e1; border-radius: 999px; padding: .2rem .8rem; font-weight: 700; font-size: .82rem; background: #fff; color: #212529; }
+.imp-op.ativo { border-color: #6c757d; background: #eef0ef; }
+.imp-op.imp-bloq.ativo { border-color: #b3261e; color: #8c1d16; background: #fbe5e3; }
+.imp-op.imp-aguard.ativo { border-color: #b7791f; color: #7a5a12; background: #fff4d6; }
+.imp-op:disabled { opacity: .7; }
+.imp-campos { display: grid; grid-template-columns: minmax(0, 1fr) 11rem; gap: .5rem .8rem; margin-top: .6rem; align-items: end; }
+.imp-campos .form-label { font-size: .82rem; margin-bottom: .15rem; }
+.imp-acoes { grid-column: 1 / -1; display: flex; gap: .4rem; }
+.imp-hist { font-size: .8rem; color: #495057; border-top: 1px dashed #e2c16a; margin-top: .6rem; padding-top: .45rem; }
+.imp-hist > div { margin-top: .15rem; }
+.acp-exec .imp-selo { flex-basis: auto; }
+.acp-ponto-det { font-size: .74rem; color: #495057; margin: .05rem 0 .3rem .85rem; }
+.acp-cartao-imp { margin-top: .15rem; font-weight: 600; color: #7c5410; }
+@media (max-width: 575.98px) {
+  .imp-campos { grid-template-columns: minmax(0, 1fr); }
 }

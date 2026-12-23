@@ -1843,6 +1843,7 @@ const SecaoProjetos = {
                    cabe num punhado de ações e ainda se lê.
                    Sem ação atrasada, nenhum selo: a ausência é a boa notícia. -->
               ${this.resumoStatus(acoes, ['ATRASADO'])}
+              ${this.seloImpedimento(p.impedimento)}
             </div>
             <!-- Os DOIS botões de criar ficam aqui, na linha do título do
                  projeto, à direita (pedido do cliente, 2026-10-26, com
@@ -1875,6 +1876,7 @@ const SecaoProjetos = {
           </div>
           <!-- Com a seta aberta: descrição do projeto e, logo abaixo dela, a
                barra de progresso — ordem pedida pelo cliente -->
+          ${this.faixaImpedimento(p.impedimento)}
           ${p.descricao ? `<div class="detalhe-item ${detalhado ? '' : 'd-none'}"
             data-detalhe="${chave}">${descricao}</div>` : ''}
           ${this.panorama(acoes, 'data-media-projeto', 'data-barra-projeto', 'panorama-projeto',
@@ -2614,7 +2616,122 @@ const SecaoProjetos = {
       ],
     });
     // Depois do `await`: o formulário só existe quando o cadeado (bloqueio) foi tomado e os campos pintados.
-    if (p && document.getElementById('modal-campos')) this.montarIndicadoresDoProjeto(p.id);
+    // O impedimento vem antes dos indicadores: as duas seções se penduram no fim do formulário, nesta ordem.
+    if (p && document.getElementById('modal-campos')) {
+      this.montarImpedimentoDoProjeto(p.id);
+      this.montarIndicadoresDoProjeto(p.id);
+    }
+  },
+
+  /** Rótulos da marca de impedimento (Fase 2 item 4): ícone, nome e a classe da cor. */
+  IMPEDIMENTO: { BLOQUEADO: ['⛔', 'Bloqueado', 'imp-bloq'], AGUARDANDO: ['⏳', 'Aguardando aprovação', 'imp-aguard'] },
+
+  dataBR(iso) { return iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : ''; },
+
+  diasTexto(n) { return n === 0 ? 'desde hoje' : `há ${n} ${n === 1 ? 'dia' : 'dias'}`; },
+
+  /** Selo do cartão do projeto: "⏳ Aguardando aprovação · há 13 dias" (nada sem marca). */
+  seloImpedimento(m) {
+    if (!m) return '';
+    const [ic, nome, cl] = this.IMPEDIMENTO[m.tipo] || ['', m.tipo, ''];
+    return `<span class="imp-selo ${cl}" data-imp-selo="${m.tipo}" title="${Modal.esc(m.motivo)}">${ic} ${nome} · ${this.diasTexto(m.dias)}</span>`;
+  },
+
+  /** Faixa abaixo do título do projeto: desde quando e por quê. Fica visível mesmo com o detalhe fechado. */
+  faixaImpedimento(m) {
+    if (!m) return '';
+    const [ic, nome, cl] = this.IMPEDIMENTO[m.tipo] || ['', m.tipo, ''];
+    return `<div class="imp-faixa ${cl}" data-imp-faixa>${ic} <b>${nome} desde ${this.dataBR(m.desde)}:</b> ${Modal.esc(m.motivo)}</div>`;
+  },
+
+  /**
+   * "Impedimento" no formulário do projeto (Acompanhamento, Fase 2 item 4 — cliente, 2026-12-23): Bloqueado ou
+   * Aguardando aprovação, com motivo e data. Marca À PARTE: não muda o status que as ações calculam. Como os
+   * indicadores, fica fora dos `campos` e grava na hora pela rota própria (`/api/projetos/{id}/impedimento`):
+   * escolher o tipo abre motivo e "desde" (hoje, corrigível) com o botão "Marcar"; com a marca vigente, mudar o
+   * motivo ou a data grava ao sair do campo; "Nenhum" encerra a marca, que vai para o histórico.
+   */
+  async montarImpedimentoDoProjeto(projetoId) {
+    const raiz = document.getElementById('modal-campos');
+    if (!raiz) return;
+    const caixa = document.createElement('div');
+    caixa.className = 'imp-caixa mb-3';
+    caixa.dataset.impCaixa = String(projetoId);
+    raiz.appendChild(caixa);
+    const pode = App.podeEditar();
+    const esc = (t) => Modal.esc(t ?? '');
+    const url = `/api/projetos/${projetoId}/impedimento`;
+    let estado = { vigente: null, historico: [] };
+    let escolhido = null; // tipo escolhido e ainda não gravado
+    // O cartão do projeto (selo e faixa) se refaz quando o formulário fecha, mesmo pelo "Cancelar": a marca já
+    // foi gravada, e sem isso a tela atrás seguiria mostrando a situação de antes.
+    let mudou = false;
+    document.getElementById('modal-form')?.addEventListener('hidden.bs.modal', () => { if (mudou) this.carregar(); }, { once: true });
+    const pintar = () => {
+      const v = estado.vigente;
+      const atual = escolhido || v?.tipo || '';
+      const botoes = [['', 'Nenhum', '', ''], ...Object.entries(this.IMPEDIMENTO).map(([k, [ic, nome, cl]]) => [k, `${ic} ${nome}`, cl])]
+        .map(([k, rot, cl]) => `<button type="button" class="imp-op ${cl} ${atual === k ? 'ativo' : ''}" data-imp-tipo="${k}"
+          aria-pressed="${atual === k}" ${pode ? '' : 'disabled'}>${rot}</button>`).join('');
+      const novo = escolhido && escolhido !== v?.tipo;
+      const hoje = estado.hoje || new Date().toISOString().slice(0, 10);
+      const campos = atual ? `<div class="imp-campos">
+          <div><label class="form-label">Motivo</label>
+            <input class="form-control" data-imp-motivo maxlength="300" value="${novo ? '' : esc(v?.motivo)}"
+              placeholder="o que impede ou de quem depende" ${pode ? '' : 'disabled'}></div>
+          <div><label class="form-label">Desde</label>
+            <input type="date" class="form-control" data-imp-desde max="${hoje}" value="${novo ? hoje : esc(v?.desde)}" ${pode ? '' : 'disabled'}></div>
+          ${novo && pode ? `<div class="imp-acoes"><button type="button" class="btn btn-sm btn-verde" data-imp-marcar>Marcar</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-imp-cancelar>Cancelar</button></div>` : ''}
+        </div>` : '';
+      const hist = estado.historico.length ? `<div class="imp-hist" data-imp-historico><b>Histórico:</b> ${estado.historico.map((h) => {
+        const [ic, nome] = this.IMPEDIMENTO[h.tipo] || ['', h.tipo];
+        return `<div>${ic} ${nome} de ${this.dataBR(h.desde)} a ${this.dataBR(h.ate)} — “${esc(h.motivo)}”${h.registrado_por ? ` · ${esc(h.registrado_por)}` : ''}</div>`;
+      }).join('')}</div>` : '';
+      caixa.innerHTML = `<label class="form-label">Impedimento</label>
+        <div class="form-text mb-2">Marca à parte: não muda o status que as ações calculam (Em andamento, Atrasado…). Aparece no
+          cartão do projeto, no Acompanhamento do plano e na pauta de atenção. Cada mudança aqui grava na hora;
+          "Nenhum" encerra a marca e ela vai para o histórico.</div>
+        <div class="imp-ops" role="group" aria-label="Impedimento">${botoes}</div>${campos}${hist}`;
+    };
+    const agir = async (corpo) => {
+      try {
+        estado = await App.api(url, { planejamento_id: this.plan.id, ...corpo });
+        escolhido = null;
+        pintar();
+        mudou = true;
+      } catch (e) { alert(e.message); }
+    };
+    const valores = () => ({ motivo: caixa.querySelector('[data-imp-motivo]')?.value || '',
+      desde: caixa.querySelector('[data-imp-desde]')?.value || '' });
+    caixa.addEventListener('click', (ev) => {
+      const op = ev.target.closest('[data-imp-tipo]');
+      if (op) {
+        const tipo = op.dataset.impTipo;
+        if (!tipo) {
+          escolhido = null;
+          if (estado.vigente) agir({ acao: 'encerrar' }); else pintar();
+          return;
+        }
+        escolhido = tipo === estado.vigente?.tipo ? null : tipo;
+        pintar();
+        caixa.querySelector('[data-imp-motivo]')?.focus();
+        return;
+      }
+      if (ev.target.closest('[data-imp-marcar]')) agir({ acao: 'marcar', tipo: escolhido, ...valores() });
+      if (ev.target.closest('[data-imp-cancelar]')) { escolhido = null; pintar(); }
+    });
+    // Correção da marca vigente: grava ao sair do campo (sem tipo novo pendente).
+    caixa.addEventListener('change', (ev) => {
+      if (escolhido || !estado.vigente || !ev.target.closest('[data-imp-motivo], [data-imp-desde]')) return;
+      agir({ acao: 'editar', ...valores() });
+    });
+    try {
+      estado = await App.api(`${url}?planejamento_id=${this.plan.id}`);
+      pintar();
+    } catch (e) {
+      caixa.innerHTML = `<div class="text-muted small">Impedimento indisponível: ${esc(e.message)}</div>`;
+    }
   },
 
   /**

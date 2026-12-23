@@ -232,6 +232,7 @@ use App\Controllers\ProjetoController;
 use App\Controllers\RegionalController;
 use App\Controllers\ProjetoIndicadorController;
 use App\Controllers\ConfiancaController;
+use App\Controllers\ImpedimentoController;
 use App\Controllers\PublicoController;
 use App\Controllers\RodadaController;
 use App\Controllers\RelatorioController;
@@ -480,6 +481,11 @@ try {
             (new ProjetoIndicadorController())->listar((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/projetos/(\d+)/indicadores$#', $rota, $m):
             (new ProjetoIndicadorController())->salvar((int)$m[1]); break;
+        // Impedimento do projeto: Bloqueado / Aguardando aprovação (Acompanhamento, Fase 2 item 4 — 2026-12-23).
+        case (bool)preg_match('#^GET /api/projetos/(\d+)/impedimento$#', $rota, $m):
+            (new ImpedimentoController())->listar((int)$m[1]); break;
+        case (bool)preg_match('#^POST /api/projetos/(\d+)/impedimento$#', $rota, $m):
+            (new ImpedimentoController())->salvar((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/projetos/(\d+)/excluir$#', $rota, $m):
             (new ProjetoController())->excluir((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/projetos/(\d+)$#', $rota, $m):

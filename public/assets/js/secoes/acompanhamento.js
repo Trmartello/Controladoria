@@ -341,6 +341,24 @@ const SecaoAcompanhamento = {
           texto: `${p.n} ${p.n === 1 ? 'frente de projeto estratégico não executa' : 'frentes de projeto estratégico não executam'} nenhuma escolha da cascata` });
       }
     }
+    // Fase 2, item 4: projeto Bloqueado (vermelho) ou Aguardando aprovação (âmbar) — na linha de cada frente dele
+    // que aparece, com o motivo embaixo; projeto marcado sem frente na tela vira ponto geral (plano inteiro).
+    const comFrente = new Set();
+    for (const e of escolhas) {
+      for (const f of e.frs) {
+        const m = this.impedimentoDe(f.projeto_id);
+        if (!m) continue;
+        comFrente.add(f.projeto_id);
+        naFrente(f.id, { ...this.pontoImpedimento(m), ir: 'projetos' });
+      }
+    }
+    if (tudo) {
+      for (const m of d.impedimentos || []) {
+        if (comFrente.has(m.projeto_id) || m.projeto_status === 'CANCELADO') continue;
+        const p = this.pontoImpedimento(m);
+        gerais.push({ cor: p.cor, titulo: m.projeto, ir: 'projetos', texto: `${p.texto}: ${m.motivo}` });
+      }
+    }
     // Fase 2, item 2: frente cujo PROJETO não diz que indicador pretende mover (com as sugestões em aberto).
     for (const e of escolhas) {
       for (const f of e.frs) {
@@ -359,11 +377,31 @@ const SecaoAcompanhamento = {
 
   TELA: { projetos: 'Plano de ação', metas: 'Metas', investimentos: 'Investimentos', cascata: 'Cascata' },
 
+  // ── Impedimento do projeto (Fase 2 item 4): marca à parte do status, com motivo e data ──────────────
+  IMPEDIMENTO: { BLOQUEADO: ['⛔', 'Bloqueado', 'imp-bloq'], AGUARDANDO: ['⏳', 'Aguardando aprovação', 'imp-aguard'] },
+
+  impedimentoDe(projetoId) { return (this.dados.impedimentos || []).find((m) => m.projeto_id === projetoId) || null; },
+
+  pontoImpedimento(m) {
+    const dias = m.dias === 0 ? 'desde hoje' : `há ${m.dias} ${m.dias === 1 ? 'dia' : 'dias'}`;
+    return m.tipo === 'BLOQUEADO'
+      ? { cor: 'vermelho', texto: `Projeto bloqueado ${dias}`, detalhe: m.motivo }
+      : { cor: 'ambar', texto: `Aguardando aprovação ${dias}`, detalhe: m.motivo };
+  },
+
+  seloImpedimento(projetoId) {
+    const m = this.impedimentoDe(projetoId);
+    if (!m) return '';
+    const [ic, nome, cl] = this.IMPEDIMENTO[m.tipo] || ['', m.tipo, ''];
+    return `<span class="imp-selo ${cl}" data-acp-impedimento="${m.tipo}" title="${this.esc(m.motivo)}">${ic} ${nome}</span>`;
+  },
+
   /** A célula "Pauta de atenção" de uma linha: o ponto (ou os pontos) e o link para onde se resolve. */
   celulaPauta(pontos, semPonto = '') {
     if (!pontos.length) return `<div class="acp-atencao acp-atencao-ok">${semPonto}</div>`;
     return `<div class="acp-atencao">${pontos.map((p) => `<div class="acp-ponto-linha acp-${p.cor}" data-acp-ponto="${p.cor}">
-      <i aria-hidden="true"></i><span>${this.esc(p.texto)}</span></div>`).join('')}
+      <i aria-hidden="true"></i><span>${this.esc(p.texto)}</span></div>${p.detalhe
+        ? `<div class="acp-ponto-det" data-acp-ponto-detalhe>${this.esc(p.detalhe)}</div>` : ''}`).join('')}
       <button type="button" class="acp-link" data-ir="${pontos[0].ir}">Abrir em ${this.TELA[pontos[0].ir]} ↗</button></div>`;
   },
 
@@ -418,6 +456,9 @@ const SecaoAcompanhamento = {
     const partesP = [[p.EM_ANDAMENTO, 'em andamento'], [p.ATRASADO, p.ATRASADO === 1 ? 'atrasado' : 'atrasados'],
       [p.NAO_INICIADO, p.NAO_INICIADO === 1 ? 'não iniciado' : 'não iniciados'], [p.CONCLUIDO, p.CONCLUIDO === 1 ? 'concluído' : 'concluídos']]
       .filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(' · ');
+    // Fase 2, item 4: a marca à parte, contada à parte (um projeto atrasado e bloqueado entra nas duas contas).
+    const partesImp = [[p.BLOQUEADO, `⛔ ${p.BLOQUEADO === 1 ? 'bloqueado' : 'bloqueados'}`],
+      [p.AGUARDANDO, '⏳ aguardando aprovação']].filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(' · ');
     const a = d.acoes;
     return `
       <div class="acp-cartao" data-acp-cartao="indicadores"><div class="r">Indicadores na meta</div>
@@ -426,7 +467,8 @@ const SecaoAcompanhamento = {
       <div class="acp-cartao" data-acp-cartao="cobertura"><div class="r">Cobertura das escolhas</div>
         <div class="n">${comInd} de ${escolhas.length}</div><div class="p">com indicador · ${comFr} de ${escolhas.length} com frente de trabalho</div></div>
       <div class="acp-cartao" data-acp-cartao="projetos"><div class="r">Projetos no plano</div>
-        <div class="n">${p.total}</div><div class="p">${partesP || 'nenhum projeto'}</div></div>
+        <div class="n">${p.total}</div><div class="p">${partesP || 'nenhum projeto'}</div>
+        ${partesImp ? `<div class="p acp-cartao-imp" data-acp-cartao-impedimento>${partesImp}</div>` : ''}</div>
       <div class="acp-cartao${a.atrasadas ? ' alerta' : ''}" data-acp-cartao="acoes"><div class="r">Ações atrasadas no plano</div>
         <div class="n">${a.atrasadas} <small>de ${a.vivas}</small></div>
         <div class="p">${a.atrasadas ? `maior atraso: ${a.maior_atraso} ${a.maior_atraso === 1 ? 'dia' : 'dias'}` : 'nenhuma ação atrasada'}</div></div>`;
@@ -499,28 +541,30 @@ const SecaoAcompanhamento = {
       const l = i.leitura;
       const [cl, rot] = SIT[l.situacao];
       const pct = l.pct === null ? '—' : `${(l.pct * 100).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`;
-      // Cartão em três zonas (cliente, 2026-12-22: "aproximando campos e descrições"): quem é o indicador, os três
-      // números lado a lado com rótulo em cima, e a pauta; o progresso e os projetos ficam num rodapé do cartão.
+      // Cartão em três colunas (cliente, 2026-12-23: "no computador divida em três colunas para melhor separar os
+      // tópicos"): 1 quem é o indicador e os projetos que o movem | 2 os números e o progresso | 3 a pauta.
       return `<div class="acp-linha acp-ind" data-acp-indicador="${i.id}">
-        <div class="acp-ident"><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}${this.seloConfianca(i)}</div>
+        <div class="acp-col acp-ident"><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}${this.seloConfianca(i)}</div>
           <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''} · ${this.esc(janela)}</div>
-          ${i.confianca && i.confianca.comentario ? `<div class="acp-conf-com" data-acp-conf-comentario>“${this.esc(i.confianca.comentario)}”</div>` : ''}</div>
-        <div class="acp-nums">
-          <div class="acp-num"><span class="rt">Real</span><b>${fmt(l.vr)}</b></div>
-          <div class="acp-num"><span class="rt">Meta</span><b>${fmt(l.vm)}</b></div>
-          <div class="acp-num acp-pct ${cl}"><span class="rt">Atingido</span><b>${pct}</b></div>
-        </div>
-        <div class="acp-rodape">${this.linhaProgresso(i, fmt)}${this.chipsVinculo('ind', i.id)}</div>
+          ${i.confianca && i.confianca.comentario ? `<div class="acp-conf-com" data-acp-conf-comentario>“${this.esc(i.confianca.comentario)}”</div>` : ''}
+          <div class="acp-col-pe">${this.chipsVinculo('ind', i.id)}</div></div>
+        <div class="acp-col acp-medida">
+          <div class="acp-nums">
+            <div class="acp-num"><span class="rt">Real</span><b>${fmt(l.vr)}</b></div>
+            <div class="acp-num"><span class="rt">Meta</span><b>${fmt(l.vm)}</b></div>
+            <div class="acp-num acp-pct ${cl}"><span class="rt">Atingido</span><b>${pct}</b></div>
+          </div>
+          <div class="acp-col-pe">${this.linhaProgresso(i, fmt)}</div></div>
         ${this.celulaPauta(this.pontos.porIndicador.get(i.id) || [],
           l.situacao === 'na_meta' ? this.selo(cl, rot) : '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhum indicador mede esta escolha.</div>';
     const frs = e.frs.length ? e.frs.map((f) => {
       const [cl, rot] = this.STATUS_PROJETO[f.projeto_status] || ['acp-cinza', f.projeto_status];
       return `<div class="acp-linha acp-fr" data-acp-frente="${f.id}">
-        <div class="acp-ident"><div class="nm">${this.esc(f.projeto)} › ${this.esc(f.titulo)}</div>
-          <div class="mt">${f.responsavel ? `${this.esc(f.responsavel)} · ` : ''}${f.acoes} ${f.acoes === 1 ? 'ação' : 'ações'}</div></div>
-        <div class="acp-exec">${this.barra(f.progresso, f.projeto_status === 'ATRASADO')}${this.selo(cl, rot)}</div>
-        <div class="acp-rodape">${this.chipsVinculo('fr', f.projeto_id)}</div>
+        <div class="acp-col acp-ident"><div class="nm">${this.esc(f.projeto)} › ${this.esc(f.titulo)}</div>
+          <div class="mt">${f.responsavel ? `${this.esc(f.responsavel)} · ` : ''}${f.acoes} ${f.acoes === 1 ? 'ação' : 'ações'}</div>
+          <div class="acp-col-pe">${this.chipsVinculo('fr', f.projeto_id)}</div></div>
+        <div class="acp-col acp-medida"><div class="acp-exec">${this.barra(f.progresso, f.projeto_status === 'ATRASADO')}${this.selo(cl, rot)}${this.seloImpedimento(f.projeto_id)}</div></div>
         ${this.celulaPauta(this.pontos.porFrente.get(f.id) || [], '—')}</div>`;
     }).join('') : '<div class="acp-nada">Nenhuma frente executa esta escolha.</div>';
     return `<article class="acp-escolha" data-acp-escolha="${e.id}">
@@ -533,8 +577,8 @@ const SecaoAcompanhamento = {
           <div><div class="lb">Execução das frentes</div>${this.barra(media, alerta)}</div>
         </div>
       </div>
-      <div class="acp-grupo" data-acp-grupo="ind"><div class="acp-sub acp-sub-ind"><span><i class="acp-sub-ic" aria-hidden="true">◎</i>Indicadores que medem esta escolha <b class="acp-sub-n">${e.inds.length}</b></span>${e.inds.length ? '<span>Pauta de atenção</span>' : ''}</div>${inds}</div>
-      <div class="acp-grupo" data-acp-grupo="fr"><div class="acp-sub acp-sub-fr"><span><i class="acp-sub-ic" aria-hidden="true">⚑</i>Frentes que executam esta escolha <b class="acp-sub-n">${e.frs.length}</b></span>${e.frs.length ? '<span>Pauta de atenção</span>' : ''}</div>${frs}</div>
+      <div class="acp-grupo" data-acp-grupo="ind"><div class="acp-sub acp-sub-ind"><span><i class="acp-sub-ic" aria-hidden="true">◎</i>Indicadores que medem esta escolha <b class="acp-sub-n">${e.inds.length}</b></span>${e.inds.length ? '<span>Números e progresso</span><span>Pauta de atenção</span>' : ''}</div>${inds}</div>
+      <div class="acp-grupo" data-acp-grupo="fr"><div class="acp-sub acp-sub-fr"><span><i class="acp-sub-ic" aria-hidden="true">⚑</i>Frentes que executam esta escolha <b class="acp-sub-n">${e.frs.length}</b></span>${e.frs.length ? '<span>Execução</span><span>Pauta de atenção</span>' : ''}</div>${frs}</div>
     </article>`;
   },
 

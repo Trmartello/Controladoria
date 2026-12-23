@@ -77,6 +77,8 @@ class Acompanhamento
             'vinculos'       => ProjetoIndicador::ligados($planId),
             'sugestoes'      => ProjetoIndicador::sugestoes($planId),
             'frentes'        => self::frentes($planId),
+            // Fase 2, item 4: a marca Bloqueado / Aguardando aprovação vigente de cada projeto (lista).
+            'impedimentos'   => array_values(Impedimento::vigentes($planId)),
             'projetos'       => self::projetosPorStatus($planId),
             'acoes'          => self::acoes($planId),
             'investimentos_sem_realizado' => self::investimentosSemRealizado($planId),
@@ -178,6 +180,16 @@ class Acompanhamento
         ) as $l) {
             $contagem[$l['status']] = (int)$l['n'];
             $contagem['total'] += (int)$l['n'];
+        }
+        // Fase 2, item 4: quantos estão com a marca Bloqueado / Aguardando aprovação (à parte do status, que segue
+        // contado acima — um projeto atrasado e bloqueado entra nas duas contas).
+        $contagem['BLOQUEADO'] = $contagem['AGUARDANDO'] = 0;
+        foreach (Database::todos(
+            "SELECT m.tipo, COUNT(*) AS n FROM projeto_impedimento m JOIN projeto p ON p.id = m.projeto_id
+              WHERE p.planejamento_id = ? AND p.status <> 'CANCELADO' AND m.ate IS NULL GROUP BY m.tipo",
+            [$planId]
+        ) as $l) {
+            $contagem[$l['tipo']] = (int)$l['n'];
         }
         return $contagem;
     }

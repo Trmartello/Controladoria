@@ -452,6 +452,23 @@ CREATE TABLE IF NOT EXISTS projeto_indicador (
   CONSTRAINT fk_pi_ind FOREIGN KEY (indicador_id) REFERENCES indicador(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Impedimento do projeto (Acompanhamento, Fase 2 item 4 — cliente, 2026-12-23): marca À PARTE do status que as
+-- ações calculam — Bloqueado ou Aguardando aprovação, com motivo e data. A marca vigente é a linha com `ate`
+-- NULL (no máximo uma por projeto, garantido pelo controlador); "Nenhum" grava o `ate` e a linha vira histórico.
+CREATE TABLE IF NOT EXISTS projeto_impedimento (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  projeto_id    INT NOT NULL,
+  tipo          ENUM('BLOQUEADO','AGUARDANDO') NOT NULL,
+  motivo        VARCHAR(300) NOT NULL,
+  desde         DATE NOT NULL,
+  ate           DATE NULL,
+  registrado_por INT NULL,
+  registrado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  encerrado_por INT NULL,
+  KEY idx_pimp_proj (projeto_id, ate),
+  CONSTRAINT fk_pimp_proj FOREIGN KEY (projeto_id) REFERENCES projeto(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 -- Frentes de trabalho dentro de um projeto (projeto → iniciativa → ação)
 CREATE TABLE IF NOT EXISTS iniciativa (
