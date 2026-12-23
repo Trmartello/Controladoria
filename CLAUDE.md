@@ -1730,6 +1730,13 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
     **valor anual**, e não têm meses. Havendo mês, mandam os meses; o anual
     digitado só vale enquanto não houver mês nenhum (e continua guardado, em
     `anual`, para voltar a valer se o último mês for apagado).
+    **Exceção (cliente, 2026-12-23): no REALIZADO do ano em execução só os meses
+    contam.** Um anual antigo aparecia no total ("43" em Faturamento Nutrição
+    animal, "14" em Veterinária) com os doze meses em branco, numa célula que não
+    se digita. `Metas::anexarSeries` busca o ano em execução pelo ciclo
+    (`anosEmExecucao`) e a série não usa o anual nele; a linha do banco **não é
+    apagada**. A meta anual sem meses continua valendo. Prova que lança realizado
+    no ano em execução usa `mes: 1`, nunca o anual.
     A primeira versão era outra: a meta anual mandava, os meses eram a
     distribuição dela e a tela apontava a diferença ("os meses somam 43 de 45").
     Funcionava, mas pedia que alguém conciliasse dois números do mesmo ano na

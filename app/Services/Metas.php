@@ -40,6 +40,15 @@ use App\Core\Database;
  * números do mesmo ano se contradizendo na mesma linha. A tela faz a outra
  * metade, oferecendo os meses apenas no ano em execução.
  *
+ * **No REALIZADO do ano em execução, só os meses contam** (cliente, 2026-12-23).
+ * Um valor anual lançado quando aquele ano ainda era um campo só (antes da regra
+ * mensal, ou com outro ano em execução) continuava no banco e aparecia no total
+ * com os doze meses em branco: "43" de realizado em 2027 sem nenhum lançamento,
+ * numa célula que não se digita — ninguém via de onde vinha nem conseguia apagar.
+ * A linha antiga NÃO é apagada (nenhum número lançado muda); ela só deixa de ser
+ * lida enquanto o ano for o em execução. A META não entra nisso: meta anual sem
+ * abertura por mês é um alvo válido, e é com ela que os meses se comparam.
+ *
  * `anual` e `meses_total` continuam no payload: é com eles que a tela sabe se
  * a célula do ano é digitável ou derivada.
  *
@@ -127,19 +136,46 @@ class Metas
             $bruto[(int)$l['indicador_id']][$l['tipo']][(int)$l['ano']][(int)$l['mes']] = $l;
         }
 
+        $emExecucao = self::anosEmExecucao($ids);
         foreach ($indicadores as &$ind) {
             $agregacao = in_array($ind['agregacao'] ?? '', self::AGREGACOES, true)
                 ? $ind['agregacao'] : 'SOMA';
             $meu = $bruto[(int)$ind['id']] ?? [];
             $ind['metas'] = self::serie($meu['META'] ?? [], $agregacao, 'META');
-            $ind['reais'] = self::serie($meu['REAL'] ?? [], $agregacao, 'REAL');
+            $ind['reais'] = self::serie($meu['REAL'] ?? [], $agregacao, 'REAL', $emExecucao[(int)$ind['id']] ?? null);
         }
         unset($ind);
         return $indicadores;
     }
 
-    /** Monta a série de um tipo: `[ano => [mes => linha]]` → lista por ano. */
-    private static function serie(array $porAno, string $agregacao, string $tipo): array
+    /**
+     * O ano em execução de cada indicador, pelo ciclo do plano dele. Mora aqui, e não num argumento, para nenhum
+     * dos leitores poder esquecer de informá-lo e voltar a mostrar o realizado anual antigo.
+     *
+     * @return array<int,int> id do indicador → ano
+     */
+    private static function anosEmExecucao(array $ids): array
+    {
+        $marcas = implode(',', array_fill(0, count($ids), '?'));
+        $anos = [];
+        foreach (Database::todos(
+            "SELECT i.id, c.ano_base, c.ano_fim, c.ano_execucao
+               FROM indicador i
+               JOIN planejamento p ON p.id = i.planejamento_id
+               JOIN ciclo c ON c.id = p.ciclo_id
+              WHERE i.id IN ({$marcas})",
+            $ids
+        ) as $l) {
+            $anos[(int)$l['id']] = self::anoEmExecucao($l);
+        }
+        return $anos;
+    }
+
+    /**
+     * Monta a série de um tipo: `[ano => [mes => linha]]` → lista por ano. Em `$soMeses` (o ano em execução, no
+     * realizado) o valor anual não substitui os meses que faltam.
+     */
+    private static function serie(array $porAno, string $agregacao, string $tipo, ?int $soMeses = null): array
     {
         ksort($porAno);
         $serie = [];
@@ -159,7 +195,7 @@ class Metas
             $total = self::agregar($meses, $agregacao);
             // Mandam os MESES, nos dois tipos. O anual só vale enquanto não
             // houver mês — ver "Um caminho por ano", acima.
-            $valor = $total ?? $anual;
+            $valor = $total ?? ((int)$ano === $soMeses ? null : $anual);
             if ($valor === null) {
                 continue;
             }
