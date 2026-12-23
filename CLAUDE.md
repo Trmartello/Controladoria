@@ -2991,6 +2991,15 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (`[data-conf-selo]`) e abre o histórico (Modal `info`, "Fechar"). No **Acompanhamento**: selo ao lado do nome, comentário
   em itálico embaixo, e a pauta ganha "Confiança: em risco (mês)" vermelho / "Confiança: atenção (mês)" âmbar — só para a
   declaração do ano em execução. A confiança não entra em conta nenhuma.
+  **A confiança é OBRIGATÓRIA e a faixa fica até a resposta** (cliente, 2026-12-23, prévia aprovada). O número nunca
+  espera: grava na hora. Pergunta-se só do ÚLTIMO mês com realizado do ano em execução
+  (`SecaoMetas.confiancaPendente(ind, ano)` → mês ou `null`); enquanto falta, a faixa não tem como fechar, a linha leva o
+  selo tracejado "⚠ Confiança pendente · mar" (clique reabre a faixa) e a pauta do Acompanhamento ganha o ponto âmbar
+  "Confiança pendente (mar)". Não trava a tela: dá para lançar outro indicador. Corrigir mês anterior não pergunta;
+  corrigir o último, já respondido, pergunta com "Manter a atual". Quem apagava a faixa em 2 segundos era o `Vivo`, que
+  recarrega a tela a cada mudança do plano, e a gravação do próprio real é uma: o que está aberto mora em
+  `SecaoMetas.confAbertas` (por indicador) e `carregar()` o devolve.
+  Regra geral: o que uma tela abre e a pessoa ainda não respondeu precisa sobreviver a `carregar()`.
 - **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
   `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À
   PARTE do status que as ações calculam (não toca em `projeto.status`). Serviço `App\Services\Impedimento` (`vigentes` do

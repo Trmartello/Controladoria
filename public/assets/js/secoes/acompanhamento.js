@@ -288,6 +288,9 @@ const SecaoAcompanhamento = {
         naLinhaInd(i.id, { cor: c.nivel === 'EM_RISCO' ? 'vermelho' : 'ambar', ir: 'metas',
           texto: `Confiança: ${c.nivel === 'EM_RISCO' ? 'em risco' : 'atenção'} (${this.MESES[c.mes - 1]})` });
       }
+      // A confiança é obrigatória (cliente, 2026-12-23): falta a do último mês com realizado.
+      const falta = SecaoMetas.confiancaPendente(i, d.ano_execucao);
+      if (falta) naLinhaInd(i.id, { cor: 'ambar', ir: 'metas', texto: `Confiança pendente (${this.MESES[falta - 1]})` });
       // Fase 2, item 2: indicador fora da meta que nenhum projeto diz mover. O que já está na meta não pede projeto.
       if (l.situacao !== 'na_meta' && !this.movidoPor(i.id).length) {
         naLinhaInd(i.id, { cor: 'ambar', ir: 'projetos', texto: 'Nenhum projeto o move' });

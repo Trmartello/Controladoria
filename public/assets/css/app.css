@@ -5628,3 +5628,7 @@ strong + .lista-topicos { margin-top: .1rem; }
   .acp-nums { grid-template-columns: repeat(3, auto); justify-content: space-between; column-gap: .6rem; }
   .acp-num b { font-size: .85rem; }
 }
+/* Confiança obrigatória (cliente, 2026-12-23): o que falta responder é tracejado, para não se ler como declarado. */
+.conf-selo.c-pendente { border: 1.5px dashed #b7791f; background: #fff4d6; color: #7a5a12; }
+.conf-obrigatoria { color: #b3261e; font-weight: 700; font-size: .78rem; }
+.conf-linha { display: flex; flex-wrap: wrap; gap: 0 .3rem; }
