@@ -2371,6 +2371,61 @@ hoje é uma planilha anexada no e-mail.
 
 ---
 
+## 14. BSC nos eixos, ficha do indicador e tratamento do desvio
+
+### Veredito: **CONSTRUIR em duas etapas, depois do aval do cliente** — nada implementado
+
+Pedido do cliente em 2026-12-22, a partir da comparação do nosso site com o da Thema e com o PDF do Geplanes (AESA).
+Prévias das cinco telas em `docs/propostas/2026-12-bsc-ficha-e-desvio/` (números ilustrativos), mostradas no chat e
+**ainda não aprovadas**. Sem revisão adversarial: ler como primeira versão.
+
+O que já temos cobre quase tudo (Cascata, Metas, Projetos 5W2H, Acompanhamento com pauta e confiança). Falta o que
+acontece **depois** que o indicador sai da meta: o site aponta o desvio, mas não conduz da causa até a correção.
+
+### Etapa 1 — BSC e ficha do indicador (esforço P)
+
+1. **Perspectiva no eixo** (Cadastros › Eixos): uma coluna opcional e um select. Ligação sugerida:
+   - Financeira: Financeiro
+   - Cooperados e clientes: Mercado, Portfólio, Marca
+   - Processos internos: Eficiência
+   - Aprendizado e crescimento: Pessoas
+2. **Ficha do indicador** (Metas › Editar indicador), campos opcionais: responsável, tolerância (% da meta), tipo
+   (esforço ou resultado), fonte do dado e fórmula de cálculo.
+3. **Acompanhamento do plano** agrupado por perspectiva, com o responsável na linha e três situações: na meta, dentro da
+   tolerância, fora da tolerância.
+
+Regras: sem tolerância preenchida vale a regra de hoje; "dentro da tolerância" **não** conta como meta atingida; em
+"menor é melhor" a folga é para cima. Continua valendo o tema 3: sem mapa com raias e setas, sem `objetivo_estrategico`.
+
+### Etapa 2 — tratamento do desvio e revisão de meta (esforço M, depende da etapa 1)
+
+1. **Tratamento do desvio** pelo PDCA de 8 etapas do cliente: problema, observação, causa raiz (espinha de peixe 6M, cada
+   causa julgada "válida? sim/não"), plano de ação, ação, verificação, padronização e conclusão. As ações são as do Plano de
+   ação (5W2H), não um segundo cadastro. Na verificação, bloqueio não efetivo volta à etapa 2 (observação).
+2. **Revisão de meta** com justificativa obrigatória e aprovação. Hoje a versão nova é gravada sem motivo.
+
+### Ideias da mesma comparação, sem prévia
+
+- Mostrar se o orçamento do ano cumpre a meta de 2030 (etapas anuais do plano).
+- Prever a DRE do mês seguinte por método estatístico.
+- Reservar o saldo do envelope na aprovação do SIDIC, antes da compra (depende da TI).
+- Em "Cooperados e clientes", separar associado de não associado (ato cooperativo).
+
+### O que ficou de fora
+
+Trocar de sistema; OKR (segundo método ao lado do BSC); matriz de fatores críticos de sucesso (a GUT já prioriza).
+
+### Decisões do cliente que faltam
+
+1. Aprovar a etapa 1 como está na prévia.
+2. Tolerância em % da meta: confirma?
+3. Portfólio e Marca em "Cooperados e clientes": confirma?
+4. Quem aprova a revisão de meta (sugestão: só o ADMIN)?
+
+Nenhuma das etapas toca lançamento, meta existente, rateio ou DRE.
+
+---
+
 ## Ordem de implementação recomendada
 
 O critério é: **o que faz as reuniões de acompanhamento acontecerem primeiro**, e
@@ -2492,6 +2547,8 @@ fila deve discutir a dependência, não o quadrante.
 
 | # | Tema | Veredito | Esforço | Ordem |
 |---|------|----------|---------|-------|
+| 14a | **BSC nos eixos e ficha do indicador** (etapa 1) | Construir, aguarda aval | P | a definir (prévia em `docs/propostas/2026-12-bsc-ficha-e-desvio/`) |
+| 14b | **Tratamento do desvio (PDCA) e revisão de meta com aprovação** (etapa 2) | Construir, aguarda aval | M | depois do 14a |
 | 13 | **Projeção de Resultados** (realizado + projetado + proposta do ano seguinte) | Construir fatiado | G | ✔ **ENTREGUE em 2026-11-05**, nas quatro fatias (onze negócios; filiais carregadas na Pecuária, Supermercados e Agropecuárias, as demais a pedido) |
 | 4d | Cruzamentos da SWOT — **a síntese** (fatia 4, §6) | Construir | P | 1 (o último pedaço da etapa; ver `docs/CRUZAMENTOS-SWOT.md`) |
 | 12 | **Layout do plano de ação** (projetos, frentes e ações) | Construir | M | ✔ **Entregue em 2026-10-27**: três modos (Lista · Tabela · Quadro), e não a trilha da maquete |
@@ -2566,6 +2623,7 @@ Perguntas que nenhuma análise de código responde — só o dono do processo.
 4. **As 4 perspectivas do BSC são inegociáveis para a diretoria**, ou os 6 eixos
    já cadastrados servem como raia? A primeira resposta custa uma coluna
    (`eixo.perspectiva`); a segunda custa zero.
+   **Em 2026-12-22 o cliente disse que usa o BSC**; a ligação eixo → perspectiva proposta está no tema 14, a confirmar.
 5. **Cadência oficial do ritual:** mensal por negócio + trimestral com a direção,
    como proposto? Quem conduz? A reunião mensal é por negócio ou agrupa negócios?
 6. **Existe (ou existirá) real com granularidade mensal vindo do Qlik?** Se sim,
