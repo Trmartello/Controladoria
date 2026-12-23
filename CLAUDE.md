@@ -1757,6 +1757,12 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
     (2026-11-03), que mostrava meta e real acumulados "até <mês>", **saiu**:
     `mesDeCorte` só serve hoje ao aviso "Sem realizado de <mês>" da pauta do
     Acompanhamento.
+  - **O valor do mês aparece inteiro** (cliente, 2026-12-23: "6.438.67…"
+    cortado). Campo de texto não cresce com o conteúdo, então a largura mínima é
+    calculada do número (`SecaoMetas.larguraCelula`: algarismos em `ch`, ponto e
+    vírgula pela metade) e refeita ao digitar, gravar e sair. A coluna fica do
+    tamanho do maior número dela. As ações (`.acoes-metas`) têm ✎ e × lado a
+    lado e o **⟳ Revisar embaixo**, para a coluna fixa da direita ocupar menos.
   O **mês é RECUSADO fora de 0–12** (`Mês inválido`), como o texto que não é
   número: um 13 encaixado em dezembro gravaria no lugar errado sem ninguém ver.
   Limpar um valor apaga só o **grão enviado** — limpar o anual não leva junto os

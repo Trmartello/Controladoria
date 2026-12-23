@@ -11398,6 +11398,30 @@ async function provasAcumuladoAteOMes(page, largura) {
     }, ids);
     t(`${l} lançar janeiro igual à meta mostra "100% até jan" em verde e "8% do ano"`,
       lido.pct === '100% até jan' && lido.ano === '8% do ano' && lido.verde, JSON.stringify(lido));
+    // ⟳ Revisar embaixo do ✎ e do × (cliente, 2026-12-23): a coluna das ações fica com a largura dos dois.
+    const acoes = await page.evaluate((id) => {
+      const r = (q) => document.querySelector(`#secao-metas [data-${q}="${id}"]`).getBoundingClientRect();
+      const [ed, ex, rv] = [r('editar'), r('excluir'), r('revisar')];
+      return { mesmaLinha: Math.abs(ed.top - ex.top) <= 1 && ed.right <= ex.left, embaixo: rv.top >= ed.bottom,
+        alinhado: Math.abs(rv.left - ed.left) <= 1 && Math.abs(rv.right - ex.right) <= 1 };
+    }, ids.id);
+    t(`${l} o botão Revisar fica embaixo do Editar e do Excluir, na largura dos dois`,
+      acoes.mesmaLinha && acoes.embaixo && acoes.alinhado, JSON.stringify(acoes));
+    // Valor em milhões aparece inteiro no mês (cliente, 2026-12-23: "6.438.67…" cortado) — digitado na célula e depois
+    // de recarregar. Campo de texto não cresce com o conteúdo: cortado é `scrollWidth` maior que `clientWidth`.
+    const inteiro = () => page.evaluate((q) => { const i = document.querySelector(q);
+      return { valor: i.value, cortado: i.scrollWidth > i.clientWidth, pagina: document.documentElement.scrollWidth <= window.innerWidth }; }, `${sel('REAL', 2)} input`);
+    await page.click(`${sel('REAL', 2)} input`);
+    await page.keyboard.type('-26438674,015');
+    const digitando = await inteiro();
+    await page.keyboard.press('Tab');
+    await esperar(page, `document.querySelector('${sel('REAL', 2)} input')?.value === '-26.438.674,015'`, 10000);
+    const gravado = await inteiro();
+    await page.evaluate(() => SecaoMetas.carregar());
+    await esperar(page, `document.querySelector('${sel('REAL', 2)} input')?.value === '-26.438.674,015'`, 15000);
+    const relido = await inteiro();
+    t(`${l} valor em milhões aparece inteiro no mês: digitando, depois de gravar e ao reabrir, sem rolar a página`,
+      [digitando, gravado, relido].every((x) => !x.cortado && x.pagina), JSON.stringify([digitando, gravado, relido]));
     t(`${l} a coluna do ano mantém a meta cheia (1.200) e o realizado (100)`, lido.meta === '1.200' && lido.real === '100', JSON.stringify(lido));
     // Valor em milhões não cabe ao lado do nome em cartão estreito: o fim da linha era cortado. O texto é o do print do
     // cliente, medido na janela da prova e, no computador, também nas larguras em que os três cartões apertam.

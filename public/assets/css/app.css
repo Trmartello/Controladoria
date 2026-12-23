@@ -499,6 +499,9 @@ table.tabela-cadastro td { vertical-align: middle; }
 /* Os doze meses são uma FAIXA, e precisam ler como uma: fundo próprio e um
    filete no começo. Sem isso, treze colunas iguais no meio de dez anos viram
    uma parede de números em que ninguém acha onde o ano começa. */
+/* Mês com o valor inteiro (cliente, 2026-12-23): letra um pouco menor e célula sem folga lateral, para doze valores em
+   milhões ocuparem o mínimo de rolagem. A largura do campo vem do número (`SecaoMetas.larguraCelula`). */
+.tabela-metas td.celula-mes { padding-left: 2px; padding-right: 2px; font-size: .9rem; }
 .tabela-metas th.col-mes { min-width: 58px; text-align: center; font-weight: 400; }
 .tabela-metas th.col-mes, .tabela-metas td.celula-mes { background: #f2f7f4; }
 .tabela-metas tr.linha-real td.celula-mes { background: #eef4f1; }
@@ -563,6 +566,9 @@ table.tabela-cadastro td { vertical-align: middle; }
   }
   .tabela-metas tr.linha-real .celula-acoes { background: #fafcfb; }
 }
+/* ✎ e × lado a lado; ⟳ Revisar embaixo, na largura dos dois. */
+.acoes-metas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: max-content; margin-inline: auto; }
+.acoes-metas [data-revisar] { grid-column: 1 / -1; }
 /* O horizonte do indicador vira controle: selo com × para desvincular, ou um
    «+ horizonte» quando não há vínculo. Os dois moram na linha pequena embaixo
    do nome, e por isso herdam o tamanho dela em vez de abrir a altura da
