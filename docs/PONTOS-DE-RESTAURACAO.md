@@ -65,7 +65,8 @@ o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco i
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #212 | 2026-12-23 | E-mail diário do relatório com a lista das ações abertas sem responsável, por negócio, com o motivo e o link "Abrir ação"; o filtro «Sem usuário» do Plano de ação acha também a de nome digitado que não é usuário | `347cb5fdc6` | (no PR seguinte) | — |
+| #213 | 2026-12-23 | Distribuição da meta por regional (Agro, provisória) retirada do sistema; o desenho e as regras ficam no tema 15 do backlog. As três tabelas `regional_*` continuam nas bases existentes, sem uso | `38463f0ff7` | (no PR seguinte) | `schema.sql`, `migrate.php` (só deixam de criar e carregar; nada é apagado) |
+| #212 | 2026-12-23 | E-mail diário do relatório com a lista das ações abertas sem responsável, por negócio, com o motivo e o link "Abrir ação"; o filtro «Sem usuário» do Plano de ação acha também a de nome digitado que não é usuário | `347cb5fdc6` | `38463f0ff7` | — |
 | #211 | 2026-12-23 | Metas: cabeçalho da tabela fixo no topo e barra de rolagem lateral sempre visível no pé da janela (`rolagem.js`) | `579716077f` | `347cb5fdc6` | — |
 | #210 | 2026-12-23 | Metas: a confiança do indicador é obrigatória — a faixa fica até a resposta (a atualização automática a apagava), com selo "Confiança pendente" na linha e na pauta do Acompanhamento; e o texto de abertura explica os dois percentuais | `6776f3fc24` | `579716077f` | — |
 | #209 | 2026-12-23 | Metas: valores dos meses inteiros na tabela (a largura do campo vem do número) e o botão Revisar embaixo do Editar e do Excluir | `37b1d431d9` | `6776f3fc24` | — |
