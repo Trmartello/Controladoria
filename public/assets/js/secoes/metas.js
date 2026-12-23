@@ -503,11 +503,25 @@ const SecaoMetas = {
    * A faixa logo abaixo do indicador, depois de lançar o real de um mês: "qual a confiança de que a meta do ano será
    * atingida?". Não toma o foco — quem está lançando com Tab segue na linha. "Agora não" fecha sem gravar; a
    * pergunta volta no próximo lançamento. Declarar de novo o mesmo mês substitui.
+   *
+   * Fica até a pessoa responder (cliente, 2026-12-23: "aparece e desaparece em menos de 2 segundos"). A tela se
+   * recarrega sozinha quando o plano muda (`Vivo`, a cada 4 s) — e a própria gravação do real é uma mudança. Por isso o
+   * que está pendente mora em `confPendente`, com o nível e o comentário já postos, e `carregar()` devolve a faixa.
    */
   perguntarConfianca(ind, ano, mes) {
+    this.confPendente = { ind: ind.id, ano, mes, nivel: null, comentario: '' };
+    this.pintarFaixaConfianca();
+  },
+
+  /** Desenha a faixa pendente, se houver e se o indicador estiver na tela (outro negócio não a mostra). */
+  pintarFaixaConfianca() {
+    document.querySelectorAll('#secao-metas .conf-faixa').forEach((f) => f.remove());
+    const p = this.confPendente;
+    const ind = p && this.dados.indicadores.find((x) => x.id == p.ind);
+    if (!ind) return;
+    const { ano, mes } = p;
     const tb = document.querySelector(`#secao-metas tbody[data-id="${ind.id}"]`);
     if (!tb) return;
-    tb.querySelector('.conf-faixa')?.remove();
     const cols = [...tb.querySelector('tr').children].reduce((s, td) => s + (td.colSpan || 1), 0);
     const quando = `${this.MESES_CURTOS[mes - 1]}/${ano}`;
     const tr = document.createElement('tr');
@@ -523,21 +537,25 @@ const SecaoMetas = {
         <button type="button" class="btn btn-sm btn-outline-secondary" data-conf-fechar>Agora não</button></div>
       <div class="conf-aviso small text-danger d-none" data-conf-erro></div></div></td>`;
     tb.appendChild(tr);
-    let nivel = null;
-    tr.querySelectorAll('[data-conf-nivel]').forEach((b) => b.addEventListener('click', () => {
-      nivel = b.dataset.confNivel;
-      tr.querySelectorAll('[data-conf-nivel]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      tr.querySelector('[data-conf-salvar]').disabled = false;
-    }));
-    tr.querySelector('[data-conf-fechar]').addEventListener('click', () => tr.remove());
+    const campo = tr.querySelector('[data-conf-comentario]');
+    const marcar = () => {
+      tr.querySelectorAll('[data-conf-nivel]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.confNivel === p.nivel)));
+      tr.querySelector('[data-conf-salvar]').disabled = !p.nivel;
+    };
+    const fechar = () => { if (this.confPendente === p) this.confPendente = null; tr.remove(); };
+    campo.value = p.comentario;
+    marcar();
+    campo.addEventListener('input', () => { p.comentario = campo.value; });
+    tr.querySelectorAll('[data-conf-nivel]').forEach((b) => b.addEventListener('click', () => { p.nivel = b.dataset.confNivel; marcar(); }));
+    tr.querySelector('[data-conf-fechar]').addEventListener('click', fechar);
     tr.querySelector('[data-conf-salvar]').addEventListener('click', async () => {
       try {
-        const r = await App.api(`/api/indicadores/${ind.id}/confianca`, { planejamento_id: this.plan.id, ano, mes, nivel,
-          comentario: tr.querySelector('[data-conf-comentario]').value });
+        const r = await App.api(`/api/indicadores/${ind.id}/confianca`, { planejamento_id: this.plan.id, ano, mes,
+          nivel: p.nivel, comentario: p.comentario });
         ind.confianca = r.ultima;
         const selo = document.querySelector(`#secao-metas [data-conf-selo="${ind.id}"]`);
         if (selo) { selo.innerHTML = this.seloConfianca(ind); this.ligarSelosConfianca(selo); }
-        tr.remove();
+        fechar();
       } catch (e) {
         const av = tr.querySelector('[data-conf-erro]');
         av.textContent = e.message; av.classList.remove('d-none');
@@ -605,6 +623,11 @@ const SecaoMetas = {
       // Fase 2, item 3: lançou o real de um MÊS → pergunta a confiança de bater a meta do ano.
       if (inp.dataset.tipo === 'REAL' && Number(inp.dataset.mes) > 0 && !vazio && App.podeEditar()) {
         this.perguntarConfianca(ind, Number(inp.dataset.ano), Number(inp.dataset.mes));
+      } else if (vazio && inp.dataset.tipo === 'REAL' && this.confPendente?.ind == ind.id
+        && this.confPendente.mes === Number(inp.dataset.mes)) {
+        // Apagou o real que motivou a pergunta: ela perde o sentido.
+        this.confPendente = null;
+        this.pintarFaixaConfianca();
       }
     } catch (e) {
       this.avisar(e.message);
@@ -751,8 +774,9 @@ const SecaoMetas = {
       <p class="text-muted">Métricas-âncora dão o foco de cada horizonte; a tabela plurianual acompanha
       meta × real de ${ciclo.ano_base} a ${ciclo.ano_fim}.
       ${this.anoExecucao ? `<strong>${this.anoExecucao}</strong> é o ano em execução: lança-se mês a mês e
-        a coluna do ano traz o <strong>acumulado até o mês atual</strong> — meta e real na mesma janela,
-        pela regra de cada indicador (soma, média ou último mês). O balão da célula mostra o ano inteiro.
+        a coluna do ano traz a meta do <strong>ano inteiro</strong> e o realizado até aqui, pela regra de cada
+        indicador (soma, média ou último mês). O % do ano compara os <strong>meses já lançados</strong> com a meta
+        desses meses e, embaixo, com a meta do ano.
         Nos demais anos, o lançamento é o valor anual.` : ''}${App.podeEditar()
         ? ' Clique no número para lançar ou corrigir; <strong>⟳ Revisar</strong> grava uma versão nova da meta, preservando a anterior.'
         : ' Revisões de meta preservam as versões anteriores.'}
@@ -864,6 +888,7 @@ const SecaoMetas = {
     }));
 
     el.querySelectorAll('.celula-valor').forEach((inp) => this.ligarCelula(inp));
+    this.pintarFaixaConfianca();
   },
 
   /**

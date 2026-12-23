@@ -2991,6 +2991,10 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (`[data-conf-selo]`) e abre o histórico (Modal `info`, "Fechar"). No **Acompanhamento**: selo ao lado do nome, comentário
   em itálico embaixo, e a pauta ganha "Confiança: em risco (mês)" vermelho / "Confiança: atenção (mês)" âmbar — só para a
   declaração do ano em execução. A confiança não entra em conta nenhuma.
+  **A faixa fica até a pessoa responder** (cliente, 2026-12-23: "aparece e desaparece em menos de 2 segundos"): o `Vivo`
+  recarrega a tela a cada mudança do plano, e a gravação do próprio real é uma. O pendente mora em
+  `SecaoMetas.confPendente` (mês, nível, comentário) e `carregar()` devolve a faixa. Responder continua OPCIONAL.
+  Regra geral: o que uma tela abre e a pessoa ainda não respondeu precisa sobreviver a `carregar()`.
 - **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
   `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À
   PARTE do status que as ações calculam (não toca em `projeto.status`). Serviço `App\Services\Impedimento` (`vigentes` do

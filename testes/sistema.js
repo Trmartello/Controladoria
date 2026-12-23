@@ -11422,6 +11422,37 @@ async function provasAcumuladoAteOMes(page, largura) {
     const relido = await inteiro();
     t(`${l} valor em milhões aparece inteiro no mês: digitando, depois de gravar e ao reabrir, sem rolar a página`,
       [digitando, gravado, relido].every((x) => !x.cortado && x.pagina), JSON.stringify([digitando, gravado, relido]));
+    // A faixa da confiança fica até a pessoa responder (cliente, 2026-12-23: "aparece e desaparece em menos de 2
+    // segundos"). Quem a apagava era a atualização automática (Vivo, a cada 4 s), que via a própria gravação como
+    // mudança e recarregava a tela. A prova espera a recarga acontecer de verdade, com nível e comentário já postos.
+    const faixa = `[data-conf-faixa="${ids.id}"]`;
+    await page.click(`${sel('REAL', 3)} input`);
+    await page.keyboard.type('90');
+    await page.keyboard.press('Tab');
+    t(`${l} lançar o real do mês abre a faixa da confiança`, await esperar(page, `!!document.querySelector('${faixa}')`, 10000));
+    await page.evaluate(() => { document.activeElement?.blur(); window.__recargas = 0;
+      const c = SecaoMetas.carregar; SecaoMetas.__carregar = c; SecaoMetas.carregar = function f(...a) { window.__recargas += 1; return c.apply(this, a); }; });
+    await page.click(`${faixa} [data-conf-nivel="ATENCAO"]`);
+    await page.fill(`${faixa} [data-conf-comentario]`, 'ainda escrevendo');
+    // Outra gravação no plano (como a de um colega) garante a mudança que o relógio enxerga.
+    await page.evaluate(async (x) => {
+      document.activeElement?.blur();
+      await App.api(`/api/indicadores/${x.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 12, valores: { [x.ano]: 101 } });
+    }, ids);
+    const recarregou = await esperar(page, 'window.__recargas > 0', 15000);
+    await new Promise((r) => setTimeout(r, 1500));
+    const ficou = await page.evaluate((q) => { const f = document.querySelector(q);
+      return { existe: !!f, nivel: f?.querySelector('[aria-pressed="true"]')?.dataset.confNivel, texto: f?.querySelector('[data-conf-comentario]')?.value,
+        salvar: f ? !f.querySelector('[data-conf-salvar]').disabled : false }; }, faixa);
+    t(`${l} a faixa da confiança resiste à atualização automática, com o nível e o comentário`,
+      recarregou && ficou.existe && ficou.nivel === 'ATENCAO' && ficou.texto === 'ainda escrevendo' && ficou.salvar, JSON.stringify({ recarregou, ...ficou }));
+    if (ficou.existe) await page.click(`${faixa} [data-conf-fechar]`);
+    await page.evaluate(async (x) => {
+      await App.api(`/api/indicadores/${x.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 12, valores: { [x.ano]: 100 } });
+      await SecaoMetas.carregar();
+      SecaoMetas.carregar = SecaoMetas.__carregar; delete SecaoMetas.__carregar;
+    }, ids);
+    t(`${l} "Agora não" fecha a faixa, e ela não volta ao recarregar`, await page.evaluate((q) => !document.querySelector(q), faixa));
     t(`${l} a coluna do ano mantém a meta cheia (1.200) e o realizado (100)`, lido.meta === '1.200' && lido.real === '100', JSON.stringify(lido));
     // Valor em milhões não cabe ao lado do nome em cartão estreito: o fim da linha era cortado. O texto é o do print do
     // cliente, medido na janela da prova e, no computador, também nas larguras em que os três cartões apertam.
