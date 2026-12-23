@@ -5609,12 +5609,16 @@ strong + .lista-topicos { margin-top: .1rem; }
 /* Atingimento do ano em dois percentuais (cliente, 2026-12-23): "100% até jan" dá a cor; embaixo, "8% do ano". */
 .pct-do-ano { display: block; color: #6c757d; font-weight: 500; font-size: .72rem; white-space: nowrap; }
 .tabela-metas td.celula-atingimento { white-space: nowrap; }
-/* No celular, o cartão da âncora põe os números embaixo do nome (valor em milhões não cabe ao lado e era cortado) e o
-   Acompanhamento dá a cada número a largura dele, um pouco menor, para REAL e META não encostarem no percentual. */
-@media (max-width: 767.98px) {
+/* Abaixo de 1400 px os três cartões de âncora ficam estreitos demais para o valor em milhões ao lado do nome (era
+   cortado): os números descem para baixo dele. */
+@media (max-width: 1399.98px) {
   #secao-metas .linha-ancora { flex-direction: column; align-items: flex-start !important; gap: 0 !important; }
   #secao-metas .linha-ancora > span { white-space: normal !important; }
   #secao-metas .linha-ancora [data-ancora-pct] { text-align: left !important; }
+}
+/* No celular, o Acompanhamento dá a cada número a largura dele, um pouco menor, para REAL e META não encostarem no
+   percentual. */
+@media (max-width: 767.98px) {
   .acp-nums { grid-template-columns: repeat(3, auto); justify-content: space-between; column-gap: .6rem; }
   .acp-num b { font-size: .85rem; }
 }

@@ -11399,14 +11399,23 @@ async function provasAcumuladoAteOMes(page, largura) {
     t(`${l} lançar janeiro igual à meta mostra "100% até jan" em verde e "8% do ano"`,
       lido.pct === '100% até jan' && lido.ano === '8% do ano' && lido.verde, JSON.stringify(lido));
     t(`${l} a coluna do ano mantém a meta cheia (1.200) e o realizado (100)`, lido.meta === '1.200' && lido.real === '100', JSON.stringify(lido));
-    // Valor em milhões não cabe ao lado do nome no celular: o cartão cortava o fim da linha.
-    const cabe = await page.evaluate(() => {
-      const c = [...document.querySelectorAll('#secao-metas .linha-ancora')].find((n) => n.textContent.includes('Indicador acumulado QA'));
-      c.children[1].firstChild.textContent = '21.188.674,01 (2027) / meta 83.882.836,11 ';
-      const card = c.closest('.card').getBoundingClientRect();
-      return { fim: Math.round(c.children[1].getBoundingClientRect().right), borda: Math.round(card.right) };
-    });
-    t(`${l} número em milhões cabe dentro do cartão da âncora`, cabe.fim <= cabe.borda, JSON.stringify(cabe));
+    // Valor em milhões não cabe ao lado do nome em cartão estreito: o fim da linha era cortado. O texto é o do print do
+    // cliente, medido na janela da prova e, no computador, também nas larguras em que os três cartões apertam.
+    const cabe = [];
+    for (const w of largura === 'celular' ? [null] : [null, 1400, 1300, 1000, 800]) {
+      if (w) await page.setViewportSize({ width: w, height: 700 });
+      cabe.push(await page.evaluate(() => {
+        const c = [...document.querySelectorAll('#secao-metas .linha-ancora')].find((n) => n.textContent.includes('Indicador acumulado QA'));
+        c.children[0].firstChild.textContent = 'Faturamento Nutrição animal Indicador acumulado QA ';
+        const textos = [...c.children[1].childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+        textos[0].textContent = '21.188.674,01 ';
+        textos[1].textContent = ' / meta 83.882.836,11 ';
+        const fim = Math.max(...[...c.querySelectorAll('span')].map((x) => x.getBoundingClientRect().right));
+        return { janela: window.innerWidth, fim: Math.round(fim), borda: Math.round(c.closest('.card-body').getBoundingClientRect().right) };
+      }));
+    }
+    if (largura !== 'celular') await page.setViewportSize({ width: 1500, height: 700 });
+    t(`${l} número em milhões cabe dentro do cartão da âncora, do celular à tela larga`, cabe.every((x) => x.fim <= x.borda), JSON.stringify(cabe));
     t(`${l} o cartão da âncora traz os dois percentuais, em verde`, lido.cartao === '100% até jan · 8% do ano' && lido.cartaoVerde, JSON.stringify(lido));
   }
   await page.evaluate(async (x) => {
