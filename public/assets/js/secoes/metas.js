@@ -482,59 +482,100 @@ const SecaoMetas = {
   CONF: { NO_RITMO: ['c-ritmo', 'No ritmo'], ATENCAO: ['c-atencao', 'Atenção'], EM_RISCO: ['c-risco', 'Em risco'] },
   MESES_CURTOS: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'],
 
-  /** O selo da última confiança declarada, que abre o histórico. Sem declaração, nada. */
-  seloConfianca(i) {
-    const c = i.confianca;
-    if (!c) return '';
-    const [cl, rot] = this.CONF[c.nivel] || ['c-atencao', c.nivel];
-    return `<button type="button" class="conf-selo ${cl}" data-conf-historico="${i.id}" title="${Modal.esc(c.comentario || '')}">
-      <i></i>${rot} · ${this.MESES_CURTOS[c.mes - 1]}/${String(c.ano).slice(-2)} · histórico</button>`;
-  },
-
-  ligarSelosConfianca(raiz) {
-    raiz.querySelectorAll('[data-conf-historico]').forEach((b) => {
-      if (b.dataset.ligado) return;
-      b.dataset.ligado = '1';
-      b.addEventListener('click', () => this.historicoConfianca(this.dados.indicadores.find((x) => x.id == b.dataset.confHistorico)));
-    });
+  /** O último mês com realizado do ano em execução (0 = nenhum). */
+  ultimoMesReal(ind, ano) {
+    const real = (ind.reais || []).find((r) => r.ano == ano);
+    return Math.max(0, ...Object.entries(real?.meses || {}).filter(([, v]) => v !== null && v !== '').map(([m]) => Number(m)));
   },
 
   /**
-   * A faixa logo abaixo do indicador, depois de lançar o real de um mês: "qual a confiança de que a meta do ano será
-   * atingida?". Não toma o foco — quem está lançando com Tab segue na linha. "Agora não" fecha sem gravar; a
-   * pergunta volta no próximo lançamento. Declarar de novo o mesmo mês substitui.
+   * A confiança é OBRIGATÓRIA (cliente, 2026-12-23): o mês cuja resposta falta, ou `null`. É sempre o ÚLTIMO mês com
+   * realizado — quem lança janeiro, fevereiro e março responde uma vez, por março. O número nunca espera a resposta:
+   * grava na hora, e a pendência fica à vista aqui e na pauta do Acompanhamento.
+   */
+  confiancaPendente(ind, ano) {
+    const mes = this.ultimoMesReal(ind, ano);
+    const c = ind.confianca;
+    return mes && !(c && Number(c.ano) === Number(ano) && Number(c.mes) >= mes) ? mes : null;
+  },
+
+  /** O selo da última confiança declarada, que abre o histórico, e o da que falta declarar, que abre a pergunta. */
+  seloConfianca(i) {
+    const c = i.confianca;
+    const [cl, rot] = c ? this.CONF[c.nivel] || ['c-atencao', c.nivel] : [];
+    const dado = c ? `<button type="button" class="conf-selo ${cl}" data-conf-historico="${i.id}" title="${Modal.esc(c.comentario || '')}">
+      <i></i>${rot} · ${this.MESES_CURTOS[c.mes - 1]}/${String(c.ano).slice(-2)} · histórico</button>` : '';
+    const falta = this.confiancaPendente(i, this.anoExecucao);
+    if (!falta) return dado;
+    const texto = `⚠ Confiança pendente · ${this.MESES_CURTOS[falta - 1]}`;
+    return dado + (App.podeEditar()
+      ? `<button type="button" class="conf-selo c-pendente" data-conf-responder="${i.id}" title="Responder a confiança de ${this.MESES_CURTOS[falta - 1]}">${texto}</button>`
+      : `<span class="conf-selo c-pendente">${texto}</span>`);
+  },
+
+  ligarSelosConfianca(raiz) {
+    const ligar = (attr, fn) => raiz.querySelectorAll(`[${attr}]`).forEach((b) => {
+      if (b.dataset.ligado) return;
+      b.dataset.ligado = '1';
+      b.addEventListener('click', () => fn(this.dados.indicadores.find((x) => x.id == b.getAttribute(attr))));
+    });
+    ligar('data-conf-historico', (ind) => this.historicoConfianca(ind));
+    ligar('data-conf-responder', (ind) => this.perguntarConfianca(ind, this.anoExecucao, this.confiancaPendente(ind, this.anoExecucao)));
+  },
+
+  repintarSeloConfianca(ind) {
+    const selo = document.querySelector(`#secao-metas [data-conf-selo="${ind.id}"]`);
+    if (selo) { selo.innerHTML = this.seloConfianca(ind); this.ligarSelosConfianca(selo); }
+  },
+
+  /**
+   * A faixa logo abaixo do indicador, depois de lançar o real do último mês: "qual a confiança de que a meta do ano
+   * será atingida?". Não toma o foco — quem está lançando com Tab segue na linha. Enquanto a resposta FALTA não há
+   * como fechá-la; se o mês já tem resposta (o realizado foi só corrigido), "Manter a atual" fecha.
    *
    * Fica até a pessoa responder (cliente, 2026-12-23: "aparece e desaparece em menos de 2 segundos"). A tela se
    * recarrega sozinha quando o plano muda (`Vivo`, a cada 4 s) — e a própria gravação do real é uma mudança. Por isso o
-   * que está pendente mora em `confPendente`, com o nível e o comentário já postos, e `carregar()` devolve a faixa.
+   * que está aberto mora em `confAbertas` (por indicador, com o nível e o comentário já postos), e `carregar()` devolve
+   * as faixas.
    */
   perguntarConfianca(ind, ano, mes) {
-    this.confPendente = { ind: ind.id, ano, mes, nivel: null, comentario: '' };
-    this.pintarFaixaConfianca();
+    if (!mes) return;
+    this.confAbertas = this.confAbertas || new Map();
+    const antes = this.confAbertas.get(Number(ind.id));
+    this.confAbertas.set(Number(ind.id), antes && antes.mes === mes && antes.ano === ano ? antes : { ano, mes, nivel: null, comentario: '' });
+    this.pintarFaixaConfianca(ind);
   },
 
-  /** Desenha a faixa pendente, se houver e se o indicador estiver na tela (outro negócio não a mostra). */
-  pintarFaixaConfianca() {
-    document.querySelectorAll('#secao-metas .conf-faixa').forEach((f) => f.remove());
-    const p = this.confPendente;
-    const ind = p && this.dados.indicadores.find((x) => x.id == p.ind);
-    if (!ind) return;
-    const { ano, mes } = p;
+  /** Devolve as faixas abertas dos indicadores que estão na tela (outro negócio não mostra as deste). */
+  pintarFaixasConfianca() {
+    for (const ind of this.dados.indicadores) this.pintarFaixaConfianca(ind);
+  },
+
+  pintarFaixaConfianca(ind) {
     const tb = document.querySelector(`#secao-metas tbody[data-id="${ind.id}"]`);
     if (!tb) return;
-    const cols = [...tb.querySelector('tr').children].reduce((s, td) => s + (td.colSpan || 1), 0);
+    tb.querySelector('.conf-faixa')?.remove();
+    const p = this.confAbertas?.get(Number(ind.id));
+    if (!p) return;
+    const { ano, mes } = p;
+    // O mês perguntado deixou de ser o último, ou perdeu o realizado: a pergunta não vale mais.
+    if (this.ultimoMesReal(ind, ano) !== mes) { this.confAbertas.delete(Number(ind.id)); return; }
+    const falta = this.confiancaPendente(ind, ano) === mes;
+    const cols = [...tb.querySelector('tr').children].reduce((n, td) => n + (td.colSpan || 1), 0);
     const quando = `${this.MESES_CURTOS[mes - 1]}/${ano}`;
     const tr = document.createElement('tr');
     tr.className = 'conf-faixa';
     tr.dataset.confFaixa = String(ind.id);
     tr.innerHTML = `<td colspan="${cols}"><div class="conf-caixa">
-      <div class="conf-pergunta"><strong>Atualização de ${quando}</strong> — qual a confiança de que a meta do ano será atingida?
+      <div class="conf-pergunta"><strong>Atualização de ${quando}</strong>${falta ? ' <span class="conf-obrigatoria">obrigatória</span>' : ''}
+        — qual a confiança de que a meta do ano será atingida?
         <span class="conf-ops">${Object.entries(this.CONF).map(([v, [cl, rot]]) =>
           `<button type="button" class="conf-op ${cl}" data-conf-nivel="${v}" aria-pressed="false">● ${rot}</button>`).join('')}</span></div>
       <div class="conf-acoes"><input type="text" class="form-control form-control-sm" data-conf-comentario maxlength="500"
           placeholder="Comentário (opcional): o que explica a confiança deste mês">
         <button type="button" class="btn btn-sm btn-success" data-conf-salvar disabled>Salvar</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" data-conf-fechar>Agora não</button></div>
+        ${falta ? '<span class="small text-muted align-self-center">Escolha uma das três para concluir. O realizado já está gravado.</span>'
+          : '<button type="button" class="btn btn-sm btn-outline-secondary" data-conf-fechar>Manter a atual</button>'}</div>
       <div class="conf-aviso small text-danger d-none" data-conf-erro></div></div></td>`;
     tb.appendChild(tr);
     const campo = tr.querySelector('[data-conf-comentario]');
@@ -542,19 +583,18 @@ const SecaoMetas = {
       tr.querySelectorAll('[data-conf-nivel]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.confNivel === p.nivel)));
       tr.querySelector('[data-conf-salvar]').disabled = !p.nivel;
     };
-    const fechar = () => { if (this.confPendente === p) this.confPendente = null; tr.remove(); };
+    const fechar = () => { this.confAbertas.delete(Number(ind.id)); tr.remove(); };
     campo.value = p.comentario;
     marcar();
     campo.addEventListener('input', () => { p.comentario = campo.value; });
     tr.querySelectorAll('[data-conf-nivel]').forEach((b) => b.addEventListener('click', () => { p.nivel = b.dataset.confNivel; marcar(); }));
-    tr.querySelector('[data-conf-fechar]').addEventListener('click', fechar);
+    tr.querySelector('[data-conf-fechar]')?.addEventListener('click', fechar);
     tr.querySelector('[data-conf-salvar]').addEventListener('click', async () => {
       try {
         const r = await App.api(`/api/indicadores/${ind.id}/confianca`, { planejamento_id: this.plan.id, ano, mes,
           nivel: p.nivel, comentario: p.comentario });
         ind.confianca = r.ultima;
-        const selo = document.querySelector(`#secao-metas [data-conf-selo="${ind.id}"]`);
-        if (selo) { selo.innerHTML = this.seloConfianca(ind); this.ligarSelosConfianca(selo); }
+        this.repintarSeloConfianca(ind);
         fechar();
       } catch (e) {
         const av = tr.querySelector('[data-conf-erro]');
@@ -620,14 +660,13 @@ const SecaoMetas = {
       const cartoes = document.querySelector('[data-cartoes-metas]');
       if (cartoes) cartoes.innerHTML = this.cartoes(this.dados.horizontes, this.dados.indicadores);
       this.repintarDerivadas(ind, inp);
-      // Fase 2, item 3: lançou o real de um MÊS → pergunta a confiança de bater a meta do ano.
-      if (inp.dataset.tipo === 'REAL' && Number(inp.dataset.mes) > 0 && !vazio && App.podeEditar()) {
-        this.perguntarConfianca(ind, Number(inp.dataset.ano), Number(inp.dataset.mes));
-      } else if (vazio && inp.dataset.tipo === 'REAL' && this.confPendente?.ind == ind.id
-        && this.confPendente.mes === Number(inp.dataset.mes)) {
-        // Apagou o real que motivou a pergunta: ela perde o sentido.
-        this.confPendente = null;
-        this.pintarFaixaConfianca();
+      // Fase 2, item 3: lançou o real do ÚLTIMO mês → pergunta a confiança de bater a meta do ano. Corrigir um mês
+      // anterior não pergunta de novo; apagar pode devolver a vez ao mês de trás, que já aparece no selo.
+      if (inp.dataset.tipo === 'REAL' && Number(inp.dataset.mes) > 0 && App.podeEditar()) {
+        const [ano, mes] = [Number(inp.dataset.ano), Number(inp.dataset.mes)];
+        this.repintarSeloConfianca(ind);
+        if (!vazio && mes === this.ultimoMesReal(ind, ano)) this.perguntarConfianca(ind, ano, mes);
+        else this.pintarFaixaConfianca(ind);
       }
     } catch (e) {
       this.avisar(e.message);
@@ -888,7 +927,7 @@ const SecaoMetas = {
     }));
 
     el.querySelectorAll('.celula-valor').forEach((inp) => this.ligarCelula(inp));
-    this.pintarFaixaConfianca();
+    this.pintarFaixasConfianca();
   },
 
   /**

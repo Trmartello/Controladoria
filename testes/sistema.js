@@ -11426,10 +11426,17 @@ async function provasAcumuladoAteOMes(page, largura) {
     // segundos"). Quem a apagava era a atualização automática (Vivo, a cada 4 s), que via a própria gravação como
     // mudança e recarregava a tela. A prova espera a recarga acontecer de verdade, com nível e comentário já postos.
     const faixa = `[data-conf-faixa="${ids.id}"]`;
+    const estadoFaixa = () => page.evaluate(([q, id]) => { const f = document.querySelector(q);
+      return { existe: !!f, mes: (f?.textContent.match(/Atualização de (\w+)/) || [])[1] || '', obrigatoria: !!f?.querySelector('.conf-obrigatoria'),
+        fechar: !!f?.querySelector('[data-conf-fechar]'), pendente: document.querySelector(`#secao-metas [data-conf-responder="${id}"]`)?.textContent.trim() || '' }; }, [faixa, ids.id]);
     await page.click(`${sel('REAL', 3)} input`);
     await page.keyboard.type('90');
     await page.keyboard.press('Tab');
-    t(`${l} lançar o real do mês abre a faixa da confiança`, await esperar(page, `!!document.querySelector('${faixa}')`, 10000));
+    await esperar(page, `/Atualização de mar/.test(document.querySelector('${faixa}')?.textContent || '')`, 10000);
+    // Obrigatória (cliente, 2026-12-23): sem como fechar, e o selo cobra o último mês lançado — um só, não os três.
+    const obr = await estadoFaixa();
+    t(`${l} lançar o real do último mês abre a faixa obrigatória, sem botão de fechar, e o selo "Confiança pendente · mar"`,
+      obr.existe && obr.mes === 'mar' && obr.obrigatoria && !obr.fechar && obr.pendente === '⚠ Confiança pendente · mar', JSON.stringify(obr));
     await page.evaluate(() => { document.activeElement?.blur(); window.__recargas = 0;
       const c = SecaoMetas.carregar; SecaoMetas.__carregar = c; SecaoMetas.carregar = function f(...a) { window.__recargas += 1; return c.apply(this, a); }; });
     await page.click(`${faixa} [data-conf-nivel="ATENCAO"]`);
@@ -11446,13 +11453,36 @@ async function provasAcumuladoAteOMes(page, largura) {
         salvar: f ? !f.querySelector('[data-conf-salvar]').disabled : false }; }, faixa);
     t(`${l} a faixa da confiança resiste à atualização automática, com o nível e o comentário`,
       recarregou && ficou.existe && ficou.nivel === 'ATENCAO' && ficou.texto === 'ainda escrevendo' && ficou.salvar, JSON.stringify({ recarregou, ...ficou }));
-    if (ficou.existe) await page.click(`${faixa} [data-conf-fechar]`);
+    // Saiu sem responder: a faixa some do estado, o selo continua cobrando e o clique nele a reabre.
+    await page.evaluate(async () => { SecaoMetas.confAbertas = new Map(); await SecaoMetas.carregar(); });
+    const semFaixa = await estadoFaixa();
+    await page.click(`#secao-metas [data-conf-responder="${ids.id}"]`);
+    const reaberta = await estadoFaixa();
+    t(`${l} quem saiu sem responder vê o selo pendente, e o clique nele reabre a faixa`,
+      !semFaixa.existe && /pendente · mar/.test(semFaixa.pendente) && reaberta.existe && reaberta.mes === 'mar', JSON.stringify([semFaixa, reaberta]));
+    await page.click(`${faixa} [data-conf-nivel="ATENCAO"]`);
+    await page.click(`${faixa} [data-conf-salvar]`);
+    await esperar(page, `!document.querySelector('${faixa}')`, 10000);
+    const respondida = await estadoFaixa();
+    t(`${l} responder fecha a faixa e tira a pendência`, !respondida.existe && !respondida.pendente, JSON.stringify(respondida));
+    // Corrigir janeiro não pergunta de novo; corrigir março, já respondido, pergunta com "Manter a atual".
+    const corrige = async (mes, v) => {
+      await page.click(`${sel('REAL', mes)} input`, { clickCount: 3 });
+      await page.keyboard.type(v);
+      await page.keyboard.press('Tab');
+      await esperar(page, `document.querySelector('${sel('REAL', mes)} input')?.dataset.bruto === '${v}'`, 10000);
+      return estadoFaixa();
+    };
+    const [cJan, cMar] = [await corrige(1, '101'), await corrige(3, '91')];
+    t(`${l} corrigir um mês anterior não pergunta; corrigir o último, já respondido, deixa manter a atual`,
+      !cJan.existe && cMar.existe && !cMar.obrigatoria && cMar.fechar && !cMar.pendente, JSON.stringify([cJan, cMar]));
+    if (cMar.fechar) await page.click(`${faixa} [data-conf-fechar]`);
     await page.evaluate(async (x) => {
       await App.api(`/api/indicadores/${x.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 12, valores: { [x.ano]: 100 } });
       await SecaoMetas.carregar();
       SecaoMetas.carregar = SecaoMetas.__carregar; delete SecaoMetas.__carregar;
     }, ids);
-    t(`${l} "Agora não" fecha a faixa, e ela não volta ao recarregar`, await page.evaluate((q) => !document.querySelector(q), faixa));
+    t(`${l} "Manter a atual" fecha a faixa, e ela não volta ao recarregar`, await page.evaluate((q) => !document.querySelector(q), faixa));
     t(`${l} a coluna do ano mantém a meta cheia (1.200) e o realizado (100)`, lido.meta === '1.200' && lido.real === '100', JSON.stringify(lido));
     // Valor em milhões não cabe ao lado do nome em cartão estreito: o fim da linha era cortado. O texto é o do print do
     // cliente, medido na janela da prova e, no computador, também nas larguras em que os três cartões apertam.
@@ -12793,6 +12823,8 @@ async function provasAcompanhamento(page) {
         await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'META', valores: { [ano]: meta } });
         // No MÊS: no ano em execução o realizado só vale pelos meses (cliente, 2026-12-23).
         await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'REAL', mes: 1, valores: { [ano]: real } });
+        // A confiança é obrigatória: sem ela a pauta ganharia "Confiança pendente (jan)", que tem prova própria adiante.
+        await App.api(`/api/indicadores/${i.id}/confianca`, { planejamento_id: plan.id, ano, mes: 1, nivel: 'NO_RITMO' });
         return i.id;
       };
       const i1 = await ind('KPI de prova (acompanhamento) abaixo', 'MAIOR_MELHOR', 100, 90);
@@ -13035,6 +13067,22 @@ async function provasAcompanhamento(page) {
       await SecaoMetas.gravarCelula(inp);
     }, massa);
     await abrir();
+
+    // Obrigatória (cliente, 2026-12-23): realizado de um mês novo sem confiança declarada entra na pauta.
+    const fevereiro = (v) => page.evaluate(async ([m, valor]) => {
+      const a = await App.api(`/api/acompanhamento?planejamento_id=${m.plan}`);
+      await App.api(`/api/indicadores/${m.i2}/valores`, { planejamento_id: m.plan, tipo: 'REAL', mes: 2, valores: { [a.ano_execucao]: valor } });
+    }, [massa, v]);
+    const pautaI2 = () => page.evaluate((m) => [...document.querySelectorAll(`[data-acp-indicador="${m.i2}"] .acp-atencao [data-acp-ponto]`)]
+      .map((p) => `${p.dataset.acpPonto}|${p.textContent.trim()}`), massa);
+    await fevereiro(0);
+    await abrir();
+    const comFalta = await pautaI2();
+    await fevereiro(null);
+    await abrir();
+    const semFalta = await pautaI2();
+    t(`${l} confiança: sem resposta para o último mês lançado, a pauta diz "Confiança pendente (fev)"`,
+      comFalta.join() === 'ambar|Confiança pendente (fev)' && semFalta.length === 0, JSON.stringify([comFalta, semFalta]));
 
     // 4. Os eixos (cliente, 2026-12-22, prévia aprovada): sem a árvore verde; o título do eixo traz a contagem e
     // recolhe/expande; o estado fica no navegador; "Recolher todos"/"Expandir todos"; o título fica fixo ao rolar.
