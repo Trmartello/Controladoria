@@ -428,7 +428,7 @@ const SecaoMetas = {
         const { real, meta, atingiu } = this.metaReal(i, this.anoExecucao);
         const a = real && meta ? this.atingimentoDoAno(i, meta, real) : null;
         const dica = a ? a.dica : '';
-        return `<div class="d-flex justify-content-between align-items-baseline gap-2 mt-1">
+        return `<div class="linha-ancora d-flex justify-content-between align-items-baseline gap-2 mt-1">
           <span class="small">${Modal.esc(i.nome)} <span class="text-muted">(${Modal.esc(i.unidade)})</span></span>
           <span class="text-nowrap small ${atingiu === null ? 'text-muted' : atingiu ? 'text-success fw-bold' : 'text-danger fw-bold'}"
             ${dica ? `title="${Modal.esc(dica)}"` : ''}>

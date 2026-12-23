@@ -11399,6 +11399,14 @@ async function provasAcumuladoAteOMes(page, largura) {
     t(`${l} lançar janeiro igual à meta mostra "100% até jan" em verde e "8% do ano"`,
       lido.pct === '100% até jan' && lido.ano === '8% do ano' && lido.verde, JSON.stringify(lido));
     t(`${l} a coluna do ano mantém a meta cheia (1.200) e o realizado (100)`, lido.meta === '1.200' && lido.real === '100', JSON.stringify(lido));
+    // Valor em milhões não cabe ao lado do nome no celular: o cartão cortava o fim da linha.
+    const cabe = await page.evaluate(() => {
+      const c = [...document.querySelectorAll('#secao-metas .linha-ancora')].find((n) => n.textContent.includes('Indicador acumulado QA'));
+      c.children[1].firstChild.textContent = '21.188.674,01 (2027) / meta 83.882.836,11 ';
+      const card = c.closest('.card').getBoundingClientRect();
+      return { fim: Math.round(c.children[1].getBoundingClientRect().right), borda: Math.round(card.right) };
+    });
+    t(`${l} número em milhões cabe dentro do cartão da âncora`, cabe.fim <= cabe.borda, JSON.stringify(cabe));
     t(`${l} o cartão da âncora traz os dois percentuais, em verde`, lido.cartao === '100% até jan · 8% do ano' && lido.cartaoVerde, JSON.stringify(lido));
   }
   await page.evaluate(async (x) => {
