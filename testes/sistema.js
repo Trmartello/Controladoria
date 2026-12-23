@@ -11303,152 +11303,121 @@ async function provasHorizonteIndicador(page, largura) {
 }
 
 /**
- * O acumulado ATÉ O MÊS, no ano em execução.
+ * O ano em execução com DOIS percentuais: até o mês lançado e do ano (cliente, 2026-12-23, prévia aprovada).
  *
- * Pedido do cliente (2026-11-03): o cartão comparava o real de JANEIRO com a
- * meta do ANO INTEIRO — janelas diferentes, e o indicador nascia vermelho por
- * construção. Agora meta e real são agregados na mesma janela, do mês 1 ao
- * mês de corte.
- *
- * O que esta prova fixa, e que o olho não confere: as três bordas da regra do
- * corte (ano passado, ano corrente, ano futuro), a agregação respeitada
- * dentro da janela (soma acumula, último mês NÃO soma) e o ano inteiro
- * continuando disponível no balão — é ele que impede alguém de ler o
- * acumulado de janeiro como se fosse a meta do ano.
+ * O cliente lançou em janeiro o realizado igual à meta e a coluna do ano dizia "8%": um mês de realizado contra doze
+ * de meta. O que estas provas fixam: a janela é a dos meses COM realizado (não a do calendário, que valeu de 2026-11-03
+ * até aqui), a agregação do indicador vale dentro dela, a cor sai dela, e a META do ano continua cheia — "quando lança
+ * o realizado não deve interferir na meta total do ano" (2026-11-09).
  */
 async function provasAcumuladoAteOMes(page, largura) {
-  const l = `[${largura}] Acumulado até o mês:`;
-  // A regra do corte, medida nos três casos pela própria função da tela.
-  const corte = await page.evaluate(() => {
-    const original = SecaoMetas.anoExecucao;
-    const hoje = new Date();
-    const comAno = (ano) => { SecaoMetas.anoExecucao = ano; return SecaoMetas.mesDeCorte(); };
-    const r = {
-      mesDeHoje: hoje.getMonth() + 1,
-      passado: comAno(hoje.getFullYear() - 1),
-      corrente: comAno(hoje.getFullYear()),
-      // Ano futuro: o calendário não o alcança, e NÃO há corte — a coluna vale
-      // o ano inteiro. Era "o último mês com realizado" até 2026-11-09, e era
-      // por isso que lançar um realizado mexia na meta do ano.
-      futuro: comAno(hoje.getFullYear() + 1),
-      // Quantos parâmetros a função recebe: zero é o que garante que o corte
-      // não possa voltar a olhar para os dados de um indicador.
-      parametros: SecaoMetas.mesDeCorte.length,
+  const l = `[${largura}] Atingimento até o mês lançado:`;
+  const regra = await page.evaluate(() => {
+    const doze = (v) => Object.fromEntries([...Array(12)].map((_, k) => [k + 1, v]));
+    const ler = (agregacao, sentido, meta, real) => {
+      const ano = (m) => ({ ano: 2027, meses: m, valor: SecaoMetas.agregarMeses(m, agregacao) });
+      const ind = { id: -1, agregacao, sentido, metas: [ano(meta)], reais: Object.keys(real).length ? [ano(real)] : [] };
+      const par = SecaoMetas.metaReal(ind, 2027);
+      const a = SecaoMetas.atingimentoDoAno(ind, par.meta, par.real);
+      return { txt: a.principal, ano: a.doAno, ok: par.atingiu, meta: par.meta.valor };
     };
-    SecaoMetas.anoExecucao = original;
-    return r;
-  });
-  t(`${l} ano já encerrado corta no mês 12`, corte.passado === 12, JSON.stringify(corte));
-  t(`${l} ano corrente corta no mês do calendário`,
-    corte.corrente === corte.mesDeHoje, JSON.stringify(corte));
-  t(`${l} ano futuro não tem corte: a coluna vale o ano inteiro`,
-    corte.futuro === null, JSON.stringify(corte));
-  // O corte não olha para os dados: é do CALENDÁRIO. Esta é a prova que o
-  // pedido do cliente obriga a manter — "quando lança o realizado não deve
-  // interferir na meta total do ano".
-  t(`${l} e o corte não depende de nenhum indicador`,
-    corte.parametros === 0, `${corte.parametros} parâmetro(s)`);
-
-  // A agregação DENTRO da janela: somar acumula, último mês não soma.
-  const janela = await page.evaluate(() => {
-    const meses = { 1: 10, 2: 20, 3: 30 };
+    const M = 'MAIOR_MELHOR';
     return {
-      soma: SecaoMetas.agregarAte(meses, 'SOMA', 2),
-      media: SecaoMetas.agregarAte(meses, 'MEDIA', 2),
-      ultimo: SecaoMetas.agregarAte(meses, 'ULTIMO', 2),
-      somaTudo: SecaoMetas.agregarAte(meses, 'SOMA', 12),
-      // Mês sem valor não entra na conta — nem no denominador da média.
-      mediaComBuraco: SecaoMetas.agregarAte({ 1: 10, 2: null, 3: 30 }, 'MEDIA', 12),
-      vazio: SecaoMetas.agregarAte({}, 'SOMA', 12),
+      jan: ler('SOMA', M, doze(10), { 1: 10 }),
+      tres: ler('SOMA', M, doze(10), { 1: 10, 2: 8, 3: 6 }),
+      buraco: ler('SOMA', M, doze(10), { 1: 10, 3: 10 }),
+      media: ler('MEDIA', M, { 1: 10, 2: 20, 3: 90 }, { 1: 10, 2: 20 }),
+      ultimo: ler('ULTIMO', M, { ...doze(16), 1: 14 }, { 1: 14 }),
+      menor: ler('SOMA', 'MENOR_MELHOR', doze(10), { 1: 12 }),
+      cheio: ler('SOMA', M, doze(10), doze(11)),
+      negativo: ler('SOMA', M, doze(-10), { 1: -5 }),
+      semReal: ler('SOMA', M, doze(10), {}),
+      metaAnual: (() => { const ind = { id: -1, agregacao: 'SOMA', sentido: M };
+        const a = SecaoMetas.atingimentoDoAno(ind, { ano: 2027, valor: 100, meses: {} }, { ano: 2027, valor: 25, meses: { 1: 25 } });
+        return { txt: a.principal, ano: a.doAno, ok: a.atingiu }; })(),
     };
   });
-  t(`${l} a janela respeita a agregação do indicador`,
-    janela.soma === 30 && janela.media === 15 && janela.ultimo === 20 && janela.somaTudo === 60,
-    JSON.stringify(janela));
-  t(`${l} mês em branco não entra na conta`,
-    janela.mediaComBuraco === 20 && janela.vazio === null, JSON.stringify(janela));
+  const e = (x, txt, ano, ok) => x.txt === txt && x.ano === ano && x.ok === ok;
+  t(`${l} só janeiro lançado e igual à meta: 100% até jan (verde) e 8% do ano`, e(regra.jan, '100% até jan', '8% do ano', true), JSON.stringify(regra.jan));
+  t(`${l} três meses abaixo: 80% até mar (vermelho) e 20% do ano`, e(regra.tres, '80% até mar', '20% do ano', false), JSON.stringify(regra.tres));
+  t(`${l} mês sem realizado no meio não derruba o percentual`, e(regra.buraco, '100% até mar', '17% do ano', true), JSON.stringify(regra.buraco));
+  t(`${l} média e último mês seguem a regra do indicador dentro da janela`,
+    e(regra.media, '100% até fev', '38% do ano', true) && e(regra.ultimo, '100% até jan', '88% do ano', true),
+    JSON.stringify([regra.media, regra.ultimo]));
+  t(`${l} em "menor melhor", 12 de 10 é 120% e fica vermelho`, e(regra.menor, '120% até jan', '10% do ano', false), JSON.stringify(regra.menor));
+  t(`${l} com o ano todo lançado há um percentual só`, e(regra.cheio, '110%', '', true), JSON.stringify(regra.cheio));
+  t(`${l} meta negativa não vira percentual, e a cor diz que atingiu`, e(regra.negativo, '— até jan', '', true), JSON.stringify(regra.negativo));
+  t(`${l} sem realizado, "—"; meta só anual compara com o ano`,
+    regra.semReal.txt === '—' && regra.semReal.ok === null && e(regra.metaAnual, '25%', '', false), JSON.stringify([regra.semReal, regra.metaAnual]));
+  t(`${l} a meta do ano é a cheia, com ou sem realizado`,
+    [regra.jan, regra.tres, regra.semReal, regra.cheio].every((x) => x.meta === 120), JSON.stringify([regra.jan.meta, regra.tres.meta, regra.semReal.meta]));
 
-  // E a tela: meta de doze meses, realizado só em janeiro — o caso da imagem
-  // do cliente. A comparação tem de ser contra a meta DE JANEIRO.
+  // O Acompanhamento lê a mesma regra: real e meta do ano, percentual e situação pelos meses lançados, e o progresso
+  // desde o valor inicial na mesma janela (inicial 60 no ano = 5 em janeiro: (10 − 5) ÷ (10 − 5) = 100%).
+  const acp = await page.evaluate(() => {
+    const doze = Object.fromEntries([...Array(12)].map((_, k) => [k + 1, 10]));
+    const tela = Object.assign(Object.create(SecaoAcompanhamento), { dados: { ano_execucao: new Date().getFullYear() + 1 } });
+    const ano = tela.dados.ano_execucao;
+    return tela.lerIndicador({ id: -1, agregacao: 'SOMA', sentido: 'MAIOR_MELHOR', valor_inicial: 60,
+      metas: [{ ano, valor: 120, meses: doze }], reais: [{ ano, valor: 10, meses: { 1: 10 } }] });
+  });
+  t(`${l} o Acompanhamento diz "na meta" com 100% até jan, real 10 e meta do ano 120`,
+    acp.situacao === 'na_meta' && acp.vr === 10 && acp.vm === 120 && acp.atingimento.principal === '100% até jan'
+      && acp.atingimento.doAno === '8% do ano' && acp.prog === 1 && acp.progAte === 'jan', JSON.stringify(acp));
+
+  // Na tela: doze meses de meta, realizado só em janeiro igual à meta — o caso do cliente.
   const ids = await page.evaluate(async () => {
     const d = await App.api('/api/indicadores?planejamento_id=1');
     const ano = Number(d.ano_execucao);
-    const i = await App.api('/api/indicadores', {
-      planejamento_id: 1, nome: 'Indicador acumulado QA', unidade: 'Unidade',
-      sentido: 'MAIOR_MELHOR', agregacao: 'ULTIMO', metrica_ancora: 0,
-    });
+    const i = await App.api('/api/indicadores', { planejamento_id: 1, nome: 'Indicador acumulado QA', unidade: 'Reais',
+      sentido: 'MAIOR_MELHOR', agregacao: 'SOMA', metrica_ancora: 1, horizonte_id: d.horizontes[0].id });
     for (let m = 1; m <= 12; m += 1) {
-      await App.api(`/api/indicadores/${i.id}/valores`, {
-        planejamento_id: 1, tipo: 'META', mes: m, valores: { [ano]: m <= 4 ? 14 : 16 },
-      });
+      await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: m, valores: { [ano]: 100 } });
     }
-    await App.api(`/api/indicadores/${i.id}/valores`, {
-      planejamento_id: 1, tipo: 'REAL', mes: 1, valores: { [ano]: 12 },
-    });
+    document.getElementById('secao-metas').innerHTML = '';
+    SecaoMetas.anoAberto = undefined;
     App.mostrarSecao('metas');
     return { id: i.id, ano };
   });
-  const pintou = await esperar(page, `!!document.querySelector('[data-celula-ind="${ids.id}"]')`, 15000);
+  const sel = (tipo, mes) => `[data-celula-ind="${ids.id}"][data-tipo="${tipo}"][data-ano="${ids.ano}"][data-mes="${mes}"]`;
+  const pintou = await esperar(page, `!!document.querySelector('${sel('REAL', 1)} input')`, 15000);
   t(`${l} a tabela pinta com o indicador da prova`, pintou);
   if (pintou) {
+    // Digitado na célula: o percentual do ano e o cartão da âncora se repintam sem recarregar.
+    await page.click(`${sel('REAL', 1)} input`);
+    await page.keyboard.type('100');
+    await page.keyboard.press('Tab');
+    await esperar(page, `/até jan/.test(document.querySelector('[data-atingimento-ind="${ids.id}"][data-mes="0"]')?.textContent || '')`, 10000);
     const lido = await page.evaluate((x) => {
-      const td = (tipo) => document.querySelector(
-        `[data-celula-ind="${x.id}"][data-tipo="${tipo}"][data-ano="${x.ano}"][data-mes="0"]`);
-      const par = SecaoMetas.metaReal(
-        (SecaoMetas.dados.indicadores || []).find((i) => Number(i.id) === x.id), x.ano);
-      return {
-        metaCelula: td('META')?.textContent.trim(),
-        realCelula: td('REAL')?.textContent.trim(),
-        dicaMeta: td('META')?.title || '',
-        corte: par.corte,
-        metaJanela: par.meta?.valor ?? null,
-        metaAno: par.meta?.valorAno ?? null,
-        atingiu: par.atingiu,
-      };
+      const td = document.querySelector(`[data-atingimento-ind="${x.id}"][data-ano="${x.ano}"][data-mes="0"]`);
+      const cel = (tipo) => document.querySelector(`[data-celula-ind="${x.id}"][data-tipo="${tipo}"][data-ano="${x.ano}"][data-mes="0"]`)?.textContent.trim();
+      const cartao = [...document.querySelectorAll('#secao-metas .card .d-flex')].find((n) => n.textContent.includes('Indicador acumulado QA'));
+      return { pct: td.firstChild.textContent.trim(), ano: td.querySelector('.pct-do-ano')?.textContent.trim(), verde: td.classList.contains('text-success'),
+        meta: cel('META'), real: cel('REAL'), cartao: cartao?.querySelector('[data-ancora-pct]')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        cartaoVerde: !!cartao?.querySelector('.text-success'), cabecalho: document.querySelector(`#secao-metas [data-fechar-ano="${x.ano}"]`)?.textContent.trim() || '' };
     }, ids);
-    // No ano em execução FUTURO não há corte (pedido do cliente, 2026-11-09):
-    // a coluna vale o ano inteiro dos dois lados, e lançar realizado não mexe
-    // na meta. Com `ULTIMO`, o ano inteiro de meta é o último mês com valor —
-    // 16 —, e o realizado de janeiro é 12.
-    t(`${l} sem corte, a coluna do ano mostra o ano inteiro dos dois lados`,
-      lido.corte === null && lido.metaCelula === '16' && lido.realCelula === '12',
-      JSON.stringify(lido));
-    t(`${l} e a comparação é ano contra ano`,
-      lido.metaJanela === 16 && lido.metaAno === 16 && lido.atingiu === false,
-      JSON.stringify(lido));
-    // Sem corte, o balão não promete acumulado nenhum: ele diz que o número
-    // sai dos meses e que é lá que se lança.
-    t(`${l} e o balão não fala de um acumulado que não existe`,
-      /Total dos meses deste ano/.test(lido.dicaMeta) && !/Acumulado/.test(lido.dicaMeta),
-      JSON.stringify(lido.dicaMeta));
+    t(`${l} lançar janeiro igual à meta mostra "100% até jan" em verde e "8% do ano"`,
+      lido.pct === '100% até jan' && lido.ano === '8% do ano' && lido.verde, JSON.stringify(lido));
+    t(`${l} a coluna do ano mantém a meta cheia (1.200) e o realizado (100)`, lido.meta === '1.200' && lido.real === '100', JSON.stringify(lido));
+    // Valor em milhões não cabe ao lado do nome em cartão estreito: o fim da linha era cortado. O texto é o do print do
+    // cliente, medido na janela da prova e, no computador, também nas larguras em que os três cartões apertam.
+    const cabe = [];
+    for (const w of largura === 'celular' ? [null] : [null, 1400, 1300, 1000, 800]) {
+      if (w) await page.setViewportSize({ width: w, height: 700 });
+      cabe.push(await page.evaluate(() => {
+        const c = [...document.querySelectorAll('#secao-metas .linha-ancora')].find((n) => n.textContent.includes('Indicador acumulado QA'));
+        c.children[0].firstChild.textContent = 'Faturamento Nutrição animal Indicador acumulado QA ';
+        const textos = [...c.children[1].childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+        textos[0].textContent = '21.188.674,01 ';
+        textos[1].textContent = ' / meta 83.882.836,11 ';
+        const fim = Math.max(...[...c.querySelectorAll('span')].map((x) => x.getBoundingClientRect().right));
+        return { janela: window.innerWidth, fim: Math.round(fim), borda: Math.round(c.closest('.card-body').getBoundingClientRect().right) };
+      }));
+    }
+    if (largura !== 'celular') await page.setViewportSize({ width: 1500, height: 700 });
+    t(`${l} número em milhões cabe dentro do cartão da âncora, do celular à tela larga`, cabe.every((x) => x.fim <= x.borda), JSON.stringify(cabe));
+    t(`${l} o cartão da âncora traz os dois percentuais, em verde`, lido.cartao === '100% até jan · 8% do ano' && lido.cartaoVerde, JSON.stringify(lido));
   }
-
-  // ── A janela do ano CORRENTE, sem depender do calendário da base ─────────
-  // O "acumulado até o mês" (pedido do cliente, 2026-11-03) continua valendo
-  // onde ele quer dizer alguma coisa: no ano que está correndo, onde o corte é
-  // do CALENDÁRIO. A base de prova executa um ano futuro, então aqui a regra é
-  // medida na própria função, com o ano em execução forçado ao de hoje.
-  const corrente = await page.evaluate(() => {
-    const original = SecaoMetas.anoExecucao;
-    const ano = new Date().getFullYear();
-    const mes = new Date().getMonth() + 1;
-    SecaoMetas.anoExecucao = ano;
-    const meses = {};
-    for (let m = 1; m <= 12; m += 1) meses[m] = 10;
-    const ind = {
-      id: -1, sentido: 'MAIOR_MELHOR', agregacao: 'SOMA',
-      metas: [{ ano, valor: 120, meses }],
-      reais: [{ ano, valor: 5, meses: { 1: 5 } }],
-    };
-    const par = SecaoMetas.metaReal(ind, ano);
-    SecaoMetas.anoExecucao = original;
-    return { mes, corte: par.corte, metaJanela: par.meta.valor, metaAno: par.meta.valorAno };
-  });
-  t(`${l} no ano corrente o corte é o mês do calendário`,
-    corrente.corte === corrente.mes, JSON.stringify(corrente));
-  t(`${l} e a meta da janela acumula só até ele, guardando o ano inteiro`,
-    corrente.metaJanela === 10 * corrente.mes && corrente.metaAno === 120,
-    JSON.stringify(corrente));
   await page.evaluate(async (x) => {
     await App.api(`/api/indicadores/${x.id}/excluir`, { planejamento_id: 1 });
   }, ids);

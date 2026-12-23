@@ -84,89 +84,63 @@ const SecaoMetas = {
       ${this.ROTULO_AGREGACAO[sugerida]} — confira no cadastro (✎).">revisar o ano</span>`;
   },
 
-  /* ── O acumulado ATÉ O MÊS DE CORTE ───────────────────────────────────────
-   * Pedido do cliente (2026-11-03), olhando um indicador com realizado só em
-   * janeiro: o cartão dizia «12 (2027) / meta 16» — comparava o real de
-   * JANEIRO com a meta do ANO INTEIRO (16 é dezembro, pela regra "último
-   * mês"). Janelas diferentes, e o indicador nasce vermelho em janeiro por
-   * construção, não por desempenho.
+  /* ── O atingimento ATÉ O MÊS LANÇADO e o DO ANO ───────────────────────────
+   * Cliente, 2026-12-23, prévia aprovada: lançou em janeiro o realizado igual à meta e a coluna do ano dizia "8%" —
+   * um mês de realizado contra doze de meta. Agora o ano tem DOIS percentuais: "100% até jan" (os meses com realizado
+   * lançado contra a meta DESSES meses — dá a cor e o "na meta") e "8% do ano" (contra a meta cheia).
    *
-   * Agora, no ano em execução, meta e real são agregados na MESMA janela: do
-   * mês 1 até o mês de corte. A regra de agregação continua sendo a do
-   * indicador — soma acumula, média é a média do período, último é o último
-   * mês da janela —, e por isso "acumular" não é sempre somar: para um saldo
-   * (estoque, dívida), o acumulado até março é o saldo DE março.
-   *
-   * O corte é o MÊS DO CALENDÁRIO (escolha do cliente), com duas bordas que o
-   * calendário sozinho não resolve:
-   *  - ano em execução já encerrado (passado): o ano inteiro, mês 12 — não faz
-   *    sentido cortar 2026 em novembro quando o plano já executa 2027;
-   *  - ano em execução ainda no FUTURO (hoje é 2026 e o ciclo executa 2027):
-   *    não há mês de calendário dentro dele, e cortar no mês 11 mostraria uma
-   *    meta acumulada de onze meses contra um real de um. Aí o corte é o
-   *    último mês COM REALIZADO lançado, que é o que faz a comparação existir.
-   *    É o caso do cliente hoje, e a tela DIZ qual mês está no corte.
+   * Substitui o corte pelo mês do calendário (2026-11-03): mês ainda não lançado não derruba mais o percentual. E
+   * mantém o pedido de 2026-11-09, "quando lança o realizado não deve interferir na meta total do ano": a META da
+   * coluna do ano é sempre a do ano inteiro; quem anda com o lançamento é só o percentual.
+   */
+  /**
+   * O último mês que o CALENDÁRIO do ano em execução já alcançou. Não entra em conta nenhuma: serve ao aviso
+   * "Sem realizado de <mês>" do Acompanhamento. Ano futuro não tem corte.
    */
   mesDeCorte() {
     if (!this.anoExecucao) return null;
     const hoje = new Date();
     if (this.anoExecucao < hoje.getFullYear()) return 12;
-    if (this.anoExecucao === hoje.getFullYear()) return hoje.getMonth() + 1;
-    // Ano em execução no FUTURO: não há corte, e a coluna do ano vale o ano
-    // inteiro dos dois lados.
-    //
-    // Até 2026-11-09 o corte vinha do "último mês com realizado", e o cliente
-    // apontou o efeito: "quando lança o realizado não deve interferir na meta
-    // total do ano". Interferia — e muito. Num indicador de média com os doze
-    // meses de meta lançados, a meta do ano valia 21.000; bastava alguém
-    // lançar um realizado em maio para ela virar 18.320, que é a média de
-    // janeiro a maio. A meta não mudou: mudou a janela, e ela mudou porque
-    // alguém digitou do outro lado da tabela.
-    //
-    // O cabeçalho já denunciava a incoerência: `cabecalhoAno` chama
-    // `mesDeCorte`, que neste ramo devolvia null por não encontrar realizado
-    // nenhum — a coluna se anunciava como o ano inteiro enquanto as células
-    // mostravam janeiro a maio.
-    //
-    // Nos outros dois ramos o corte é do CALENDÁRIO, não dos dados: ele anda
-    // com o mês, nunca com o que alguém lança. Por isso a janela comum de meta
-    // e real (pedido do cliente em 2026-11-03) continua de pé onde ela quer
-    // dizer alguma coisa — no ano que está correndo.
-    return null;
+    return this.anoExecucao === hoje.getFullYear() ? hoje.getMonth() + 1 : null;
   },
 
   /**
-   * Agrega `{mes: valor}` até o mês de corte, pela regra do indicador.
+   * Agrega os meses de `{mes: valor}` pela regra do indicador — só os de `quais`, quando informado.
    *
-   * Espelha `Metas::agregar` do servidor — mês sem valor não entra em conta
-   * nenhuma, nem no numerador nem no denominador, senão a média de um
-   * trimestre lançado sairia dividida por doze. Mantê-las iguais importa: a
-   * do servidor fecha o ano, esta mostra o caminho até aqui, e duas respostas
-   * diferentes para a mesma pergunta é o pior resultado possível.
+   * Espelha `Metas::agregar` do servidor: mês sem valor não entra em conta nenhuma, nem no numerador nem no
+   * denominador, senão a média de um trimestre lançado sairia dividida por doze. Mantê-las iguais importa: a do
+   * servidor fecha o ano, esta mostra o caminho até aqui.
    */
-  agregarAte(meses, agregacao, corte) {
+  agregarMeses(meses, agregacao, quais = null) {
     const pares = Object.entries(meses || {})
       .map(([m, v]) => [Number(m), v])
-      .filter(([m, v]) => m >= 1 && m <= corte && v !== null && v !== undefined && v !== '');
+      .filter(([m, v]) => m >= 1 && (!quais || quais.includes(m)) && v !== null && v !== undefined && v !== '');
     if (!pares.length) return null;
     const valores = pares.map(([, v]) => Number(v));
     if (agregacao === 'MEDIA') return valores.reduce((a, b) => a + b, 0) / valores.length;
-    if (agregacao === 'ULTIMO') return pares.sort((a, b) => a[0] - b[0]).pop()[1];
+    if (agregacao === 'ULTIMO') return Number(pares.sort((a, b) => a[0] - b[0]).pop()[1]);
     return valores.reduce((a, b) => a + b, 0);
   },
 
   /**
-   * O valor de uma entrada (meta ou real) de um ano, acumulado até o corte.
-   *
-   * Fora do ano em execução — e quando não há corte — vale o valor do ano, que
-   * é o que o servidor já calculou: aqueles anos não têm meses.
+   * Os meses com realizado E meta de um ano, e os dois lados agregados só neles. `null` quando não há mês em comum
+   * (meta só anual, ou sem realizado): aí a comparação é a do ano. `parcial` diz que ainda falta mês da meta — com o
+   * ano todo lançado, os dois percentuais seriam o mesmo.
    */
-  valorAte(entrada, agregacao, corte) {
-    if (!entrada) return null;
-    if (!corte || !entrada.meses || !Object.keys(entrada.meses).length) {
-      return entrada.valor ?? null;
-    }
-    return this.agregarAte(entrada.meses, agregacao, corte);
+  janelaLancada(ind, meta, real) {
+    const com = (e) => Object.entries((e && e.meses) || {})
+      .filter(([, v]) => v !== null && v !== undefined && v !== '').map(([m]) => Number(m));
+    const daMeta = com(meta);
+    const meses = com(real).filter((m) => daMeta.includes(m)).sort((a, b) => a - b);
+    if (!meses.length) return null;
+    const ultimo = meses[meses.length - 1];
+    return {
+      meses,
+      ate: MESES_CURTOS[ultimo - 1],
+      parcial: meses.length < daMeta.length,
+      meta: this.agregarMeses(meta.meses, ind.agregacao, meses),
+      real: this.agregarMeses(real.meses, ind.agregacao, meses),
+    };
   },
 
   fmt(v, casas = 2) {
@@ -215,27 +189,13 @@ const SecaoMetas = {
       : ((reais[reais.length - 1] || {}).ano ?? (metas[0] || {}).ano ?? null);
     const realAno = reais.find((r) => r.ano == ano) || null;
     const metaAno = metas.find((m) => m.ano == ano) || null;
-    // No ano em execução a comparação é na MESMA janela: do mês 1 ao mês de
-    // corte, para os dois lados (pedido do cliente, 2026-11-03). Nos demais
-    // anos não há meses, e `valorAte` devolve o valor do ano.
-    const corte = ano === this.anoExecucao ? this.mesDeCorte() : null;
-    const comJanela = (entrada) => (entrada === null ? null : {
-      ...entrada,
-      valor: this.valorAte(entrada, i.agregacao, corte),
-      // O valor do ano INTEIRO não se perde: ele é o que o balão explica, para
-      // ninguém ler o acumulado de janeiro como se fosse a meta do ano.
-      valorAno: entrada.valor ?? null,
-    });
-    const real = comJanela(realAno);
-    const meta = comJanela(metaAno);
-    const comparavel = real && meta
-      && real.valor !== null && meta.valor !== null;
-    const atingiu = comparavel
-      ? (i.sentido === 'MENOR_MELHOR'
-          ? Number(real.valor) <= Number(meta.valor)
-          : Number(real.valor) >= Number(meta.valor))
-      : null;
-    return { real, meta, ano, atingiu, corte };
+    // `valor` é sempre o do ano inteiro; quem diz se atingiu é a janela dos meses lançados (ver `janelaLancada`).
+    const janela = realAno && metaAno ? this.janelaLancada(i, metaAno, realAno) : null;
+    const vr = janela ? janela.real : realAno?.valor ?? null;
+    const vm = janela ? janela.meta : metaAno?.valor ?? null;
+    const atingiu = vr === null || vm === null ? null
+      : (i.sentido === 'MENOR_MELHOR' ? Number(vr) <= Number(vm) : Number(vr) >= Number(vm));
+    return { real: realAno, meta: metaAno, ano, atingiu, janela };
   },
 
   /**
@@ -270,20 +230,12 @@ const SecaoMetas = {
     if (mes !== 0) {
       return entrada && entrada.meses ? entrada.meses[mes] ?? null : null;
     }
-    // No ano em execução a célula do ano mostra o ACUMULADO até o mês de
-    // corte (pedido do cliente, 2026-11-03) — a mesma janela da meta logo
-    // acima, para as duas linhas se compararem. Os meses continuam todos ali,
-    // e o balão diz o ano inteiro.
-    const corte = ano === this.anoExecucao ? this.mesDeCorte() : null;
-    return corte
-      ? this.valorAte(entrada, ind.agregacao, corte)
-      : (entrada ? entrada.valor : null);
+    return entrada ? entrada.valor : null;
   },
 
   celula(ind, tipo, ano, entrada, mes = 0) {
     const anual = mes === 0;
     const casas = this.casas(ind);
-    const corte = anual && ano === this.anoExecucao ? this.mesDeCorte() : null;
     const bruto = this.valorDaCelula(ind, ano, entrada, mes);
     // **Um caminho de lançamento por ano** (decisão do cliente): o ano em
     // execução é lançado MÊS A MÊS e a célula do ano mostra o total, sem campo;
@@ -297,16 +249,7 @@ const SecaoMetas = {
     // quando um mês muda.
     const marcas = `data-celula-ind="${ind.id}" data-tipo="${tipo}" data-ano="${ano}" data-mes="${mes}"`;
     if (!App.podeEditar() || derivada) {
-      const cheio = entrada ? entrada.valor : null;
-      const dica = derivada
-        ? ` title="${Modal.esc(corte
-          ? `Acumulado de janeiro a ${MESES_CURTOS[corte - 1]}, pela regra `
-            + `"${this.ROTULO_AGREGACAO[ind.agregacao] || this.ROTULO_AGREGACAO.SOMA}"`
-            + (cheio !== null && cheio !== undefined
-              ? `. No ano inteiro: ${this.fmt(cheio, casas)}` : '')
-            + '. Para mudar, lance no mês.'
-          : 'Total dos meses deste ano — para mudar, lance no mês')}"`
-        : '';
+      const dica = derivada ? ' title="Total dos meses deste ano — para mudar, lance no mês"' : '';
       return `<td class="${classe}" ${marcas}${dica}>${this.fmt(bruto, casas)}</td>`;
     }
     const quando = anual ? ano : `${MESES_CURTOS[mes - 1]}/${ano}`;
@@ -352,8 +295,11 @@ const SecaoMetas = {
    * verdade, porque a comparação de `atingiu` funciona com negativo.
    */
   atingimento(ind, ano, meta, real, mes = 0) {
-    const m = this.valorDaCelula(ind, ano, meta, mes);
-    const r = this.valorDaCelula(ind, ano, real, mes);
+    return this.razao(ind, this.valorDaCelula(ind, ano, meta, mes), this.valorDaCelula(ind, ano, real, mes));
+  },
+
+  /** realizado ÷ meta, com a cor (`atingiu`) e o motivo de não haver percentual. */
+  razao(ind, m, r) {
     if (m === null || m === undefined || m === '' || r === null || r === undefined || r === '') {
       return { pct: null, atingiu: null, motivo: 'Sem meta ou sem realizado neste período.' };
     }
@@ -378,16 +324,40 @@ const SecaoMetas = {
     return { pct: vr / vm, atingiu, motivo: '' };
   },
 
+  /**
+   * O atingimento de um ANO, pronto para mostrar: `principal` ("100% até jan", que dá a cor), `doAno` ("8% do ano",
+   * vazio quando não acrescenta nada) e o balão. Uma função só para Metas, cartões, Matriz de Execução e Acompanhamento.
+   */
+  atingimentoDoAno(ind, meta, real) {
+    const texto = (p) => (p === null ? '—'
+      : `${(100 * p).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`);
+    const ano = this.razao(ind, meta ? meta.valor : null, real ? real.valor : null);
+    const janela = meta && real ? this.janelaLancada(ind, meta, real) : null;
+    const menor = ind.sentido === 'MENOR_MELHOR' ? '; menor melhor: até 100% é verde' : '';
+    if (!janela || !janela.parcial) {
+      return { ...ano, principal: texto(ano.pct), doAno: '',
+        dica: ano.motivo || `Atingimento do ano (realizado ÷ meta${menor}).` };
+    }
+    const j = this.razao(ind, janela.meta, janela.real);
+    const c = this.casas(ind);
+    return {
+      ...j,
+      principal: `${texto(j.pct)} até ${janela.ate}`,
+      doAno: ano.pct === null ? '' : `${texto(ano.pct)} do ano`,
+      dica: `${j.motivo ? `${j.motivo} ` : ''}Meses com realizado (${janela.meses.map((m) => MESES_CURTOS[m - 1]).join(', ')}): `
+        + `${this.fmt(janela.real, c)} de ${this.fmt(janela.meta, c)}${menor}. `
+        + `No ano: ${this.fmt(real.valor, c)} de ${this.fmt(meta.valor, c)}.`,
+    };
+  },
+
   celulaAtingimento(ind, ano, meta, real, mes = 0) {
-    const { pct, atingiu, motivo } = this.atingimento(ind, ano, meta, real, mes);
-    const cor = atingiu === null
+    const a = mes ? this.atingimento(ind, ano, meta, real, mes) : this.atingimentoDoAno(ind, meta, real);
+    const cor = a.atingiu === null
       ? 'text-muted'
-      : (atingiu ? 'text-success fw-bold' : 'text-danger fw-bold');
-    const texto = pct === null
-      ? '—'
-      : `${(100 * pct).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`;
-    const quando = mes ? `${MESES_CURTOS[mes - 1]}/${ano}` : String(ano);
-    const dica = motivo || `Atingimento de ${quando} (realizado ÷ meta${
+      : (a.atingiu ? 'text-success fw-bold' : 'text-danger fw-bold');
+    const texto = !mes ? `${a.principal}${a.doAno ? `<small class="pct-do-ano">${a.doAno}</small>` : ''}`
+      : a.pct === null ? '—' : `${(100 * a.pct).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`;
+    const dica = !mes ? a.dica : a.motivo || `Atingimento de ${MESES_CURTOS[mes - 1]}/${ano} (realizado ÷ meta${
       ind.sentido === 'MENOR_MELHOR' ? '; menor melhor: até 100% é verde' : ''}).`;
     return `<td class="valor${mes ? ' celula-mes' : ''} celula-atingimento ${cor}"
       data-atingimento-ind="${ind.id}" data-ano="${ano}" data-mes="${mes}"
@@ -414,18 +384,10 @@ const SecaoMetas = {
       return `<th class="col-ano"><button type="button" class="btn-ano" data-abrir-ano="${ano}"
         title="Abrir ${ano} mês a mês" aria-expanded="false">${ano} <span aria-hidden="true">▸</span></button></th>`;
     }
-    // A coluna do total do ano em execução leva o MÊS DE CORTE no rótulo: ela
-    // mostra o acumulado até ali, e sem dizê-lo o número se lê como o do ano
-    // inteiro. O corte não depende do indicador aqui — só a borda do ano
-    // futuro depende, e nela o rótulo fica sem o sufixo, porque cada linha
-    // pode estar num mês diferente.
-    const corte = this.mesDeCorte();
-    const ate = corte ? ` · até ${MESES_CURTOS[corte - 1]}` : '';
     return MESES_CURTOS.map((m) => `<th class="col-mes">${m}</th>`).join('')
       + `<th class="col-ano col-total"><button type="button" class="btn-ano" data-fechar-ano="${ano}"
-        title="Recolher os meses de ${ano} (o lançamento continua sendo no mês).${ate
-          ? ` A coluna mostra o acumulado até ${MESES_CURTOS[corte - 1]}.` : ''}"
-        aria-expanded="true">${ano}${ate} <span aria-hidden="true">▾</span></button></th>`;
+        title="Recolher os meses de ${ano} (o lançamento continua sendo no mês)."
+        aria-expanded="true">${ano} <span aria-hidden="true">▾</span></button></th>`;
   },
 
   /**
@@ -463,23 +425,16 @@ const SecaoMetas = {
     return horizontes.map((h) => {
       const ancoras = indicadores.filter((i) => Number(i.metrica_ancora) && i.horizonte_id == h.id);
       const itens = ancoras.map((i) => {
-        const { real, meta, atingiu, corte } = this.metaReal(i, this.anoExecucao);
-        // O mês do corte vai À VISTA, junto do ano: sem ele, "12 / meta 14"
-        // se lê como o ano inteiro, e 14 não é a meta do ano — é a dele até
-        // aqui. O balão guarda a meta cheia.
-        const janela = corte ? `${this.anoExecucao} · até ${MESES_CURTOS[corte - 1]}` : real?.ano;
-        const dica = corte
-          ? `Acumulado de janeiro a ${MESES_CURTOS[corte - 1]} de ${this.anoExecucao}, `
-            + `pela regra "${this.ROTULO_AGREGACAO[i.agregacao] || this.ROTULO_AGREGACAO.SOMA}".`
-            + (meta?.valorAno !== null && meta?.valorAno !== undefined
-              ? ` Meta do ano inteiro: ${this.fmt(meta.valorAno, this.casas(i))}.` : '')
-          : '';
-        return `<div class="d-flex justify-content-between align-items-baseline gap-2 mt-1">
+        const { real, meta, atingiu } = this.metaReal(i, this.anoExecucao);
+        const a = real && meta ? this.atingimentoDoAno(i, meta, real) : null;
+        const dica = a ? a.dica : '';
+        return `<div class="linha-ancora d-flex justify-content-between align-items-baseline gap-2 mt-1">
           <span class="small">${Modal.esc(i.nome)} <span class="text-muted">(${Modal.esc(i.unidade)})</span></span>
           <span class="text-nowrap small ${atingiu === null ? 'text-muted' : atingiu ? 'text-success fw-bold' : 'text-danger fw-bold'}"
             ${dica ? `title="${Modal.esc(dica)}"` : ''}>
-            ${real ? `${this.fmt(real.valor, this.casas(i))} <span class="text-muted">(${Modal.esc(String(janela))})</span>` : 'sem real'}
+            ${real ? `${this.fmt(real.valor, this.casas(i))} <span class="text-muted">(${Modal.esc(String(real.ano))})</span>` : 'sem real'}
             ${meta ? ` / meta ${this.fmt(meta.valor, this.casas(i))}` : ''}
+            ${a && a.doAno ? `<span class="d-block text-end" data-ancora-pct>${a.principal} <small class="text-muted fw-normal">· ${a.doAno}</small></span>` : ''}
           </span>
         </div>`;
       }).join('');

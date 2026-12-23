@@ -1742,31 +1742,21 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
     Funcionava, mas pedia que alguém conciliasse dois números do mesmo ano na
     mesma linha. **Não reabra isso sem o cliente**: a regra atual é dele, e é a
     que a tela e as duas baterias assumem.
-  - **Meta × real se comparam na MESMA janela** (2026-11-03, pedido do
-    cliente: "preciso ter a possibilidade de acumular até o mês atual"). No ano
-    em execução, o cartão e a coluna do ano mostram o acumulado **até o mês do
-    calendário** — meta e realizado pela mesma regra de agregação do indicador
-    (`SecaoMetas.mesDeCorte`/`agregarAte`, espelho de `Metas::agregar`). Sem
-    isso a tela comparava doze meses de meta contra um de realizado e dizia
-    "12 de 16" em janeiro: atraso que não existe, no número que o Conselho lê
-    primeiro. O corte é o mês de HOJE (escolha do cliente entre as duas
-    opções), não o último mês lançado — lançar com atraso não pode encolher a
-    meta. Ano passado corta em dezembro.
-    **Ano futuro NÃO tem corte** (correção de 2026-11-09, pedido do cliente:
-    "quando lança o realizado não deve interferir na meta total do ano"). Ele
-    cortava no último mês com realizado, e era o realizado movendo a janela da
-    META: num indicador de média com os doze meses lançados, a meta do ano
-    valia 21.000 e passava a 18.320 — a média de janeiro a maio — assim que
-    alguém lançasse um realizado em maio. A meta não mudava; mudava a janela,
-    porque alguém digitou do outro lado da tabela. O cabeçalho já denunciava a
-    incoerência: ele chamava `mesDeCorte` sem indicador, recebia `null` e se
-    anunciava como o ano inteiro enquanto as células mostravam cinco meses.
-    Agora o corte é **só do calendário** — `mesDeCorte()` não recebe mais
-    parâmetro nenhum, e é isso que impede a regra de voltar a olhar para os
-    dados. A bateria mede a aridade da função, além do número na tela.
-    O valor do ano inteiro não some: vai no `title` da célula e do cartão
-    ("Meta do ano inteiro: 16"), e o cabeçalho da coluna diz "· até <mês>" —
-    um acumulado sem dizer até quando é o mesmo erro, do outro lado.
+  - **O ano em execução tem DOIS percentuais** (cliente, 2026-12-23, prévia
+    aprovada): **"100% até jan"** — os meses com realizado lançado contra a meta
+    DESSES meses; dá a cor, o "na meta/abaixo" e a contagem — e, menor, **"8% do
+    ano"**, contra a meta cheia. Ele lançou janeiro igual à meta e a coluna dizia
+    "8%". Mês sem realizado (inclusive no meio) não derruba o percentual; com o
+    ano todo lançado, ou com meta só anual, há um percentual só. A janela é
+    `SecaoMetas.janelaLancada` (pelos DADOS, não pelo calendário) e o texto é
+    `atingimentoDoAno` — a mesma função em Metas, cartões das âncoras, Matriz de
+    Execução e Acompanhamento.
+    **A META da coluna do ano é sempre a do ano inteiro** (pedido de 2026-11-09:
+    "quando lança o realizado não deve interferir na meta total do ano"); o que
+    anda com o lançamento é o percentual. O corte pelo mês do calendário
+    (2026-11-03), que mostrava meta e real acumulados "até <mês>", **saiu**:
+    `mesDeCorte` só serve hoje ao aviso "Sem realizado de <mês>" da pauta do
+    Acompanhamento.
   O **mês é RECUSADO fora de 0–12** (`Mês inválido`), como o texto que não é
   número: um 13 encaixado em dezembro gravaria no lugar errado sem ninguém ver.
   Limpar um valor apaga só o **grão enviado** — limpar o anual não leva junto os
@@ -2955,7 +2945,7 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (DECIMAL 18,3, NULL) e `valor_inicial_ref` (texto livre, "média de 2026"), no formulário Editar indicador de Metas
   (tipo de campo novo `numero` no `Modal`: o de dinheiro com sinal e três casas; vazio = NULL, não zero; texto
   recusado). No Acompanhamento, embaixo do nome do indicador, **"Do valor inicial à meta"**: (real − inicial) ÷
-  (meta − inicial), entre 0 e 100%, com real e meta **da mesma janela da linha** ("até nov"); indicador que SOMA
+  (meta − inicial), entre 0 e 100%, com real e meta **dos meses com realizado lançado** ("até mar"); indicador que SOMA
   os meses usa o inicial **proporcional à janela** (corte ÷ 12), senão o progresso do começo do ano sairia zero;
   "menor é melhor" funciona sem caso à parte. Sem inicial: "— defina em Metas". A escolha ganha a terceira leitura
   **"Progresso dos indicadores"** = média das barras dos que têm inicial ("média de X de Y (Z sem valor inicial)").
