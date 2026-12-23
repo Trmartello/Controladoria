@@ -13119,11 +13119,13 @@ async function provasAcompanhamento(page) {
     await page.click(`.acp-bloco[data-acp-raia="${massa.eixo}"] [data-acp-expandir]`);
     const outro = await page.evaluate(() => [...document.querySelectorAll('#sel-negocio option')].map((o) => o.value).find((v) => v && v !== 'CORP'));
     if (outro) {
+      // Espera a PINTURA do plano novo (`acpPlano`): o plano troca antes de os dados chegarem, e com o servidor ocupado
+      // a prova lia a tela do negócio anterior, ainda com o eixo aberto.
       await irPara(outro);
-      await esperar(page, `!!SecaoAcompanhamento.plan && SecaoAcompanhamento.plan.escopo !== 'CORPORATIVO' && !!document.querySelector('#secao-acompanhamento .acp')`, 30000);
+      await esperar(page, `!!SecaoAcompanhamento.plan && SecaoAcompanhamento.plan.escopo !== 'CORPORATIVO' && document.querySelector('#secao-acompanhamento .acp')?.dataset.acpPlano == SecaoAcompanhamento.plan.id`, 30000);
       const noOutro = await page.evaluate(() => [...document.querySelectorAll('.acp-bloco[data-acp-raia]')].every((b) => b.classList.contains('acp-fechado')));
       await irPara('CORP');
-      await esperar(page, `!!SecaoAcompanhamento.plan && SecaoAcompanhamento.plan.escopo === 'CORPORATIVO' && !!document.querySelector('#secao-acompanhamento .acp-bloco[data-acp-raia="${massa.eixo}"]')`, 30000);
+      await esperar(page, `!!SecaoAcompanhamento.plan && SecaoAcompanhamento.plan.escopo === 'CORPORATIVO' && !!document.querySelector('#secao-acompanhamento .acp-bloco[data-acp-raia="${massa.eixo}"]') && document.querySelector('#secao-acompanhamento .acp')?.dataset.acpPlano == SecaoAcompanhamento.plan.id`, 30000);
       const deVolta = await cab('estado');
       t(`${l} eixos: trocar de negócio recolhe todos (no outro negócio e ao voltar)`, noOutro && deVolta.fechado, JSON.stringify({ noOutro, deVolta }));
     }
