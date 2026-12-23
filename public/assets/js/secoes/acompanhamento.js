@@ -56,50 +56,48 @@ const SecaoAcompanhamento = {
   // ── Leitura dos dados ────────────────────────────────────────────────────
 
   /**
-   * Meta × real de um indicador no ano em execução, pela regra da tela de Metas.
-   * `metaReal` lê `this.anoExecucao` para decidir o mês de corte; ele é posto num
-   * objeto que herda de SecaoMetas, e não no próprio SecaoMetas, para não mexer
-   * no estado da tela de Metas (que tem o dela).
+   * Meta × real de um indicador no ano em execução, pela regra da tela de Metas: real e meta são os do ano, e o
+   * percentual, a cor e o "na meta" são os dos meses com realizado lançado (`SecaoMetas.janelaLancada`).
+   * `mesDeCorte` lê `this.anoExecucao`; ele é posto num objeto que herda de SecaoMetas, e não no próprio
+   * SecaoMetas, para não mexer no estado da tela de Metas (que tem o dela).
    */
   lerIndicador(ind) {
     const ano = Number(this.dados.ano_execucao);
     const regra = Object.assign(Object.create(SecaoMetas), { anoExecucao: ano });
-    const { real, meta, atingiu, corte } = regra.metaReal(ind, ano);
+    const { real, meta, atingiu, janela } = regra.metaReal(ind, ano);
     const vr = real?.valor ?? null;
     const vm = meta?.valor ?? null;
-    // O mesmo critério de `SecaoMetas.atingimento`: realizado ÷ meta, e sem
-    // percentual quando a meta é zero ou há sinal negativo (a divisão inverteria
-    // o sentido). A cor continua dizendo a verdade, pelo `atingiu`.
-    let pct = null;
-    if (vr !== null && vm !== null && vm !== 0 && vm > 0 && vr >= 0) pct = vr / vm;
+    const atingimento = regra.atingimentoDoAno(ind, meta, real);
     let situacao = 'sem_meta';
     if (vm !== null && vr === null) situacao = 'sem_real';
     else if (atingiu === true) situacao = 'na_meta';
     else if (atingiu === false) situacao = 'abaixo';
-    // Faltou o último mês FECHADO (o anterior ao corte) num indicador mês a mês.
+    // Faltou o último mês FECHADO (o anterior ao do calendário) num indicador mês a mês.
+    const corte = regra.mesDeCorte();
     let faltaMes = null;
     if (corte && corte > 1 && real && real.meses) {
       const meses = Object.keys(real.meses).map(Number);
       if (meses.length && Math.max(...meses) < corte - 1) faltaMes = corte - 1;
     }
-    return { vr, vm, pct, situacao, corte, faltaMes, ...this.progresso(ind, vr, vm, meta, corte) };
+    return { vr, vm, atingimento, situacao, faltaMes, ...this.progresso(ind, vr, vm, janela) };
   },
 
   /**
    * Quanto do caminho do VALOR INICIAL até a meta já foi percorrido (Fase 2, item 1 — cliente, 2026-12-22):
-   * (real − inicial) ÷ (meta − inicial), entre 0 e 1. Real e meta são os da MESMA janela que a linha mostra
-   * ("até nov"). Num indicador que SOMA os meses, a janela é uma fração do ano e o inicial (um valor de ano)
-   * entra na mesma proporção — senão o progresso de fevereiro sairia sempre zero. Vale para "menor é melhor"
-   * sem caso à parte: o sinal do numerador e o do denominador se invertem juntos. Sem valor inicial, "—".
+   * (real − inicial) ÷ (meta − inicial), entre 0 e 1. Real e meta são os dos meses com realizado lançado ("até
+   * mar"). Num indicador que SOMA os meses, essa janela é uma fração do ano e o inicial (um valor de ano) entra na
+   * mesma proporção — senão o progresso de fevereiro sairia sempre zero. Vale para "menor é melhor" sem caso à
+   * parte: o sinal do numerador e o do denominador se invertem juntos. Sem valor inicial, "—".
    */
-  progresso(ind, vr, vm, meta, corte) {
+  progresso(ind, vrAno, vmAno, janela) {
+    const vr = janela ? janela.real : vrAno;
+    const vm = janela ? janela.meta : vmAno;
+    const lido = { progReal: vr, progMeta: vm, progAte: janela && janela.parcial ? janela.ate : '' };
     const inicial = ind.valor_inicial === null || ind.valor_inicial === undefined ? null : Number(ind.valor_inicial);
-    if (inicial === null) return { prog: null, semInicial: true, inicialJanela: null };
-    const mensal = meta && meta.meses && Object.keys(meta.meses).length;
-    const fracao = ind.agregacao === 'SOMA' && corte && mensal ? Math.min(corte, 12) / 12 : 1;
-    const base = inicial * fracao;
-    if (vr === null || vm === null || vm === base) return { prog: null, semInicial: false, inicialJanela: base };
-    return { prog: Math.max(0, Math.min(1, (vr - base) / (vm - base))), semInicial: false, inicialJanela: base };
+    if (inicial === null) return { ...lido, prog: null, semInicial: true, inicialJanela: null };
+    const base = inicial * (ind.agregacao === 'SOMA' && janela ? janela.meses.length / 12 : 1);
+    if (vr === null || vm === null || vm === base) return { ...lido, prog: null, semInicial: false, inicialJanela: base };
+    return { ...lido, prog: Math.max(0, Math.min(1, (vr - base) / (vm - base))), semInicial: false, inicialJanela: base };
   },
 
   /** A terceira leitura da escolha: a média das barras "do valor inicial à meta" dos indicadores dela. */
@@ -120,7 +118,7 @@ const SecaoAcompanhamento = {
         <span class="acp-prog-sem">— sem valor inicial: defina em Metas para medir o progresso</span></div>`;
     }
     const ref = i.valor_inicial_ref ? ` (${this.esc(i.valor_inicial_ref)})` : '';
-    const caminho = `inicial ${fmt(l.inicialJanela)}${ref} → real ${fmt(l.vr)} → meta ${fmt(l.vm)}`;
+    const caminho = `inicial ${fmt(l.inicialJanela)}${ref} → real ${fmt(l.progReal)} → meta ${fmt(l.progMeta)}${l.progAte ? ` (até ${l.progAte})` : ''}`;
     if (l.prog === null) {
       return `<div class="acp-prog" data-acp-prog="—"><span class="acp-prog-rot">Do valor inicial à meta</span><b>—</b>
         <span class="acp-prog-cam">${caminho}</span></div>`;
@@ -224,10 +222,7 @@ const SecaoAcompanhamento = {
 
   janela() {
     const ano = this.dados.ano_execucao;
-    const corte = this.dados.indicadores.map((i) => i.leitura.corte).find((c) => c) ?? null;
-    if (!corte) return { curta: `ano ${ano}`, longa: `Metas de ${ano} inteiro — o ano em execução ainda não tem mês de corte` };
-    const ate = corte === 1 ? 'jan' : `jan–${this.MESES[corte - 1]}`;
-    return { curta: `${ate}/${ano}`, longa: `Meta × real de ${ate}/${ano} (mês de corte da tela de Metas)` };
+    return { curta: `ano ${ano}`, longa: `Metas de ${ano}. O percentual, a cor e o "na meta" comparam os meses com realizado lançado com a meta desses meses.` };
   },
 
   // ── Pauta de atenção ────────────────────────────────────────────────────
@@ -540,7 +535,6 @@ const SecaoAcompanhamento = {
     const inds = e.inds.length ? e.inds.map((i) => {
       const l = i.leitura;
       const [cl, rot] = SIT[l.situacao];
-      const pct = l.pct === null ? '—' : `${(l.pct * 100).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`;
       // Cartão em três colunas (cliente, 2026-12-23: "no computador divida em três colunas para melhor separar os
       // tópicos"): 1 quem é o indicador e os projetos que o movem | 2 os números e o progresso | 3 a pauta.
       return `<div class="acp-linha acp-ind" data-acp-indicador="${i.id}">
@@ -552,7 +546,7 @@ const SecaoAcompanhamento = {
           <div class="acp-nums">
             <div class="acp-num"><span class="rt">Real</span><b>${fmt(l.vr)}</b></div>
             <div class="acp-num"><span class="rt">Meta</span><b>${fmt(l.vm)}</b></div>
-            <div class="acp-num acp-pct ${cl}"><span class="rt">Atingido</span><b>${pct}</b></div>
+            <div class="acp-num acp-pct ${cl}" title="${this.esc(l.atingimento.dica)}"><span class="rt">Atingido</span><b>${l.atingimento.principal}</b>${l.atingimento.doAno ? `<small class="pct-do-ano">${l.atingimento.doAno}</small>` : ''}</div>
           </div>
           <div class="acp-col-pe">${this.linhaProgresso(i, fmt)}</div></div>
         ${this.celulaPauta(this.pontos.porIndicador.get(i.id) || [],

@@ -5605,3 +5605,7 @@ strong + .lista-topicos { margin-top: .1rem; }
 @media (max-width: 575.98px) {
   .imp-campos { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Atingimento do ano em dois percentuais (cliente, 2026-12-23): "100% até jan" dá a cor; embaixo, "8% do ano". */
+.pct-do-ano { display: block; color: #6c757d; font-weight: 500; font-size: .72rem; white-space: nowrap; }
+.tabela-metas td.celula-atingimento { white-space: nowrap; }

@@ -238,10 +238,12 @@ const SecaoCascata = {
       // matriz voltaria a ler cada linha por um ano diferente (o do último
       // real lançado), que é o defeito que o cliente apontou.
       const { real, meta, atingiu } = SecaoMetas.metaReal(i, this.dados.ano_execucao);
+      const pct = real && meta ? SecaoMetas.atingimentoDoAno(i, meta, real) : null;
       const cor = atingiu === null ? 'text-muted' : atingiu ? 'text-success fw-bold' : 'text-danger fw-bold';
       return `<div class="small text-nowrap ${cor}">
         ${real ? `${fmt(real.valor)} <span class="text-muted">(${real.ano})</span>` : 'sem real'}
-        ${meta ? ` / meta ${fmt(meta.valor)}` : ''}</div>`;
+        ${meta ? ` / meta ${fmt(meta.valor)}` : ''}
+        ${pct && pct.doAno ? `<div data-kpi-pct title="${Modal.esc(pct.dica)}">${pct.principal} <small class="text-muted fw-normal">· ${pct.doAno}</small></div>` : ''}</div>`;
     };
 
     const corpo = raias.map((raia) => {
