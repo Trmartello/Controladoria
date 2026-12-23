@@ -233,6 +233,17 @@ const SecaoMetas = {
     return entrada ? entrada.valor : null;
   },
 
+  /**
+   * A largura do campo é a do número que ele mostra (cliente, 2026-12-23: "6.438.67…" cortado nos meses). Campo de
+   * texto não cresce com o conteúdo como uma célula comum: sem isto a coluna fica do tamanho do campo, e o fim do
+   * valor some. `ch` é a largura do algarismo; ponto e vírgula ocupam menos da metade disso.
+   */
+  larguraCelula(texto) {
+    const t = String(texto);
+    const separadores = (t.match(/[.,]/g) || []).length;
+    return `min-width:calc(${Math.max(5, t.length - separadores / 2)}ch + 14px)`;
+  },
+
   celula(ind, tipo, ano, entrada, mes = 0) {
     const anual = mes === 0;
     const casas = this.casas(ind);
@@ -255,6 +266,7 @@ const SecaoMetas = {
     const quando = anual ? ano : `${MESES_CURTOS[mes - 1]}/${ano}`;
     return `<td class="${classe}" ${marcas}>
       <input type="text" class="celula-valor" inputmode="decimal" data-sinal autocomplete="off"
+        style="${this.larguraCelula(this.fmt(bruto, casas))}"
         value="${Modal.esc(this.fmt(bruto, casas))}" data-bruto="${bruto ?? ''}" data-casas="${casas}"
         data-ind="${ind.id}" data-tipo="${tipo}" data-ano="${ano}" data-mes="${mes}"
         aria-label="${tipo === 'META' ? 'Meta' : 'Realizado'} de ${quando} — ${Modal.esc(ind.nome)}">
@@ -557,6 +569,7 @@ const SecaoMetas = {
     if (!vazio && !Number.isFinite(Number(texto))) {
       this.avisar('Valor inválido: informe um número.');
       inp.value = this.fmt(inp.dataset.bruto || null, Number(inp.dataset.casas) || 2);
+      inp.style.cssText = this.larguraCelula(inp.value);
       inp.classList.add('celula-erro');
       return;
     }
@@ -579,6 +592,7 @@ const SecaoMetas = {
       ind.reais = r.reais;
       inp.dataset.bruto = vazio ? '' : String(Number(texto));
       inp.value = this.fmt(vazio ? null : Number(texto), Number(inp.dataset.casas) || 2);
+      inp.style.cssText = this.larguraCelula(inp.value);
       this.avisar('');
       inp.classList.add('celula-salva');
       setTimeout(() => inp.classList.remove('celula-salva'), 1200);
@@ -596,6 +610,7 @@ const SecaoMetas = {
       this.avisar(e.message);
       inp.classList.add('celula-erro');
       inp.value = this.fmt(inp.dataset.bruto || null, Number(inp.dataset.casas) || 2);
+      inp.style.cssText = this.larguraCelula(inp.value);
     } finally {
       inp.classList.remove('celula-gravando');
     }
@@ -680,11 +695,13 @@ const SecaoMetas = {
       // sobra aqui é o que a célula NÃO faz — revisar a meta criando versão
       // nova (gesto deliberado, nunca consequência de uma correção de
       // digitação), editar o cadastro e excluir.
-      const acoes = App.podeEditar() ? `
-        ${anosAnuais.length ? `<button class="btn btn-sm btn-outline-success" data-revisar="${i.id}"
-          title="Revisar as metas dos anos de lançamento anual — grava versão nova e preserva a anterior">⟳ Revisar</button>` : ''}
+      // O Revisar vai na linha de BAIXO (cliente, 2026-12-23): a coluna parada à direita fica com a largura de dois
+      // botões pequenos, e sobra espaço para os meses.
+      const acoes = App.podeEditar() ? `<div class="acoes-metas">
         <button class="btn btn-sm btn-outline-secondary" data-editar="${i.id}" title="Editar indicador">✎</button>
-        <button class="btn btn-sm btn-outline-danger" data-excluir="${i.id}" title="Excluir">×</button>` : '';
+        <button class="btn btn-sm btn-outline-danger" data-excluir="${i.id}" title="Excluir">×</button>
+        ${anosAnuais.length ? `<button class="btn btn-sm btn-outline-success" data-revisar="${i.id}"
+          title="Revisar as metas dos anos de lançamento anual — grava versão nova e preserva a anterior">⟳ Revisar</button>` : ''}</div>` : '';
       // Um `<tbody>` POR INDICADOR, e não `<tr>` soltos num tbody só: o
       // indicador ocupa TRÊS linhas (Meta, Real e %) com `rowspan`, e arrastar
       // precisa mover as três juntas. Com o tbody o arraste move um elemento
@@ -881,7 +898,8 @@ const SecaoMetas = {
       // Marcar a sujeira no `input` (que o próprio filtro emite) e gravar no
       // `blur` dá o mesmo comportamento que se queria do `change`: uma
       // gravação por campo deixado, e nenhuma a cada tecla.
-      inp.addEventListener('input', () => { inp.dataset.sujo = '1'; });
+      const ajustar = () => { inp.style.cssText = this.larguraCelula(inp.value); };
+      inp.addEventListener('input', () => { inp.dataset.sujo = '1'; ajustar(); });
       inp.addEventListener('blur', () => {
         if (inp.dataset.sujo === '1') {
           delete inp.dataset.sujo;
@@ -889,6 +907,7 @@ const SecaoMetas = {
           return;
         }
         inp.value = this.fmt(inp.dataset.bruto || null, Number(inp.dataset.casas) || 2);
+        ajustar();
       });
       inp.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); }

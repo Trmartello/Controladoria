@@ -65,7 +65,8 @@ o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco i
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #208 | 2026-12-23 | Metas, cartões das âncoras, Matriz de Execução e Acompanhamento: dois percentuais no ano em execução — "100% até jan" (meses com realizado contra a meta deles; dá a cor e o "na meta") e "8% do ano"; a meta do ano fica sempre cheia | `8b6bd40951` | (no PR seguinte) | — |
+| #209 | 2026-12-23 | Metas: valores dos meses inteiros na tabela (a largura do campo vem do número) e o botão Revisar embaixo do Editar e do Excluir | `37b1d431d9` | (no PR seguinte) | — |
+| #208 | 2026-12-23 | Metas, cartões das âncoras, Matriz de Execução e Acompanhamento: dois percentuais no ano em execução — "100% até jan" (meses com realizado contra a meta deles; dá a cor e o "na meta") e "8% do ano"; a meta do ano fica sempre cheia | `8b6bd40951` | `37b1d431d9` | — |
 | #207 | 2026-12-23 | Metas: no ano em execução o realizado é só a soma dos meses — valor anual antigo não aparece mais no total com os meses em branco (o valor continua guardado) | `0266bb662a` | `8b6bd40951` | — |
 | #206 | 2026-12-23 | Acompanhamento: larguras das três colunas — pauta de atenção encostada na borda direita com a largura do texto, 2ª coluna conforme o conteúdo e o espaço extra para a 1ª; duas colunas com a pauta embaixo entre 768 e 1099 px | `269f1b9410` | `0266bb662a` | — |
 | #205 | 2026-12-23 | Acompanhamento, Fase 2 item 4: impedimento do projeto — Bloqueado / Aguardando aprovação com motivo e data, à parte do status (Editar projeto, selo e faixa no cartão, selo na frente, pauta e cartão "Projetos no plano"); cartões do Acompanhamento em três colunas com largura pelo conteúdo | `d453f2abb3` | `269f1b9410` | sim — tabela nova `projeto_impedimento` (só acrescenta) |
