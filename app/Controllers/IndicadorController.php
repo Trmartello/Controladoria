@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Core\Database;
 use App\Core\Json;
+use App\Services\Confianca;
 use App\Services\Metas;
 
 /**
@@ -45,8 +46,11 @@ class IndicadorController
             $vinculos[(int)$v['indicador_id']][] = (int)$v['cascata_id'];
         }
 
+        $confiancas = Confianca::ultimas($planId);
         foreach ($indicadores as &$ind) {
             $ind['cascatas'] = $vinculos[(int)$ind['id']] ?? [];
+            // A última confiança declarada (Fase 2 item 3): o selo da linha em Metas.
+            $ind['confianca'] = $confiancas[(int)$ind['id']] ?? null;
         }
         unset($ind);
         // Metas e reais pela regra única (`App\Services\Metas`), que conhece o

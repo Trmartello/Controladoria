@@ -293,6 +293,21 @@ CREATE TABLE IF NOT EXISTS indicador_valor (
 -- nos dois lados, porque o vínculo não sobrevive a nenhuma das pontas. O índice
 -- avulso em `cascata_id` existe porque a leitura da matriz entra POR ELE (a
 -- chave composta só serve a quem começa pelo indicador).
+-- Confiança declarada no lançamento do real (Acompanhamento, Fase 2 item 3 — cliente, 2026-12-22): "qual a
+-- confiança de que a meta do ano será atingida?", uma por indicador e mês (declarar de novo o mesmo mês
+-- substitui), com comentário. Só leitura para as contas: nenhuma meta nem realizado muda com ela.
+CREATE TABLE IF NOT EXISTS indicador_confianca (
+  indicador_id  INT NOT NULL,
+  ano           SMALLINT NOT NULL,
+  mes           TINYINT NOT NULL,
+  nivel         ENUM('NO_RITMO','ATENCAO','EM_RISCO') NOT NULL,
+  comentario    VARCHAR(500) NULL,
+  registrado_por INT NULL,
+  registrado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (indicador_id, ano, mes),
+  CONSTRAINT fk_iconf_ind FOREIGN KEY (indicador_id) REFERENCES indicador(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS indicador_cascata (
   indicador_id INT NOT NULL,
   cascata_id   INT NOT NULL,

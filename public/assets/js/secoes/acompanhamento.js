@@ -131,6 +131,16 @@ const SecaoAcompanhamento = {
       <span class="acp-prog-cam">${caminho}</span></div>`;
   },
 
+  /** Fase 2, item 3: o selo da última confiança declarada em Metas (nível e mês). */
+  CONF: { NO_RITMO: ['c-ritmo', 'No ritmo'], ATENCAO: ['c-atencao', 'Atenção'], EM_RISCO: ['c-risco', 'Em risco'] },
+  seloConfianca(i) {
+    const c = i.confianca;
+    if (!c) return '';
+    const [cl, rot] = this.CONF[c.nivel] || ['c-atencao', c.nivel];
+    const quando = `${this.MESES[c.mes - 1]}${c.ano !== Number(this.dados.ano_execucao) ? `/${String(c.ano).slice(-2)}` : ''}`;
+    return ` <span class="conf-selo ${cl}" data-acp-confianca="${c.nivel}" title="${this.esc(c.comentario || '')}"><i></i>${rot} · ${quando}</span>`;
+  },
+
   /** Fase 2, item 2: vínculos projeto → indicador confirmados e sugestões em aberto (da rota). */
   movidoPor(indId) { return (this.dados.vinculos || []).filter((v) => v.indicador_id === indId); },
   moveDoProjeto(projId) { return (this.dados.vinculos || []).filter((v) => v.projeto_id === projId); },
@@ -277,6 +287,12 @@ const SecaoAcompanhamento = {
       if (l.situacao === 'abaixo') naLinhaInd(i.id, { cor: 'vermelho', ir: 'metas', texto: 'Abaixo da meta' });
       else if (l.situacao === 'sem_real') naLinhaInd(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado em ${d.ano_execucao}` });
       else if (l.faltaMes) naLinhaInd(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado de ${this.MESES[l.faltaMes - 1]}/${d.ano_execucao}` });
+      // Fase 2, item 3: a confiança declarada no ano em execução — em risco (vermelho) ou atenção (âmbar).
+      const c = i.confianca;
+      if (c && c.ano === Number(d.ano_execucao) && c.nivel !== 'NO_RITMO') {
+        naLinhaInd(i.id, { cor: c.nivel === 'EM_RISCO' ? 'vermelho' : 'ambar', ir: 'metas',
+          texto: `Confiança: ${c.nivel === 'EM_RISCO' ? 'em risco' : 'atenção'} (${this.MESES[c.mes - 1]})` });
+      }
       // Fase 2, item 2: indicador fora da meta que nenhum projeto diz mover. O que já está na meta não pede projeto.
       if (l.situacao !== 'na_meta' && !this.movidoPor(i.id).length) {
         naLinhaInd(i.id, { cor: 'ambar', ir: 'projetos', texto: 'Nenhum projeto o move' });
@@ -486,8 +502,9 @@ const SecaoAcompanhamento = {
       // Cartão em três zonas (cliente, 2026-12-22: "aproximando campos e descrições"): quem é o indicador, os três
       // números lado a lado com rótulo em cima, e a pauta; o progresso e os projetos ficam num rodapé do cartão.
       return `<div class="acp-linha acp-ind" data-acp-indicador="${i.id}">
-        <div class="acp-ident"><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}</div>
-          <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''} · ${this.esc(janela)}</div></div>
+        <div class="acp-ident"><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}${this.seloConfianca(i)}</div>
+          <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''} · ${this.esc(janela)}</div>
+          ${i.confianca && i.confianca.comentario ? `<div class="acp-conf-com" data-acp-conf-comentario>“${this.esc(i.confianca.comentario)}”</div>` : ''}</div>
         <div class="acp-nums">
           <div class="acp-num"><span class="rt">Real</span><b>${fmt(l.vr)}</b></div>
           <div class="acp-num"><span class="rt">Meta</span><b>${fmt(l.vm)}</b></div>

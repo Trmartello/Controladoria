@@ -311,6 +311,35 @@ try {
     $valoresV = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id IN (?, ?)', [$iAbaixo, $iNaMeta]);
     prova('o vínculo não mexe em meta nem realizado', (int)$valoresV['n'] === 4, json_encode($valoresV));
 
+    // ── 3d. Confiança (Fase 2, item 3 — cliente, 2026-12-22) ─────────────────
+    prova('existe a tabela indicador_confianca', (bool)Database::um("SHOW TABLES LIKE 'indicador_confianca'"));
+    $urlC = "/api/indicadores/{$iAbaixo}/confianca";
+    $conf = static fn (array $c) => $admin('POST', $urlC, ['planejamento_id' => $planId, 'ano' => $ano] + $c, $csrf);
+    $valoresC0 = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id = ?', [$iAbaixo]);
+    [$codC1, $c1] = $conf(['mes' => 11, 'nivel' => 'ATENCAO', 'comentario' => 'fornecedor atrasou']);
+    prova('declarar a confiança do mês grava nível e comentário', $codC1 === 200 && ($c1['ultima']['nivel'] ?? '') === 'ATENCAO'
+        && ($c1['ultima']['comentario'] ?? '') === 'fornecedor atrasou' && ($c1['ultima']['mes'] ?? 0) === 11);
+    [, $c2] = $conf(['mes' => 11, 'nivel' => 'EM_RISCO', 'comentario' => 'tarifa subiu']);
+    $doMes = (int)Database::um('SELECT COUNT(*) n FROM indicador_confianca WHERE indicador_id = ? AND ano = ? AND mes = 11', [$iAbaixo, $ano])['n'];
+    prova('declarar de novo o mesmo mês substitui (fica uma declaração por mês)', $doMes === 1 && ($c2['ultima']['nivel'] ?? '') === 'EM_RISCO');
+    [, $c3] = $conf(['mes' => 10, 'nivel' => 'NO_RITMO']);
+    prova('o histórico vem do mês mais recente para o mais antigo', count($c3['historico']) === 2
+        && $c3['historico'][0]['mes'] === 11 && $c3['historico'][1]['mes'] === 10 && ($c3['ultima']['mes'] ?? 0) === 11);
+    [$codC4] = $conf(['mes' => 11, 'nivel' => 'OTIMO']);
+    [$codC5] = $conf(['mes' => 13, 'nivel' => 'NO_RITMO']);
+    prova('nível desconhecido e mês fora de 1–12 são recusados', $codC4 >= 400 && $codC5 >= 400, "HTTP {$codC4}/{$codC5}");
+    [$codC6, $c6] = $admin('GET', "{$urlC}?planejamento_id={$planId}");
+    prova('o histórico se lê pela rota', $codC6 === 200 && count($c6['historico']) === 2);
+    [, $dC] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $iaC = $porId2($dC, $iAbaixo);
+    prova('o Acompanhamento traz a última confiança do indicador (em risco, novembro)',
+        $iaC && ($iaC['confianca']['nivel'] ?? '') === 'EM_RISCO' && ($iaC['confianca']['mes'] ?? 0) === 11);
+    [, $dM] = $admin('GET', "/api/indicadores?planejamento_id={$planId}");
+    $imC = array_values(array_filter($dM['indicadores'] ?? [], static fn ($x) => (int)$x['id'] === $iAbaixo))[0] ?? null;
+    prova('a lista de Metas traz a última confiança para o selo', $imC && ($imC['confianca']['nivel'] ?? '') === 'EM_RISCO');
+    $valoresC1 = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id = ?', [$iAbaixo]);
+    prova('a confiança não mexe em meta nem realizado', $valoresC0 == $valoresC1);
+
     // ── 4. Horizontes ────────────────────────────────────────────────────────
     $outro = array_values(array_filter($d['horizontes'], static fn ($h) => (int)$h['id'] !== $h1))[0] ?? null;
     if ($outro) {

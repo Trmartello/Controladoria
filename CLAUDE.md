@@ -2971,8 +2971,16 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   mover"). Colunas em `--acp-cols` (larguras com teto, `justify-content: start`: em tela larga o conteúdo não estica e não
   abre vão entre nome e números); o subtítulo usa as MESMAS colunas, para "Pauta de atenção" ficar em cima da pauta. A
   pauta continua o ÚLTIMO filho da linha (provas). Celular: tudo empilhado (id → números → rodapé → pauta).
-- **Fase 2, itens 3–4 e Fase 3 não implementados**: confiança, Bloqueado/Aguardando; aba Financeiro, carimbo e
-  filtro por trimestre.
+- **Fase 2, item 3 — confiança (prévia aprovada, 2026-12-22)**: tabela `indicador_confianca` (indicador, ano, mês,
+  `nivel` NO_RITMO|ATENCAO|EM_RISCO, comentário, quem/quando; uma por mês — declarar de novo substitui). Serviço
+  `App\Services\Confianca` (`ultimas`, `historico`); rotas `GET|POST /api/indicadores/{id}/confianca`. Em **Metas**, depois
+  de `gravarCelula` gravar o REAL de um MÊS (não vazio, quem edita), abre a faixa `.conf-faixa` abaixo do indicador
+  ("qual a confiança de que a meta do ano será atingida?" — três botões, comentário, Salvar/Agora não; não rouba o foco;
+  `position: sticky` à esquerda para não sumir na rolagem da tabela). O selo da última confiança fica na célula do nome
+  (`[data-conf-selo]`) e abre o histórico (Modal `info`, "Fechar"). No **Acompanhamento**: selo ao lado do nome, comentário
+  em itálico embaixo, e a pauta ganha "Confiança: em risco (mês)" vermelho / "Confiança: atenção (mês)" âmbar — só para a
+  declaração do ano em execução. A confiança não entra em conta nenhuma.
+- **Fase 2, item 4 e Fase 3 não implementados**: Bloqueado/Aguardando; aba Financeiro, carimbo e filtro por trimestre.
 
 ### Plano de ação (três níveis)
 

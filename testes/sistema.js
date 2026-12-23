@@ -12919,6 +12919,51 @@ async function provasAcompanhamento(page) {
     t(`${l} vínculo: com o projeto ligado, somem "Nenhum projeto o move" e "Projeto sem indicador ligado"`,
       !chips.pI1.some((x) => /Nenhum projeto/.test(x)) && !chips.pFr.some((x) => /sem indicador ligado/.test(x)), JSON.stringify(chips));
 
+    // 3d. Confiança (Fase 2, item 3 — cliente, 2026-12-22, prévia aprovada): lançar o real de um mês em Metas abre a
+    // faixa "qual a confiança…"; Em risco + comentário grava, o selo aparece, o histórico abre, e o Acompanhamento
+    // mostra o selo, o comentário e "Confiança: em risco" na pauta. O real de prova do mês é apagado depois.
+    // A seção é esvaziada antes: a visita anterior a Metas deixou a tabela pintada, e o recarregar que chega depois
+    // apagaria a faixa recém-aberta.
+    await page.evaluate(() => { document.getElementById('secao-metas').innerHTML = ''; App.mostrarSecao('metas'); });
+    await esperar(page, `!!document.querySelector('#secao-metas input[data-ind="${massa.i1}"][data-tipo="REAL"][data-mes="1"]')`, 20000);
+    const mesConf = await page.evaluate(async (m) => {
+      const inp = document.querySelector(`#secao-metas input[data-ind="${m.i1}"][data-tipo="REAL"][data-mes="1"]`);
+      inp.value = '95';
+      await SecaoMetas.gravarCelula(inp);
+      return { ano: Number(inp.dataset.ano), faixa: !!document.querySelector(`[data-conf-faixa="${m.i1}"]`) };
+    }, massa);
+    t(`${l} confiança: lançar o real de um mês em Metas abre a faixa da confiança`, mesConf.faixa, JSON.stringify(mesConf));
+    await page.click(`[data-conf-faixa="${massa.i1}"] [data-conf-nivel="EM_RISCO"]`);
+    await page.fill(`[data-conf-faixa="${massa.i1}"] [data-conf-comentario]`, 'Tarifa subiu (prova)');
+    await page.click(`[data-conf-faixa="${massa.i1}"] [data-conf-salvar]`);
+    await esperar(page, `!document.querySelector('[data-conf-faixa="${massa.i1}"]') && !!document.querySelector('#secao-metas [data-conf-selo="${massa.i1}"] .conf-selo')`, 10000);
+    const selo = await page.evaluate((m) => document.querySelector(`#secao-metas [data-conf-selo="${m.i1}"]`).textContent.replace(/\s+/g, ' ').trim(), massa);
+    t(`${l} confiança: Salvar fecha a faixa e o selo mostra "Em risco · jan"`, /^Em risco · jan\/\d\d · histórico$/.test(selo), selo);
+    await page.click(`#secao-metas [data-conf-selo="${massa.i1}"] .conf-selo`);
+    await esperar(page, "!!document.querySelector('#modal-form.show')", 10000);
+    const hist = await page.evaluate(() => document.querySelector('#modal-campos').textContent.replace(/\s+/g, ' '));
+    t(`${l} confiança: o selo abre o histórico com o comentário`, /jan\/\d\d · Em risco/.test(hist) && /Tarifa subiu \(prova\)/.test(hist), hist.slice(0, 160));
+    await fecharModalForm();
+    await abrir();
+    const confAcp = await page.evaluate((m) => {
+      const linha = document.querySelector(`[data-acp-escolha="${m.esc}"] [data-acp-indicador="${m.i1}"]`);
+      return { selo: linha.querySelector('[data-acp-confianca]')?.textContent.trim() || '',
+        com: linha.querySelector('[data-acp-conf-comentario]')?.textContent.trim() || '',
+        pauta: [...linha.querySelectorAll('.acp-atencao [data-acp-ponto]')].map((p) => `${p.dataset.acpPonto}|${p.textContent.trim()}`) };
+    }, massa);
+    t(`${l} confiança: o Acompanhamento mostra o selo, o comentário e "Confiança: em risco (jan)" na pauta`,
+      confAcp.selo === 'Em risco · jan' && confAcp.com === '“Tarifa subiu (prova)”' && confAcp.pauta.includes('vermelho|Confiança: em risco (jan)'),
+      JSON.stringify(confAcp));
+    // Desfaz o real de prova do mês (o indicador volta a ser lido pelo valor do ano) e a confiança declarada.
+    await page.evaluate(() => { document.getElementById('secao-metas').innerHTML = ''; App.mostrarSecao('metas'); });
+    await esperar(page, `!!document.querySelector('#secao-metas input[data-ind="${massa.i1}"][data-tipo="REAL"][data-mes="1"]')`, 20000);
+    await page.evaluate(async (m) => {
+      const inp = document.querySelector(`#secao-metas input[data-ind="${m.i1}"][data-tipo="REAL"][data-mes="1"]`);
+      inp.value = '';
+      await SecaoMetas.gravarCelula(inp);
+    }, massa);
+    await abrir();
+
     // 4. Os eixos (cliente, 2026-12-22, prévia aprovada): sem a árvore verde; o título do eixo traz a contagem e
     // recolhe/expande; o estado fica no navegador; "Recolher todos"/"Expandir todos"; o título fica fixo ao rolar.
     const cab = (sel) => page.evaluate(([chave, q]) => {
