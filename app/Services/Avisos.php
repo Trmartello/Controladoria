@@ -78,6 +78,7 @@ class Avisos
         }
 
         $carteira = self::carteira($hoje);
+        $semDono = self::acoesSemResponsavel(true);
         $resumo = [
             'enviados' => 0, 'sem_itens' => 0, 'falhas' => 0,
             'ja_enviados' => 0, 'reenviados' => 0, 'detalhes' => [],
@@ -99,7 +100,7 @@ class Avisos
                 Email::enviar(
                     $u['email'],
                     'Planejamento — relatório do disparo (' . date('d/m', strtotime($hoje)) . ')',
-                    self::corpoRelatorio($u['nome'], $resultado, $carteira, $hoje)
+                    self::corpoRelatorio($u['nome'], $resultado, $carteira, $hoje, $semDono)
                 );
                 $resumo['enviados']++;
                 if ($ja) {
@@ -154,6 +155,34 @@ class Avisos
              GROUP BY nome
              ORDER BY atrasadas DESC, abertas DESC, nome",
             [$hoje, $hoje]
+        );
+    }
+
+    /**
+     * As ações SEM RESPONSÁVEL, uma a uma — a linha «— sem responsável —» da carteira, aberta.
+     *
+     * O critério é o mesmo de `carteira`: nenhum usuário do sistema ligado à ação, em todos os planos. Entra a de
+     * "Quem?" em branco e a que tem um nome DIGITADO que não é de nenhum usuário (na tela ela parece ter dono, mas
+     * não é cobrada de ninguém). Uma consulta só, lida pelo e-mail diário (só as abertas) e pela página
+     * `GET /api/relatorio/acoes-sem-responsavel` (todas): escritas separadas, os dois totais divergiriam.
+     */
+    public static function acoesSemResponsavel(bool $soAbertas = false): array
+    {
+        return Database::todos(
+            "SELECT d.id, COALESCE(CONCAT(n.cod_negocio, ' - ', n.nome),
+                             CASE WHEN pl.escopo = 'AREA' THEN CONCAT('Corporativo · ', ai.nome) END, 'Corporativo') AS negocio,
+                    c.nome AS ciclo, p.titulo AS projeto, i.titulo AS frente, d.o_que AS acao,
+                    NULLIF(TRIM(d.quem), '') AS quem_digitado, d.status, d.data_fim
+               FROM desdobramento d
+               JOIN projeto p ON p.id = d.projeto_id
+               JOIN planejamento pl ON pl.id = p.planejamento_id
+               JOIN ciclo c ON c.id = pl.ciclo_id
+               LEFT JOIN negocio n ON n.id = pl.negocio_id
+               LEFT JOIN area_interna ai ON ai.id = pl.area_interna_id
+               LEFT JOIN iniciativa i ON i.id = d.iniciativa_id
+               LEFT JOIN usuario u ON u.id = d.quem_usuario_id
+              WHERE u.id IS NULL" . ($soAbertas ? ' AND d.status IN ' . self::STATUS_ABERTOS : '') . "
+              ORDER BY CAST(COALESCE(n.cod_negocio, '0') AS UNSIGNED), ai.nome, c.nome, p.ordem, p.id, i.ordem, d.ordem, d.id"
         );
     }
 
@@ -491,6 +520,63 @@ class Avisos
             . '</div></div></body></html>';
     }
 
+    /** Teto da lista no e-mail: acima de ~100 KB os leitores cortam a mensagem no meio. */
+    private const MAX_SEM_DONO = 80;
+
+    /**
+     * A lista das ações abertas sem responsável, por negócio (cliente, 2026-12-23, prévia aprovada: o relatório só
+     * trazia o número, e quem lia não tinha como achar as ações). Diz o MOTIVO de cada uma — nome digitado que não é
+     * usuário, ou "Quem?" em branco — e leva à ação (`/?acao=<id>`, ver `App.irParaAcao`).
+     */
+    private static function blocoSemResponsavel(array $acoes, string $url): string
+    {
+        if (!$acoes) {
+            return '';
+        }
+        $esc = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+        $porNegocio = [];
+        foreach ($acoes as $a) {
+            $porNegocio[$a['negocio']] = ($porNegocio[$a['negocio']] ?? 0) + 1;
+        }
+        $n = count($acoes);
+        $html = '<h3 style="font:600 15px sans-serif;color:#b3261e;margin:22px 0 4px">Ações sem responsável ('
+            . $n . ($n === 1 ? ' aberta' : ' abertas') . ')</h3>'
+            . '<p style="font:13px sans-serif;color:#6a6a6a;margin:0 0 6px">Ninguém recebe aviso destas ações. '
+            . 'Abra cada uma e escolha em “Quem?” um usuário cadastrado.</p>';
+        $td = 'padding:7px 8px;border-bottom:1px solid #e4e9e6;';
+        $atual = null;
+        foreach (array_slice($acoes, 0, self::MAX_SEM_DONO) as $a) {
+            if ($a['negocio'] !== $atual) {
+                $html .= ($atual === null ? '' : '</table>')
+                    . '<table cellpadding="0" cellspacing="0" border="0" width="100%" '
+                    . 'style="border-collapse:collapse;margin:0 0 12px"><tr><td colspan="3" '
+                    . 'style="background:#eef4f1;color:#06432a;font:700 13px sans-serif;padding:7px 8px">'
+                    . $esc($a['negocio']) . ' (' . $porNegocio[$a['negocio']] . ')</td></tr>';
+                $atual = $a['negocio'];
+            }
+            $html .= '<tr><td style="' . $td . 'font:14px sans-serif"><strong>' . $esc($a['acao']) . '</strong><br>'
+                . '<span style="color:#6a6a6a;font-size:12px">' . $esc($a['projeto'])
+                . ($a['frente'] ? ' · ' . $esc($a['frente']) : '') . '</span></td>'
+                . '<td style="' . $td . 'font:12px sans-serif;width:190px">'
+                . ($a['quem_digitado'] !== null
+                    ? 'Nome digitado: <strong>' . $esc($a['quem_digitado']) . '</strong><br>'
+                      . '<span style="color:#8a5a00">não é usuário do sistema</span>'
+                    : '<span style="color:#b3261e">“Quem?” em branco</span>') . '</td>'
+                . '<td align="right" style="' . $td . 'font:12px sans-serif;white-space:nowrap">'
+                . ($a['data_fim'] ? date('d/m/Y', strtotime($a['data_fim'])) : 'sem prazo')
+                . ($url !== '' ? '<br><a href="' . $esc($url) . '/?acao=' . (int)$a['id']
+                    . '" style="color:#007a45;font-weight:600">Abrir ação</a>' : '')
+                . '</td></tr>';
+        }
+        $html .= '</table>';
+        if ($n > self::MAX_SEM_DONO) {
+            $html .= '<p style="font:13px sans-serif;margin:0 0 12px">E mais ' . ($n - self::MAX_SEM_DONO) . '. '
+                . ($url !== '' ? '<a href="' . $esc($url) . '/api/relatorio/acoes-sem-responsavel" '
+                    . 'style="color:#007a45;font-weight:600">Ver a lista completa</a>' : '') . '</p>';
+        }
+        return $html;
+    }
+
     /**
      * O corpo do relatório do disparo.
      *
@@ -498,8 +584,13 @@ class Avisos
      * ação só e de quarenta pedem providências diferentes, e sozinho o
      * percentual não distingue as duas.
      */
-    private static function corpoRelatorio(string $nome, array $resultado, array $carteira, string $hoje): string
-    {
+    private static function corpoRelatorio(
+        string $nome,
+        array $resultado,
+        array $carteira,
+        string $hoje,
+        array $semDono = []
+    ): string {
         $esc = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $cfg = $GLOBALS['config'] ?? (require dirname(__DIR__, 2) . '/config/config.php');
         $url = $cfg['app_url'] ?? '';
@@ -622,6 +713,8 @@ class Avisos
             . '<p style="font:12px sans-serif;color:#9aa6a0;margin:6px 0 0">'
             . '“Atrasada” é prazo vencido — o mesmo critério do aviso de cobrança. '
             . 'O percentual de atrasadas é sobre as ABERTAS; o de concluídas, sobre o total.</p>'
+
+            . self::blocoSemResponsavel($semDono, (string)$url)
 
             . '<h3 style="font:600 15px sans-serif;color:#06432a;margin:18px 0 6px">Por situação</h3>'
             . '<table cellpadding="0" cellspacing="0" border="0" width="100%" '

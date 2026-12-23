@@ -159,12 +159,15 @@ if ($rotaPublica && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 65536) {
 
 // ---- Páginas (as duas únicas do sistema) ----
 if ($metodo === 'GET' && ($caminho === '/' || $caminho === '/login')) {
+    // `?acao=<id>` é o "Abrir ação" do e-mail: quem chega sem sessão entra primeiro, e o id atravessa o login. Só
+    // dígitos passam — o valor volta num cabeçalho.
+    $acao = is_string($_GET['acao'] ?? null) && preg_match('/^\d{1,9}$/D', $_GET['acao']) ? '?acao=' . $_GET['acao'] : '';
     if ($caminho === '/' && !Auth::usuario()) {
-        header('Location: /login');
+        header('Location: /login' . $acao);
         exit;
     }
     if ($caminho === '/login' && Auth::usuario()) {
-        header('Location: /');
+        header('Location: /' . $acao);
         exit;
     }
     $csrf = Auth::tokenCsrf();
@@ -496,6 +499,9 @@ try {
         case (bool)preg_match('#^POST /api/iniciativas/(\d+)$#', $rota, $m):
             (new ProjetoController())->salvarIniciativa((int)$m[1]); break;
         case $rota === 'POST /api/desdobramentos':  (new ProjetoController())->salvarDesdobramento(); break;
+        // Onde a ação mora (ciclo, negócio ou área): o "Abrir ação" do e-mail (2026-12-23).
+        case (bool)preg_match('#^GET /api/desdobramentos/(\d+)/lugar$#', $rota, $m):
+            (new ProjetoController())->lugarDaAcao((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/desdobramentos/(\d+)/excluir$#', $rota, $m):
             (new ProjetoController())->excluirDesdobramento((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/desdobramentos/(\d+)/progresso$#', $rota, $m):

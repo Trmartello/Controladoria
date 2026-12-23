@@ -65,7 +65,8 @@ o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco i
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #211 | 2026-12-23 | Metas: cabeçalho da tabela fixo no topo e barra de rolagem lateral sempre visível no pé da janela (`rolagem.js`) | `579716077f` | (no PR seguinte) | — |
+| #212 | 2026-12-23 | E-mail diário do relatório com a lista das ações abertas sem responsável, por negócio, com o motivo e o link "Abrir ação"; o filtro «Sem usuário» do Plano de ação acha também a de nome digitado que não é usuário | `347cb5fdc6` | (no PR seguinte) | — |
+| #211 | 2026-12-23 | Metas: cabeçalho da tabela fixo no topo e barra de rolagem lateral sempre visível no pé da janela (`rolagem.js`) | `579716077f` | `347cb5fdc6` | — |
 | #210 | 2026-12-23 | Metas: a confiança do indicador é obrigatória — a faixa fica até a resposta (a atualização automática a apagava), com selo "Confiança pendente" na linha e na pauta do Acompanhamento; e o texto de abertura explica os dois percentuais | `6776f3fc24` | `579716077f` | — |
 | #209 | 2026-12-23 | Metas: valores dos meses inteiros na tabela (a largura do campo vem do número) e o botão Revisar embaixo do Editar e do Excluir | `37b1d431d9` | `6776f3fc24` | — |
 | #208 | 2026-12-23 | Metas, cartões das âncoras, Matriz de Execução e Acompanhamento: dois percentuais no ano em execução — "100% até jan" (meses com realizado contra a meta deles; dá a cor e o "na meta") e "8% do ano"; a meta do ano fica sempre cheia | `8b6bd40951` | `37b1d431d9` | — |

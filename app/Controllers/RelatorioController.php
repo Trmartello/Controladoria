@@ -279,9 +279,8 @@ class RelatorioController
      * ações que totalizam 29 sem a definição de responsável? quais negócios e projetos?").
      *
      * O critério é o MESMO de `Avisos::carteira`: ação sem usuário do sistema ligado
-     * (`quem_usuario_id` vazio), em todos os planejamentos. Por isso ela acha o que o filtro
-     * «Sem usuário» do Plano de ação não acha: a ação com um nome DIGITADO em "Quem?" que não é de
-     * nenhum usuário aparece na tela com esse nome, mas não é cobrada de ninguém.
+     * (`quem_usuario_id` vazio), em todos os planejamentos — a mesma consulta que lista as ações
+     * abertas no e-mail do relatório (`Avisos::acoesSemResponsavel`).
      *
      * Só ADMIN; só leitura. Uma página simples, para abrir no navegador e copiar.
      */
@@ -291,22 +290,7 @@ class RelatorioController
         if (($u['perfil'] ?? '') !== 'ADMIN') {
             Json::erro('Só administradores veem esta lista.', 403);
         }
-        $linhas = Database::todos(
-            "SELECT COALESCE(CONCAT(n.cod_negocio, ' - ', n.nome),
-                             CASE WHEN pl.escopo = 'AREA' THEN CONCAT('Corporativo · ', ai.nome) END, 'Corporativo') AS negocio,
-                    c.nome AS ciclo, p.titulo AS projeto, i.titulo AS frente, d.o_que AS acao,
-                    NULLIF(TRIM(d.quem), '') AS quem_digitado, d.status, d.data_fim
-               FROM desdobramento d
-               JOIN projeto p ON p.id = d.projeto_id
-               JOIN planejamento pl ON pl.id = p.planejamento_id
-               JOIN ciclo c ON c.id = pl.ciclo_id
-               LEFT JOIN negocio n ON n.id = pl.negocio_id
-               LEFT JOIN area_interna ai ON ai.id = pl.area_interna_id
-               LEFT JOIN iniciativa i ON i.id = d.iniciativa_id
-               LEFT JOIN usuario u ON u.id = d.quem_usuario_id
-              WHERE u.id IS NULL
-              ORDER BY CAST(COALESCE(n.cod_negocio, '0') AS UNSIGNED), c.nome, p.ordem, p.id, i.ordem, d.ordem, d.id"
-        );
+        $linhas = Avisos::acoesSemResponsavel();
         $esc = static fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $rotulo = [
             'NAO_INICIADO' => 'Não iniciada', 'EM_ANDAMENTO' => 'Em andamento', 'CONCLUIDO' => 'Concluída',

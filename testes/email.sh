@@ -162,6 +162,11 @@ class Database
                 'em_andamento' => 0, 'marcadas_atraso' => 1, 'pausadas' => 0, 'aguardando' => 1,
             ]];
         }
+        if (str_contains($sql, 'quem_digitado')) { // as ações sem responsável, uma a uma
+            return [['id' => 77, 'negocio' => '9 - Supermercados', 'ciclo' => 'C', 'projeto' => 'Projeto órfão',
+                'frente' => null, 'acao' => 'Ação sem dono', 'quem_digitado' => 'Equipe da loja',
+                'status' => 'NAO_INICIADO', 'data_fim' => null]];
+        }
         if (str_contains($sql, 'AS gestor')) { // quem recebe aviso
             // Guardado para a prova de que a regra lê os DOIS cadastros de
             // gestor — o vínculo da tela de Usuários e o campo da tela de
@@ -257,6 +262,8 @@ afirma "vai para quem administra" 'chefia@exemplo.com | Planejamento — relató
 afirma "traz a carteira por responsável" 'Por responsável' "$L"
 afirma "com o percentual ao lado do número" '2</strong> (29%)' "$L"
 afirma "e a quebra por situação" 'Aguardando validação' "$L"
+afirma "e a lista das ações sem responsável" 'Ações sem responsável (1 aberta)' "$L"
+afirma "com o nome digitado que não é usuário" 'Equipe da loja' "$L"
 # O rótulo é escrito, não derivado da chave: `ucfirst('diario')` dava "Diario".
 afirma "com o rótulo acentuado do que saiu" 'Pendências do dia' "$L"
 # Um relatório diário de "nada aconteceu" ensina a ignorar o remetente, e aí o
