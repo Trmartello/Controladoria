@@ -12852,6 +12852,24 @@ async function provasAcompanhamento(page) {
     t(`${l} cartão: o subtítulo nomeia as três colunas e cada título fica em cima da dele, nas duas listas e entre as linhas`,
       /Números e progresso/.test(cartao.titulos[1]) && /Pauta de atenção/.test(cartao.titulos[2]) && /Execução/.test(cartao.titulos[4])
         && cartao.desvioI <= 18 && cartao.desvioF <= 18 && cartao.entreLinhas <= 1 && cartao.entreListas <= 1, JSON.stringify(cartao));
+    // Larguras (cliente, 2026-12-23): a pauta termina na borda direita com a largura do texto; o que sobra é da 1ª
+    // coluna. Medido em duas larguras de janela da mesma faixa: só a 1ª cresce. Sem espaço, a pauta desce.
+    const larguras = async (w) => {
+      await page.setViewportSize({ width: w, height: tamanho.height });
+      return page.evaluate((m) => {
+        const linha = document.querySelector(`[data-acp-indicador="${m.i1}"]`);
+        const r = [...linha.children].map((c) => c.getBoundingClientRect());
+        return { cols: r.map((x) => Math.round(x.width)), folga: Math.round(linha.getBoundingClientRect().right - r[2].right),
+          embaixo: r[2].top >= Math.max(r[0].bottom, r[1].bottom) - 1, larg: document.documentElement.scrollWidth <= window.innerWidth };
+      }, massa);
+    };
+    const [larg0, larg1, estreita] = [await larguras(1480), await larguras(1580), await larguras(1000)];
+    await page.setViewportSize(tamanho);
+    t(`${l} cartão: a pauta encosta na borda direita com a largura do texto, e o espaço extra vai só para a 1ª coluna`,
+      larg0.folga <= 2 && larg1.folga <= 2 && larg1.cols[0] - larg0.cols[0] >= 60 && Math.abs(larg1.cols[1] - larg0.cols[1]) <= 1
+        && Math.abs(larg1.cols[2] - larg0.cols[2]) <= 1, JSON.stringify([larg0, larg1]));
+    t(`${l} cartão: em janela estreita ficam duas colunas e a pauta desce, sem rolagem lateral`,
+      estreita.embaixo && estreita.larg, JSON.stringify(estreita));
     const ORDEM = ['vermelho', 'ambar', 'cinza'];
     t(`${l} pauta: os pontos gerais ficam numa faixa no topo do centro, em ordem (vermelho, âmbar, cinza)`,
       pauta.gerais && pauta.gerais.primeiro

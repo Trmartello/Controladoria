@@ -5461,10 +5461,12 @@ button.acp-bloco-cab:hover { background: #f6fbf8; }
 /* Cartão em TRÊS COLUNAS no computador (cliente, 2026-12-23: "divida em três colunas para melhor separar os
    tópicos"): 1 quem é (e os projetos ligados) | 2 os números e o progresso, ou a execução da frente | 3 a pauta.
    As colunas ocupam a largura toda e são separadas por um traço; o subtítulo do grupo usa as mesmas colunas. */
-/* Larguras pelo conteúdo (cliente, 2026-12-23: "não precisam ser do mesmo tamanho; redimensionadas, otimizando o
-   espaço horizontal"): a 1ª e a 2ª colunas ficam do tamanho do que mostram (com teto) e a pauta leva o resto. A
+/* Larguras (cliente, 2026-12-23): a pauta fica encostada na borda DIREITA, só com a largura do texto dela (com teto); a
+   2ª coluna tem a largura do que mostra; e todo espaço que sobra é da 1ª (`1fr`), que tem prioridade. Em tela que não é
+   larga a 2ª fica do tamanho dos três números e o texto do progresso quebra dentro dela, para a 1ª não espremer. A
    escolha inteira é a grade e os subtítulos e cartões a herdam (subgrid), para as colunas baterem entre as linhas. */
-.acp { --acp-cols: fit-content(32rem) fit-content(30rem) minmax(15rem, 1fr); }
+.acp { --acp-cols: minmax(15rem, 1fr) minmax(19rem, min-content) fit-content(22rem); }
+@media (min-width: 1600px) { .acp { --acp-cols: minmax(24rem, 1fr) fit-content(30rem) fit-content(24rem); } }
 .acp-ind, .acp-fr { grid-template-columns: var(--acp-cols); column-gap: 0; align-items: stretch; padding: .55rem 0; }
 @media (min-width: 768px) {
   .acp-escolha { display: grid; grid-template-columns: var(--acp-cols); }
@@ -5473,11 +5475,19 @@ button.acp-bloco-cab:hover { background: #f6fbf8; }
   .acp-grupo > * { grid-column: 1 / -1; }
   .acp-grupo > .acp-linha, .acp-grupo > .acp-sub-ind, .acp-grupo > .acp-sub-fr { grid-template-columns: subgrid; }
 }
+/* Sem espaço para três (tablet, janela estreita): duas colunas, e a pauta embaixo delas na largura toda. */
+@media (min-width: 768px) and (max-width: 1099.98px) {
+  .acp { --acp-cols: minmax(0, 1fr) minmax(19rem, min-content); }
+  .acp .acp-linha > .acp-atencao { grid-column: 1 / -1; border-left: 0; border-top: 1px dashed #dfe3e1; margin-top: .45rem; padding-top: .4rem; }
+  .acp-sub-ind > span:nth-child(3), .acp-sub-fr > span:nth-child(3) { display: none; }
+}
 .acp-col { min-width: 0; padding: 0 1rem; }
 .acp-col + .acp-col { border-left: 1px dashed #dfe3e1; }
 .acp-col-pe { margin-top: .45rem; padding-top: .4rem; border-top: 1px dashed #eef0ef; }
 .acp-col-pe:empty { display: none; }
 .acp-col-pe .acp-prog, .acp-col-pe .acp-chips { margin-top: 0; }
+/* A barra cede largura para o % ficar ao lado dela, nunca sozinho na linha de baixo. */
+.acp-medida .acp-prog-faixa { flex: 1 1 4rem; max-width: 140px; }
 .acp-linha > .acp-atencao { align-self: stretch; padding: 0 1rem; }
 .acp-nums { display: grid; grid-template-columns: repeat(3, minmax(4.2rem, auto)); justify-content: start; column-gap: 2.2rem; }
 .acp-num .rt { display: block; font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #6c757d; }
