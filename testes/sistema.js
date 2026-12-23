@@ -11509,6 +11509,87 @@ async function provasAcumuladoAteOMes(page, largura) {
 }
 
 /**
+ * Metas: cabeçalho e barra de rolagem sempre à vista (cliente, 2026-12-23, prévia aprovada). A barra ficava no fim da
+ * tabela e o cabeçalho sumia ao descer. Mede o que se vê: a posição na JANELA, com a tabela mais alta que a tela.
+ */
+async function provasRolagemMetas(page, largura) {
+  const l = `[${largura}] Metas, rolagem:`;
+  const cel = largura === 'celular';
+  const ids = await page.evaluate(async () => {
+    const criados = [];
+    for (let k = 1; k <= 6; k += 1) {
+      const i = await App.api('/api/indicadores', { planejamento_id: 1, nome: `Indicador rolagem QA ${k}`, unidade: 'Reais', agregacao: 'SOMA' });
+      criados.push(i.id);
+    }
+    document.getElementById('secao-metas').innerHTML = '';
+    SecaoMetas.anoAberto = undefined;
+    SecaoMetas.rolagem = {};
+    App.mostrarSecao('metas');
+    return criados;
+  });
+  const ultimo = ids[ids.length - 1];
+  await esperar(page, `!!document.querySelector('[data-celula-ind="${ultimo}"]')`, 15000);
+  const ler = () => page.evaluate(() => {
+    const q = (s) => document.querySelector(`#secao-metas ${s}`);
+    const r = (e) => e.getBoundingClientRect();
+    const ths = [...document.querySelectorAll('#secao-metas .tabela-metas thead th')];
+    const cps = [...document.querySelectorAll('#secao-metas .rolagem-cel')];
+    const topo = q('.rolagem-topo');
+    const barra = q('.rolagem-barra');
+    return { alto: window.innerHeight, copia: !topo.hidden, copiaTop: Math.round(r(topo).top), topbar: Math.round(r(document.querySelector('.topbar')).bottom),
+      cabReal: Math.round(r(ths[0]).top), desalinho: topo.hidden ? null : Math.max(...ths.map((t2, k) => Math.abs(r(t2).left - r(cps[k]).left))),
+      textos: topo.hidden ? null : cps.map((c) => c.textContent.trim()).join('|') === ths.map((c) => c.textContent.trim()).join('|'),
+      barraBase: Math.round(r(barra).bottom), barraAlt: Math.round(r(barra).height), x: Math.round(q('.rolagem-caixa').scrollLeft), barraX: Math.round(barra.scrollLeft),
+      pagina: document.documentElement.scrollWidth <= window.innerWidth, meses: document.querySelectorAll('#secao-metas th.col-mes').length };
+  });
+  const rolar = async (y) => { await page.evaluate((v) => window.scrollTo({ top: v, behavior: 'instant' }), y); await new Promise((r) => setTimeout(r, 250)); };
+  const topoTabela = await page.evaluate(() => document.querySelector('#secao-metas .tabela-metas').getBoundingClientRect().top + window.scrollY);
+
+  await rolar(topoTabela - 200);
+  const inicio = await ler();
+  t(`${l} com o cabeçalho de verdade na tela, a cópia não aparece`, !inicio.copia && inicio.meses === 12 && inicio.pagina, JSON.stringify(inicio));
+  if (!cel) {
+    t(`${l} a barra fica no pé da janela sem descer até o fim da tabela`,
+      inicio.barraAlt >= 12 && Math.abs(inicio.barraBase - inicio.alto) <= 1, JSON.stringify(inicio));
+  }
+  await rolar(topoTabela + 300);
+  const meio = await ler();
+  t(`${l} ao descer, o cabeçalho fica fixo logo abaixo da topbar, com os mesmos títulos e em cima das colunas`,
+    meio.copia && meio.cabReal < meio.topbar && Math.abs(meio.copiaTop - meio.topbar) <= 1 && meio.textos && meio.desalinho <= 1, JSON.stringify(meio));
+  // Andar de lado: pela barra no computador, pela própria tabela no celular. O cabeçalho vai junto.
+  await page.evaluate((c) => { document.querySelector(`#secao-metas ${c ? '.rolagem-caixa' : '.rolagem-barra'}`).scrollLeft = 300; }, cel);
+  await new Promise((r) => setTimeout(r, 300));
+  const lado = await ler();
+  t(`${l} rolar de lado leva a tabela e o cabeçalho juntos`, lado.x === 300 && (cel || lado.barraX === 300) && lado.desalinho <= 1 && lado.pagina, JSON.stringify(lado));
+  // A gravação faz a tela se recarregar: a posição lateral não pode voltar para janeiro.
+  await page.evaluate(() => SecaoMetas.carregar());
+  await esperar(page, `!!document.querySelector('[data-celula-ind="${ultimo}"]')`, 15000);
+  await new Promise((r) => setTimeout(r, 300));
+  const depois = await ler();
+  t(`${l} a posição lateral sobrevive à atualização da tela`, depois.x === 300, JSON.stringify(depois));
+  if (!cel) {
+    // O fio à esquerda do nome, por onde passava um pedaço dos números.
+    const fio = await page.evaluate((id) => {
+      const nome = document.querySelector(`#secao-metas tbody[data-id="${id}"] .celula-nome`).getBoundingClientRect();
+      return nome.left - document.querySelector('#secao-metas .rolagem-caixa').getBoundingClientRect().left;
+    }, ultimo);
+    t(`${l} nada aparece à esquerda do nome do indicador ao rolar`, fio <= 0, String(fio));
+  }
+  // O botão do ano, na cópia, recolhe os meses como o de verdade.
+  await rolar(topoTabela + 300);
+  await page.evaluate(() => document.querySelector('#secao-metas .rolagem-cel button').click());
+  const recolheu = await esperar(page, "document.querySelectorAll('#secao-metas th.col-mes').length === 0 && !!document.querySelector('#secao-metas [data-abrir-ano]')", 10000);
+  t(`${l} o botão do ano no cabeçalho fixo recolhe os meses`, recolheu);
+  await page.evaluate(async (lista) => {
+    for (const id of lista) await App.api(`/api/indicadores/${id}/excluir`, { planejamento_id: 1 }).catch(() => {});
+    SecaoMetas.anoAberto = undefined;
+    SecaoMetas.rolagem = {};
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    await SecaoMetas.carregar();
+  }, ids);
+}
+
+/**
  * O "⟳ Revisar" não alcança o ano em execução.
  *
  * Achado do cliente olhando a tela pronta (2026-10-26): o formulário de revisão
@@ -13900,6 +13981,7 @@ async function provasApontamentoDesafio(page) {
   await provasMesAMes(page, 'desktop');
   await provasAvisoAgregacao(page, 'desktop');
   await provasRevisarSemAnoAtual(page, 'desktop');
+  await provasRolagemMetas(page, 'desktop');
   await noAnoDaCarga(page);
   await provasPainelSalaFixo(page, 'desktop');
   await noAnoPadrao(page);
@@ -13977,6 +14059,7 @@ async function provasApontamentoDesafio(page) {
   await provasMesAMes(pageM, 'celular');
   await provasAvisoAgregacao(pageM, 'celular');
   await provasRevisarSemAnoAtual(pageM, 'celular');
+  await provasRolagemMetas(pageM, 'celular');
   await noAnoDaCarga(pageM);
   await provasPainelSalaFixo(pageM, 'celular');
   await noAnoPadrao(pageM);
