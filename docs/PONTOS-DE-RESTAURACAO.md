@@ -65,7 +65,8 @@ o backup acima › *Restore*. Para recuperar UM valor, nunca restaurar o banco i
 
 | PR | Data | O que entrou | Estado antes (restaurar para) | Mescla (reverter) | Banco (`database/`) |
 |---|---|---|---|---|---|
-| #203 | 2026-12-22 | Acompanhamento, Fase 2 item 3: confiança do indicador declarada ao lançar o real do mês em Metas (faixa, selo e histórico); selo, comentário e "Confiança: em risco/atenção" no Acompanhamento | `0fd583ad3f` | (no PR seguinte) | sim — tabela nova `indicador_confianca` (só acrescenta) |
+| #204 | 2026-12-22 | Só documentação: tema 14 no backlog do site (BSC nos eixos, ficha do indicador, tratamento do desvio, revisão de meta) e as prévias | `a90ad9a348` | (no PR seguinte) | — |
+| #203 | 2026-12-22 | Acompanhamento, Fase 2 item 3: confiança do indicador declarada ao lançar o real do mês em Metas (faixa, selo e histórico); selo, comentário e "Confiança: em risco/atenção" no Acompanhamento | `0fd583ad3f` | `a90ad9a348` | sim — tabela nova `indicador_confianca` (só acrescenta) |
 | #202 | 2026-12-22 | Acompanhamento: cartões redistribuídos (REAL · META · ATINGIDO lado a lado, progresso e vínculos num rodapé, colunas aproximadas e "Pauta de atenção" alinhada com a coluna dela) | `edfb3cefce` | `0fd583ad3f` | — |
 | #201 | 2026-12-22 | Acompanhamento, Fase 2 item 2: vínculo projeto → indicador (Editar projeto com sugestões pela escolha, Confirmar/Dispensar/ligar à mão, contribuição esperada); chips "Movido por"/"Pretende mover" e duas regras âmbar na pauta | `5fd4a1b716` | `edfb3cefce` | sim — tabela nova `projeto_indicador` (só acrescenta) |
 | #200 | 2026-12-22 | Acompanhamento, Fase 2 item 1: valor inicial do indicador (Metas › Editar indicador) e barra "do valor inicial à meta" + "Progresso dos indicadores" na escolha | `d1f5fd755b` | `5fd4a1b716` | sim — colunas `indicador.valor_inicial` e `valor_inicial_ref` (só acrescenta, NULL) |
