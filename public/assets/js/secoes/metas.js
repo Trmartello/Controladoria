@@ -824,7 +824,7 @@ const SecaoMetas = {
       ${podeOrdenar ? 'Arraste pelo ⠿ para reordenar os indicadores — a nova ordem é salva na hora e vale também no relatório.' : ''}</p>
       <div class="alert alert-danger d-none" data-aviso-metas role="alert"></div>
       <div class="row g-3 mb-3" data-cartoes-metas>${cartoes}</div>
-      <div class="table-responsive">
+      <div class="table-responsive" data-caixa-metas>
         <table class="table table-sm table-bordered align-middle tabela-metas">
           <thead><tr>
             ${podeOrdenar ? '<th class="celula-alca"></th>' : ''}
@@ -836,6 +836,11 @@ const SecaoMetas = {
             class="text-muted">Nenhum indicador cadastrado.</td></tr></tbody>`}
         </table>
       </div>`;
+
+    // Cabeçalho e barra de rolagem sempre à vista. A posição lateral sobrevive à repintura (a própria gravação provoca
+    // uma, pelo `Vivo`): sem isso, quem lança em novembro voltava para janeiro a cada valor.
+    this.rolagem = this.rolagem || {};
+    Rolagem.montar(el.querySelector('[data-caixa-metas]'), this.rolagem, `${this.plan.id}|${this.anoAberto}`);
 
     // Abrir e fechar o ano vale para TODO MUNDO, inclusive o perfil de leitura:
     // é jeito de ler, não de escrever. Por isso a fiação vem antes da guarda de

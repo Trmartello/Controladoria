@@ -3000,6 +3000,15 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   recarrega a tela a cada mudança do plano, e a gravação do próprio real é uma: o que está aberto mora em
   `SecaoMetas.confAbertas` (por indicador) e `carregar()` o devolve.
   Regra geral: o que uma tela abre e a pessoa ainda não respondeu precisa sobreviver a `carregar()`.
+- **Tabela de Metas com cabeçalho fixo e barra de rolagem no pé da janela (prévia aprovada, 2026-12-23)**:
+  `Rolagem.montar(caixa, estado, chave)` em `public/assets/js/rolagem.js`. `position: sticky` sozinho não serve: a caixa
+  com `overflow-x: auto` vira o contexto dele, e altura fixa na caixa daria duas barras verticais. Por isso há uma CÓPIA do
+  cabeçalho (`.rolagem-topo`, `div` e não `th`, sem `data-*`, `aria-hidden`; o clique vai ao botão de verdade), grudada
+  abaixo da topbar e visível só quando o original saiu da tela, e uma barra própria (`.rolagem-barra`) grudada no pé da
+  janela, que anda junto com a caixa. A posição lateral sobrevive a `carregar()` pelo `estado` (o `Vivo` recarrega a tela).
+  As larguras da cópia são MEDIDAS do cabeçalho de verdade: coluna nova não pede nada aqui. Armadilha: o Bootstrap força
+  `display: none` em `[hidden]`, então a posição lateral da cópia é reposta quando ela reaparece. Prova:
+  `provasRolagemMetas`.
 - **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
   `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À
   PARTE do status que as ações calculam (não toca em `projeto.status`). Serviço `App\Services\Impedimento` (`vigentes` do

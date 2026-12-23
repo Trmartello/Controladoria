@@ -527,13 +527,14 @@ table.tabela-cadastro td { vertical-align: middle; }
 @media (min-width: 768px) {
   .tabela-metas th.col-indicador, .tabela-metas .celula-nome {
     position: sticky;
-    left: 0;
+    /* −1px: a borda colapsada deixa um fio da caixa à mostra, e nele passava um pedaço dos números ao rolar. */
+    left: -1px;
     z-index: 2;
     background: #fff;
   }
   .tabela-metas th.col-rotulo, .tabela-metas .celula-rotulo {
     position: sticky;
-    left: 220px;
+    left: 219px;
     z-index: 2;
     background: #fff;
   }
@@ -5632,3 +5633,29 @@ strong + .lista-topicos { margin-top: .1rem; }
 .conf-selo.c-pendente { border: 1.5px dashed #b7791f; background: #fff4d6; color: #7a5a12; }
 .conf-obrigatoria { color: #b3261e; font-weight: 700; font-size: .78rem; }
 .conf-linha { display: flex; flex-wrap: wrap; gap: 0 .3rem; }
+
+/* ===== Tabela larga com cabeçalho e barra de rolagem à vista (rolagem.js — cliente, 2026-12-23) ===== */
+.rolagem { position: relative; margin-bottom: 1rem; }
+.rolagem-caixa > .table { margin-bottom: 0; }
+/* Altura zero: a cópia do cabeçalho não empurra a tabela quando aparece. */
+.rolagem-topo { position: sticky; top: var(--topo-app); height: 0; z-index: 6; }
+.rolagem-janela { overflow: hidden; box-shadow: 0 .4rem .4rem -.3rem rgba(0, 0, 0, .28); }
+.rolagem-linha { display: flex; background: #eef4f1; }
+.rolagem-cel { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 0 .25rem; background: #eef4f1;
+  border-right: 1px solid #d5dfd9; border-bottom: 1px solid #b9c9c0; white-space: nowrap; overflow: hidden; }
+.rolagem-cel button { border: 0; background: transparent; font: inherit; padding: 0; }
+@media (min-width: 768px) {
+  .rolagem-caixa { scrollbar-width: none; }
+  .rolagem-caixa::-webkit-scrollbar { display: none; }
+  .rolagem-barra { position: sticky; bottom: 0; z-index: 6; height: 18px; overflow-x: scroll; overflow-y: hidden;
+    background: #e3ebe6; border-top: 1px solid #b9c9c0; }
+  .rolagem-barra > div { height: 1px; }
+  .rolagem-barra::-webkit-scrollbar { height: 16px; }
+  .rolagem-barra::-webkit-scrollbar-track { background: #e3ebe6; }
+  .rolagem-barra::-webkit-scrollbar-thumb { background: var(--verde-coperdia); border-radius: 8px; border: 3px solid #e3ebe6; }
+  @supports not selector(::-webkit-scrollbar) { .rolagem-barra { scrollbar-color: var(--verde-coperdia) #e3ebe6; } }
+}
+/* Quem anda com Tab não pode parar num campo escondido atrás do cabeçalho ou da barra. */
+.rolagem-caixa input { scroll-margin: calc(var(--topo-app) + 3rem) 0 1.75rem; }
+/* No celular o dedo rola a tabela: a barra só tomaria altura. O cabeçalho fixo vale lá também. */
+@media (max-width: 767.98px) { .rolagem-barra { display: none; } }
