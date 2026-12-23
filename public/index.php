@@ -232,7 +232,6 @@ use App\Controllers\NegocioController;
 use App\Controllers\PlanejamentoController;
 use App\Controllers\ProjecaoController;
 use App\Controllers\ProjetoController;
-use App\Controllers\RegionalController;
 use App\Controllers\ProjetoIndicadorController;
 use App\Controllers\ConfiancaController;
 use App\Controllers\ImpedimentoController;
@@ -572,11 +571,6 @@ try {
         case $rota === 'POST /api/projecao/visao-adm': (new ProjecaoController())->visaoAdm(); break;
         case $rota === 'POST /api/projecao/desafio-apontamento': (new ProjecaoController())->gravarApontamentoDesafio(); break;
         case $rota === 'POST /api/projecao/modo':   (new ProjecaoController())->gravarModo(); break;
-        // Distribuição da meta da Agropecuária por regional (provisório, controle paralelo).
-        case $rota === 'GET /api/regional':         (new RegionalController())->indice(); break;
-        case $rota === 'POST /api/regional/valor':  (new RegionalController())->gravarValor(); break;
-        case $rota === 'POST /api/regional/restaurar': (new RegionalController())->restaurar(); break;
-        case $rota === 'POST /api/regional/filiais': (new RegionalController())->gravarFiliais(); break;
         // Áreas internas do Corporativo e o backlog de cada uma (2026-12-05) — aditivo, só do Plano de ação.
         case $rota === 'GET /api/areas':            (new AreaInternaController())->listar(); break;
         case $rota === 'GET /api/areas/cadastro':   (new AreaInternaController())->cadastro(); break;

@@ -2426,6 +2426,44 @@ Nenhuma das etapas toca lançamento, meta existente, rateio ou DRE.
 
 ---
 
+## 15. Distribuição da meta por regional
+
+### Veredito: **REAVALIAR** — houve uma versão provisória, retirada em 2026-12-23
+
+Pedido do cliente em 2026-12-23: "vamos remover 100% dessa redistribuição por regional do sistema […] deixe isso no
+backlog para quem sabe em um futuro possamos avaliar melhor e construir algo ainda melhor". Nada a fazer até ele retomar.
+
+### O que existiu (2026-12-03 a 2026-12-23, só Agropecuárias)
+
+- Uma tela à parte, "Distribuição regional (Agro)", que lia a DRE e a Proposta 2027 e repartia a meta entre Regional 1,
+  Regional 2, Regional 3 e "Sem regional". Não alterava a Projeção.
+- Sugestão pelo peso das filiais de cada regional em 2026 (realizado jan–out + planejado nov–dez), até a conta reduzida.
+- Ajuste à mão por valor ou %, coluna "A distribuir", "Restaurar sugestão" e a marcação das filiais de cada regional.
+
+### Regras que já foram decididas (valem como ponto de partida)
+
+- O "Sem regional" (Matriz e Drones) fica com a parte do histórico; não se zera nem se repassa às regionais.
+- As filiais 106 e 127 não são da Agropecuária, embora estejam cadastradas nela.
+- Peso com total quase zero perto das partes distorce a divisão: ali se usa o peso da Receita de Vendas.
+- Edita quem é ADMIN ou ligado ao negócio.
+
+### Perguntas para a próxima versão
+
+1. Só Agropecuárias ou também os outros negócios com regionais (Cereais, Supermercados)?
+2. A meta da regional vira compromisso acompanhado mês a mês (meta × realizado) ou é só a repartição do ano?
+3. O gestor da regional entra no sistema e vê só a regional dele?
+4. A filial é a menor unidade, com a regional como soma das filiais?
+5. Os rateios entram na meta da regional ou ela para no resultado antes deles?
+
+### Onde está o que foi feito
+
+- Código: último estado no `main` em `38463f0ff7` (entrou no PR #188, mescla `e7c64ee654`): `DistribuicaoRegional.php`,
+  `RegionalController.php`, `regional.js` e `testes/regional_agro.php`.
+- Dados: as tabelas `regional_filial`, `regional_cadastro` e `regional_distribuicao` continuam no banco de produção, sem
+  uso, com as filiais marcadas e os ajustes à mão. Apagá-las só com ordem do cliente.
+
+---
+
 ## Ordem de implementação recomendada
 
 O critério é: **o que faz as reuniões de acompanhamento acontecerem primeiro**, e
@@ -2549,6 +2587,7 @@ fila deve discutir a dependência, não o quadrante.
 |---|------|----------|---------|-------|
 | 14a | **BSC nos eixos e ficha do indicador** (etapa 1) | Construir, aguarda aval | P | a definir (prévia em `docs/propostas/2026-12-bsc-ficha-e-desvio/`) |
 | 14b | **Tratamento do desvio (PDCA) e revisão de meta com aprovação** (etapa 2) | Construir, aguarda aval | M | depois do 14a |
+| 15 | **Distribuição da meta por regional** | Reavaliar, sem data | a definir | só quando o cliente retomar (versão provisória retirada em 2026-12-23) |
 | 13 | **Projeção de Resultados** (realizado + projetado + proposta do ano seguinte) | Construir fatiado | G | ✔ **ENTREGUE em 2026-11-05**, nas quatro fatias (onze negócios; filiais carregadas na Pecuária, Supermercados e Agropecuárias, as demais a pedido) |
 | 4d | Cruzamentos da SWOT — **a síntese** (fatia 4, §6) | Construir | P | 1 (o último pedaço da etapa; ver `docs/CRUZAMENTOS-SWOT.md`) |
 | 12 | **Layout do plano de ação** (projetos, frentes e ações) | Construir | M | ✔ **Entregue em 2026-10-27**: três modos (Lista · Tabela · Quadro), e não a trilha da maquete |

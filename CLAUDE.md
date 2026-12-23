@@ -355,31 +355,12 @@ plano); `App.abrirAcaoDoLink` troca o contexto, limpa o endereço e realça o ca
 `/login` (só dígitos). O link depende de `APP_URL` no serviço que envia; sem ela a lista sai sem link. Provas:
 `testes/acoes_sem_responsavel.php` (22), `testes/email.sh` e `provasFiltroResponsavel`.
 
-**Distribuição da meta por regional — Agropecuárias** (2026-12-03, provisório, prévia aprovada: "Traga a DRE do
-negócio agropecuário exclusivamente […] criar mais 3 colunas, uma para cada regional […] distribuir a meta do
-negócio"; "uma tela totalmente independente […] É um controle totalmente paralelo"). Item de menu logo abaixo
-da Projeção ("Distribuição regional (Agro)" + selo provisório; `data-menu-regional`, tirado pelo `app.js` de
-quem não enxerga a Agro). **Só lê a Projeção** — `ProjecaoController::dreDaTela` (o mesmo `montar` + `paraTela`,
-formato 2027) — e grava só em `regional_filial` (regional 1–3 de cada filial; sem linha = Sem regional),
-`regional_cadastro` (quem mexeu nas filiais de cada regional) e `regional_distribuicao` (ajustes à mão, valor
-absoluto por ano, conta ou reduzida e regional 1–4). `App\Services\DistribuicaoRegional` monta: a **meta** é a
-Proposta 2027 da Projeção; a **sugestão** da conta é a meta × o peso das filiais de cada regional em 2026
-(realizado + planejado, `dre_valor_filial`), com o histórico como é, inclusive sinal trocado; só quando o total é
-quase zero perto das partes (< 20% de Σ|partes|) cai para o peso da Receita de Vendas. Cada **reduzida** recebe a
-parte dela na meta da conta (pelo realizado) e, entre as regionais, o peso das filiais nela
-(`dre_reduzida_valor`, só filiais); a diferença de cada regional para a conta vai às reduzidas na proporção do
-tamanho delas (w × D, e como as diferenças somam zero o total da reduzida não muda) — fecha nas duas direções.
-Ajuste na conta apaga os das reduzidas dela na regional (as reduzidas seguem a conta); ajuste numa reduzida fixa
-todas as da conta na regional e apaga o da conta (a conta vira a soma). "A distribuir" = meta − Σ das quatro.
-Blocos e calculadas (3, 5, 10, 12, 13, 15, 18; % 6, 8, 19) recalculados por regional; a linha 17 e a CBS não
-entram. Filiais da Agro **sem a 106 e a 127** (`EXCLUIDAS`: são da Fábrica de Rações e da Pecuária), carga
-`regional_agro_filiais_2027` (19/26/30; 1 Matriz e 138 Drones em Sem regional; Braço do Norte na Regional 1).
-Quem vê: `veTudo` ou ligado à Agro; quem edita: ADMIN ou ligado à Agro sem ser LEITURA (403 para o resto).
-Rotas `GET /api/regional`, `POST /api/regional/valor|restaurar|filiais`. Links do painel de oportunidades do
-cliente (`#f-todas-n-8-r-UM|DOIS|TRES|OUTROS` por regional, `#f-<cod>-n-8` por filial). Tela
-`secoes/regional.js` (classes próprias `tabela-regional`/`celula-regional`, nada da Projeção as alcança). Provas:
-`testes/regional_agro.php` (28, inclusive CHECKSUM de 12 tabelas da Projeção antes × depois) e
-`provasDistribuicaoRegional` na bateria (a Projeção da Agro idêntica do começo ao fim).
+**Distribuição da meta por regional (Agro): REMOVIDA em 2026-12-23** a pedido do cliente ("vamos remover 100% dessa
+redistribuição por regional do sistema […] porém deixe isso no backlog"). Era provisória (PR #188) e só lia a Projeção.
+Saíram tela, menu, rotas `/api/regional*`, serviço, carga, estilos e provas. O desenho, as regras que valeram e onde está
+o código: **tema 15 de `docs/BACKLOG-EVOLUCAO.md`**. As tabelas `regional_filial`, `regional_cadastro` e
+`regional_distribuicao` saíram do `schema.sql`, mas **não foram apagadas das bases que já existem**: guardam as filiais
+marcadas e os ajustes à mão, e nada as lê. Apagá-las só com ordem do cliente. Não devolver a tela sem pedido.
 
 **Diagnóstico só leitura — modo apresentação** (2026-11-26, prévia aprovada: "nas configurações
 crie um flag que oculta os botões de edição, redirecionamento, exclusão, plano de ação e adicionar
@@ -5198,7 +5179,6 @@ falta de massa ensina a ignorar o vermelho.
 VALOR 731.798.725,00 — a bateria a troca e só devolve no fim; se ela parar no meio, recoloque),
 `diretriz_valor` = 0, `negocio_desafio_valor` = 0, `negocio_item_avaliacao` = 0, fatores "(prova)" = 0,
 `negocio_bloqueio_lancamento` com `bloqueado` = 1 = 0 (2026-12-02),
-`regional_distribuicao` = 0, `regional_cadastro` = 0 e `regional_filial` = 75 (19/26/30, a carga; 2026-12-03),
 `desafio_comentario` = 0 e `desafio_apontamento` = **382: 341 SUGESTAO** (164 do mapeamento + 168 da
 análise por reduzida + 9 multas, estas duas com `verificar` = 1) **e 41 ADMIN com `verificar` = 1**,
 nenhum verificado (2026-11-30); se sumirem, apague as marcas `desafio_apontamentos_2027`,

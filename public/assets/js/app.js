@@ -40,10 +40,6 @@ const App = {
     document.getElementById('usuario-nome').textContent = this.sessao.usuario.nome;
     document.getElementById('usuario-perfil').textContent = this.sessao.usuario.perfil;
     this.montarSeletores();
-    // Distribuição regional (provisório): só para quem enxerga a Agropecuária (cod 8).
-    if (!(this.sessao.veTudo || (this.sessao.negocios || []).some((n) => String(n.cod_negocio) === '8'))) {
-      document.querySelectorAll('[data-menu-regional]').forEach((li) => li.remove());
-    }
 
     document.getElementById('btn-sair').addEventListener('click', async () => {
       await this.api('/api/logout', {});
@@ -436,7 +432,7 @@ const App = {
       swot: SecaoSwot, gut: SecaoGut, impacto: SecaoImpacto, cruzamentos: SecaoCruzamentos,
       acompanhamento: SecaoAcompanhamento, cascata: SecaoCascata,
       projetos: SecaoProjetos, investimentos: SecaoInvestimentos,
-      metas: SecaoMetas, projecao: SecaoProjecao, regional: SecaoRegional,
+      metas: SecaoMetas, projecao: SecaoProjecao,
       relatorio: SecaoRelatorio, dossie: SecaoDossie,
       sala: SecaoSala,
     };
