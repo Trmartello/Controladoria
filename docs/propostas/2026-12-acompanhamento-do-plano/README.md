@@ -61,6 +61,8 @@ Uma fase por PR, com ponto de restauração; revert isolado se não agradar.
 Item 1 (valor inicial e progresso): prévia aprovada e implementado — ver `CLAUDE.md` › Acompanhamento do plano.
 Item 2 (vínculo projeto → indicador): prévia aprovada e implementado — idem.
 Item 3 (confiança no lançamento do real): prévia aprovada e implementado — idem.
+Item 4 (Bloqueado / Aguardando aprovação, marca à parte com motivo e data): prévia aprovada e implementado — idem.
+Com ele, a Fase 2 está completa; a Fase 3 (financeiro) espera decisão do cliente.
 
 ## Decisões que estavam pendentes (antes da Fase 2)
 

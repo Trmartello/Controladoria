@@ -100,6 +100,7 @@ $fotoTudo = static fn (): string => md5(json_encode([
     (int)Database::um('SELECT COUNT(*) AS n FROM indicador_cascata')['n'],
     (int)Database::um('SELECT COUNT(*) AS n FROM investimento')['n'],
     (int)Database::um('SELECT COUNT(*) AS n FROM usuario')['n'],
+    (int)Database::um('SELECT COUNT(*) AS n FROM projeto_impedimento')['n'],
 ]));
 
 /**
@@ -339,6 +340,57 @@ try {
     prova('a lista de Metas traz a última confiança para o selo', $imC && ($imC['confianca']['nivel'] ?? '') === 'EM_RISCO');
     $valoresC1 = Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id = ?', [$iAbaixo]);
     prova('a confiança não mexe em meta nem realizado', $valoresC0 == $valoresC1);
+
+    // ── 3e. Impedimento do projeto (Fase 2, item 4 — cliente, 2026-12-23) ────
+    prova('existe a tabela projeto_impedimento', (bool)Database::um("SHOW TABLES LIKE 'projeto_impedimento'"));
+    $urlI = "/api/projetos/{$p1}/impedimento";
+    $imp = static fn (array $c) => $admin('POST', $urlI, ['planejamento_id' => $planId] + $c, $csrf);
+    $hojeApp = date('Y-m-d');
+    $diasAtras = static fn (int $n) => date('Y-m-d', strtotime("-{$n} days"));
+    $statusAntes = Database::um('SELECT status FROM projeto WHERE id = ?', [$p1])['status'];
+    [$codI0, $i0] = $admin('GET', "{$urlI}?planejamento_id={$planId}");
+    prova('projeto sem marca: nenhuma vigente, histórico vazio e o "hoje" do servidor',
+        $codI0 === 200 && $i0['vigente'] === null && $i0['historico'] === [] && $i0['hoje'] === $hojeApp, json_encode($i0));
+    [$codI1] = $imp(['acao' => 'marcar', 'tipo' => 'BLOQUEADO', 'motivo' => '', 'desde' => $hojeApp]);
+    [$codI2] = $imp(['acao' => 'marcar', 'tipo' => 'BLOQUEADO', 'motivo' => 'x', 'desde' => date('Y-m-d', strtotime('+1 day'))]);
+    [$codI3] = $imp(['acao' => 'marcar', 'tipo' => 'PARADO', 'motivo' => 'x', 'desde' => $hojeApp]);
+    [$codI4] = $imp(['acao' => 'marcar', 'tipo' => 'BLOQUEADO', 'motivo' => 'x', 'desde' => '2026-02-31']);
+    [$codI5] = $imp(['acao' => 'editar', 'motivo' => 'x', 'desde' => $hojeApp]);
+    prova('sem motivo, "desde" no futuro, tipo desconhecido, data inválida e corrigir sem marca são recusados',
+        $codI1 >= 400 && $codI2 >= 400 && $codI3 >= 400 && $codI4 >= 400 && $codI5 >= 400, "HTTP {$codI1}/{$codI2}/{$codI3}/{$codI4}/{$codI5}");
+    [$codI6, $i6] = $imp(['acao' => 'marcar', 'tipo' => 'BLOQUEADO', 'motivo' => 'Fornecedor sem prazo', 'desde' => $diasAtras(20)]);
+    prova('marcar Bloqueado grava tipo, motivo, "desde" e os dias desde então',
+        $codI6 === 200 && ($i6['vigente']['tipo'] ?? '') === 'BLOQUEADO' && ($i6['vigente']['motivo'] ?? '') === 'Fornecedor sem prazo'
+        && ($i6['vigente']['desde'] ?? '') === $diasAtras(20) && ($i6['vigente']['dias'] ?? -1) === 20, json_encode($i6['vigente'] ?? null));
+    [, $dI] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $impP1 = array_values(array_filter($dI['impedimentos'] ?? [], static fn ($m) => (int)$m['projeto_id'] === $p1));
+    prova('o Acompanhamento traz a marca vigente do projeto e a conta no cartão dos projetos',
+        count($impP1) === 1 && $impP1[0]['tipo'] === 'BLOQUEADO' && $impP1[0]['projeto'] === MARCA . ' Armazém'
+        && ($dI['projetos']['BLOQUEADO'] ?? 0) >= 1, json_encode($impP1));
+    [, $lp] = $admin('GET', "/api/projetos?planejamento_id={$planId}");
+    $pl = array_values(array_filter($lp, static fn ($x) => (int)$x['id'] === $p1))[0] ?? null;
+    prova('a lista do Plano de ação traz a marca no projeto (selo e faixa do cartão)', $pl && ($pl['impedimento']['tipo'] ?? '') === 'BLOQUEADO');
+    [, $i7] = $imp(['acao' => 'marcar', 'tipo' => 'AGUARDANDO', 'motivo' => 'Orçamento no Conselho', 'desde' => $diasAtras(5)]);
+    prova('trocar para Aguardando encerra o Bloqueado no "desde" do novo e o leva ao histórico',
+        ($i7['vigente']['tipo'] ?? '') === 'AGUARDANDO' && count($i7['historico']) === 1
+        && $i7['historico'][0]['tipo'] === 'BLOQUEADO' && $i7['historico'][0]['ate'] === $diasAtras(5), json_encode($i7['historico']));
+    [, $i8] = $imp(['acao' => 'editar', 'motivo' => 'Orçamento no Conselho de 15/01', 'desde' => $diasAtras(6)]);
+    prova('corrigir motivo e "desde" muda a vigente sem abrir outra', ($i8['vigente']['motivo'] ?? '') === 'Orçamento no Conselho de 15/01'
+        && ($i8['vigente']['desde'] ?? '') === $diasAtras(6) && count($i8['historico']) === 1);
+    $vigentes = (int)Database::um('SELECT COUNT(*) n FROM projeto_impedimento WHERE projeto_id = ? AND ate IS NULL', [$p1])['n'];
+    prova('nunca há mais de uma marca vigente por projeto', $vigentes === 1, (string)$vigentes);
+    [$codG] = $gestor('GET', "{$urlI}?planejamento_id={$planId}");
+    prova('quem não lê o plano não lê a marca', $codG === 403, (string)$codG);
+    prova('a marca não muda o status que as ações calculam',
+        Database::um('SELECT status FROM projeto WHERE id = ?', [$p1])['status'] === $statusAntes, $statusAntes);
+    if (!getenv('MANTER')) {
+        [, $i9] = $imp(['acao' => 'encerrar']);
+        prova('"Nenhum" encerra a marca hoje e as duas ficam no histórico',
+            $i9['vigente'] === null && count($i9['historico']) === 2 && $i9['historico'][0]['ate'] === $hojeApp, json_encode($i9['historico'][0] ?? null));
+        [, $dI2] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+        prova('sem marca vigente, o projeto sai da lista do Acompanhamento',
+            !array_filter($dI2['impedimentos'], static fn ($m) => (int)$m['projeto_id'] === $p1));
+    }
 
     // ── 4. Horizontes ────────────────────────────────────────────────────────
     $outro = array_values(array_filter($d['horizontes'], static fn ($h) => (int)$h['id'] !== $h1))[0] ?? null;

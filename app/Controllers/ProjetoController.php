@@ -111,7 +111,10 @@ class ProjetoController
             $periodosAcao[(int)$x['desdobramento_id']][] = $x;
         }
 
+        // A marca de impedimento vigente (Fase 2 item 4), numa consulta só para o plano todo.
+        $impedimentos = \App\Services\Impedimento::vigentes($planId);
         foreach ($projetos as &$p) {
+            $p['impedimento'] = $impedimentos[(int)$p['id']] ?? null;
             $p['investimentos_vinculados'] = $solta[(int)$p['id']] ?? 0;
             $p['comentarios'] = $comentarios[(int)$p['id']] ?? 0;
             $p['anexos'] = $anexosProjeto[(int)$p['id']] ?? 0;

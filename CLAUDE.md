@@ -2964,13 +2964,17 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (frente), e duas regras âmbar na pauta — **"Nenhum projeto o move"** (só indicador FORA da meta: o que já está na
   meta não pede projeto) e **"Projeto sem indicador ligado · N sugestões"** (na frente). `porIndicador` virou lista
   (vários pontos por linha, vermelho antes do âmbar). A contribuição esperada não entra em conta nenhuma.
-- **Cartões redistribuídos (cliente, 2026-12-22, prévia aprovada: "melhore a leitura dos dados, aproximando campos e
-  descrições")**: cada linha de indicador/frente é um grid de três zonas com `grid-template-areas` — `.acp-ident` (nome;
-  unidade · sentido · janela), `.acp-nums` (REAL · META · ATINGIDO, rótulo em cima) ou `.acp-exec` (barra + status da
-  frente), e a pauta — mais `.acp-rodape` embaixo das duas primeiras ("Do valor inicial à meta" e "Movido por"/"Pretende
-  mover"). Colunas em `--acp-cols` (larguras com teto, `justify-content: start`: em tela larga o conteúdo não estica e não
-  abre vão entre nome e números); o subtítulo usa as MESMAS colunas, para "Pauta de atenção" ficar em cima da pauta. A
-  pauta continua o ÚLTIMO filho da linha (provas). Celular: tudo empilhado (id → números → rodapé → pauta).
+- **Cartões em TRÊS COLUNAS no computador (cliente, 2026-12-23, prévias aprovadas: "divida em três colunas para melhor
+  separar os tópicos" e "não precisam ser do mesmo tamanho; redimensionadas, otimizando o espaçamento horizontal")** —
+  substituiu as "três zonas + rodapé" do #202. Cada linha tem três filhos `.acp-col`: `.acp-ident` (nome, unidade ·
+  sentido · janela, confiança; embaixo, em `.acp-col-pe`, "Movido por"/"Pretende mover"), `.acp-medida` (REAL · META ·
+  ATINGIDO + "Do valor inicial à meta" no indicador; `.acp-exec` com barra, status e o selo do impedimento na frente) e a
+  pauta (continua o ÚLTIMO filho — provas). `--acp-cols: fit-content(32rem) fit-content(30rem) minmax(15rem, 1fr)`: as
+  duas primeiras com a largura do conteúdo (com teto) e a pauta com o resto. Para as colunas baterem entre as linhas, a
+  partir de 768 px a `.acp-escolha` é a grade e `.acp-grupo`, os subtítulos e os cartões a herdam (`subgrid`); as larguras
+  podem mudar de uma escolha para outra. O subtítulo nomeia as três colunas ("Indicadores… | Números e progresso | Pauta de
+  atenção"; "Frentes… | Execução | Pauta de atenção"). Traço entre as colunas. Celular: uma coluna, traço entre os blocos,
+  os títulos 2 e 3 do subtítulo escondidos, REAL/META/ATINGIDO em `repeat(3, minmax(0, 1fr))`.
 - **Fase 2, item 3 — confiança (prévia aprovada, 2026-12-22)**: tabela `indicador_confianca` (indicador, ano, mês,
   `nivel` NO_RITMO|ATENCAO|EM_RISCO, comentário, quem/quando; uma por mês — declarar de novo substitui). Serviço
   `App\Services\Confianca` (`ultimas`, `historico`); rotas `GET|POST /api/indicadores/{id}/confianca`. Em **Metas**, depois
@@ -2980,7 +2984,25 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   (`[data-conf-selo]`) e abre o histórico (Modal `info`, "Fechar"). No **Acompanhamento**: selo ao lado do nome, comentário
   em itálico embaixo, e a pauta ganha "Confiança: em risco (mês)" vermelho / "Confiança: atenção (mês)" âmbar — só para a
   declaração do ano em execução. A confiança não entra em conta nenhuma.
-- **Fase 2, item 4 e Fase 3 não implementados**: Bloqueado/Aguardando; aba Financeiro, carimbo e filtro por trimestre.
+- **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
+  `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À
+  PARTE do status que as ações calculam (não toca em `projeto.status`). Serviço `App\Services\Impedimento` (`vigentes` do
+  plano, com título e status do projeto; `doProjeto` = vigente + histórico + `hoje` no fuso da aplicação); rotas `GET|POST
+  /api/projetos/{id}/impedimento` com `acao` **marcar** (encerra a vigente em `GREATEST(desde, desde_novo)` e abre a nova —
+  no máximo uma vigente por projeto), **editar** (motivo e "desde" da vigente) e **encerrar** ("Nenhum": `ate` = hoje).
+  "desde" não pode estar no futuro, no fuso da APLICAÇÃO (America/Sao_Paulo): o padrão da tela vem do `hoje` do servidor,
+  porque o navegador (e a bateria, em UTC) pode já estar no dia seguinte. `/api/projetos` traz `impedimento` em cada
+  projeto; `/api/acompanhamento` traz `impedimentos` (lista) e `projetos.BLOQUEADO`/`AGUARDANDO`. **Tela**: seção
+  "Impedimento" no Editar projeto (`[data-imp-caixa]`, antes dos indicadores; botões `[data-imp-tipo]` Nenhum/⛔/⏳; tipo
+  novo abre motivo + "desde" com **Marcar**/Cancelar; com marca vigente, motivo/data gravam no `change`; histórico
+  `[data-imp-historico]`; tudo grava na hora e o cartão se refaz ao fechar o formulário, mesmo pelo Cancelar). Cartão do
+  projeto no Plano de ação: selo `[data-imp-selo]` "⏳ Aguardando aprovação · há N dias" ao lado do resumo de atraso e a
+  faixa `[data-imp-faixa]` "desde dd/mm/aaaa: motivo" (visível com o detalhe fechado). Acompanhamento: selo
+  `[data-acp-impedimento]` na execução da frente; pauta "Projeto bloqueado há N dias" (vermelho) / "Aguardando aprovação há
+  N dias" (âmbar) com o motivo em `[data-acp-ponto-detalhe]`; projeto marcado sem frente na tela vira ponto geral (plano
+  inteiro, sem os cancelados); o cartão "Projetos no plano" ganha `[data-acp-cartao-impedimento]`. Provas: 13 em
+  `testes/acompanhamento.php` (61) e 11 em `provasAcompanhamento`.
+- **Fase 3 não implementada**: aba Financeiro, carimbo e filtro por trimestre.
 
 ### Plano de ação (três níveis)
 

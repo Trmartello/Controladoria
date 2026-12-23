@@ -12825,19 +12825,33 @@ async function provasAcompanhamento(page) {
       pauta.fr && pauta.fr.pontos[2] === 'ambar|Projeto sem indicador ligado · 2 sugestões', JSON.stringify(pauta.fr));
     t(`${l} pauta: o cabeçalho das linhas nomeia a coluna "Pauta de atenção"`, /Pauta de atenção/.test(pauta.cabecalho), pauta.cabecalho);
     t(`${l} pauta: não existe mais a coluna da direita`, !pauta.aside);
-    // Cartões redistribuídos (cliente, 2026-12-22): REAL · META · ATINGIDO lado a lado, progresso e vínculos no
-    // rodapé, e o título "Pauta de atenção" em cima da coluna da pauta.
+    // Cartões em TRÊS COLUNAS no computador (cliente, 2026-12-23), com largura pelo conteúdo: 1 quem é + "Movido
+    // por" | 2 REAL · META · ATINGIDO + progresso | 3 a pauta. O subtítulo nomeia as três e cada título fica em cima
+    // da coluna dele, nas duas listas (indicadores e frentes) — as colunas batem entre as linhas (subgrid).
     const cartao = await page.evaluate((m) => {
       const e = document.querySelector(`[data-acp-escolha="${m.esc}"]`);
       const linha = e.querySelector(`[data-acp-indicador="${m.i1}"]`);
+      const fr = e.querySelector(`[data-acp-frente="${m.fr}"]`);
       const rotulos = [...linha.querySelectorAll('.acp-nums .rt')].map((x) => x.textContent.trim());
-      const cab = e.querySelector('.acp-sub-ind > span + span').getBoundingClientRect().left;
-      const col = linha.querySelector('.acp-atencao').getBoundingClientRect().left;
-      return { rotulos, rodape: !!linha.querySelector('.acp-rodape [data-acp-prog]') && !!linha.querySelector('.acp-rodape [data-acp-movido]'),
-        desvio: Math.round(Math.abs(cab - col)) };
+      const esq = (x) => x.getBoundingClientRect().left;
+      const cabI = [...e.querySelectorAll('.acp-sub-ind > span')];
+      const cabF = [...e.querySelectorAll('.acp-sub-fr > span')];
+      const colsI = [...linha.children].map(esq);
+      const colsF = [...fr.children].map(esq);
+      const outra = [...e.querySelectorAll('[data-acp-indicador]')].find((x) => x !== linha);
+      return { rotulos, titulos: [...cabI, ...cabF].map((x) => x.textContent.replace(/\d+$/, '').trim()),
+        colunas: linha.children.length, col1: !!linha.querySelector('.acp-ident [data-acp-movido]'),
+        col2: !!linha.querySelector('.acp-medida [data-acp-prog]') && !!fr.querySelector('.acp-medida .acp-exec'),
+        desvioI: Math.round(Math.max(Math.abs(esq(cabI[1]) - colsI[1]), Math.abs(esq(cabI[2]) - colsI[2]))),
+        desvioF: Math.round(Math.max(Math.abs(esq(cabF[1]) - colsF[1]), Math.abs(esq(cabF[2]) - colsF[2]))),
+        entreLinhas: outra ? Math.round(Math.abs(esq(outra.children[2]) - colsI[2])) : 0,
+        entreListas: Math.round(Math.abs(colsI[2] - colsF[2])) };
     }, massa);
-    t(`${l} cartão: REAL · META · ATINGIDO lado a lado, progresso e "Movido por" no rodapé, e "Pauta de atenção" em cima da coluna dela`,
-      cartao.rotulos.join('|') === 'Real|Meta|Atingido' && cartao.rodape && cartao.desvio <= 12, JSON.stringify(cartao));
+    t(`${l} cartão: três colunas — quem é com "Movido por", REAL · META · ATINGIDO com o progresso, e a pauta`,
+      cartao.colunas === 3 && cartao.rotulos.join('|') === 'Real|Meta|Atingido' && cartao.col1 && cartao.col2, JSON.stringify(cartao));
+    t(`${l} cartão: o subtítulo nomeia as três colunas e cada título fica em cima da dele, nas duas listas e entre as linhas`,
+      /Números e progresso/.test(cartao.titulos[1]) && /Pauta de atenção/.test(cartao.titulos[2]) && /Execução/.test(cartao.titulos[4])
+        && cartao.desvioI <= 18 && cartao.desvioF <= 18 && cartao.entreLinhas <= 1 && cartao.entreListas <= 1, JSON.stringify(cartao));
     const ORDEM = ['vermelho', 'ambar', 'cinza'];
     t(`${l} pauta: os pontos gerais ficam numa faixa no topo do centro, em ordem (vermelho, âmbar, cinza)`,
       pauta.gerais && pauta.gerais.primeiro
@@ -13067,6 +13081,74 @@ async function provasAcompanhamento(page) {
     t(`${l} a leitura traz a renúncia de cada escolha, e a tela a pinta dentro do bloco de toda escolha que tem renúncia`,
       ren.campo && ren.pintadas === ren.esperadas && ren.dentroDoCab, JSON.stringify(ren));
     t(`${l} os subtítulos mostram a contagem: 2 indicadores e 1 frente`, ren.nInd === '2' && ren.nFr === '1', JSON.stringify(ren));
+
+    // Impedimento do projeto (Fase 2, item 4 — cliente, 2026-12-23): marca à parte do status, com motivo e data.
+    const hojeSrv = await page.evaluate(async (m) => (await App.api(`/api/projetos/${m.prj}/impedimento?planejamento_id=${m.plan}`)).hoje, massa);
+    await page.evaluate(async (m) => {
+      const desde = new Date(Date.parse(`${m.hoje}T12:00:00Z`) - 13 * 864e5).toISOString().slice(0, 10);
+      await App.api(`/api/projetos/${m.prj}/impedimento`, { planejamento_id: m.plan, acao: 'marcar', tipo: 'AGUARDANDO',
+        motivo: 'Orçamento no Conselho', desde });
+    }, { ...massa, hoje: hojeSrv });
+    await abrir();
+    const imp = await page.evaluate((m) => {
+      const fr = document.querySelector(`[data-acp-frente="${m.fr}"]`);
+      const selo = fr.querySelector('.acp-medida [data-acp-impedimento]');
+      return { selo: selo?.dataset.acpImpedimento, seloTxt: selo?.textContent.trim(), status: !!fr.querySelector('.acp-medida .acp-selo'),
+        pontos: [...fr.querySelectorAll('.acp-atencao [data-acp-ponto]')].map((p) => `${p.dataset.acpPonto}|${p.textContent.trim()}`),
+        detalhe: fr.querySelector('[data-acp-ponto-detalhe]')?.textContent.trim(),
+        cartao: document.querySelector('[data-acp-cartao-impedimento]')?.textContent.trim() };
+    }, massa);
+    t(`${l} impedimento: a frente mostra "⏳ Aguardando aprovação" ao lado do status, que continua lá`,
+      imp.selo === 'AGUARDANDO' && imp.status && /⏳ Aguardando aprovação/.test(imp.seloTxt || ''), JSON.stringify(imp));
+    t(`${l} impedimento: a pauta da frente traz "Aguardando aprovação há 13 dias" (âmbar), com o motivo embaixo`,
+      imp.pontos.includes('ambar|Aguardando aprovação há 13 dias') && imp.detalhe === 'Orçamento no Conselho', JSON.stringify(imp));
+    t(`${l} impedimento: o cartão "Projetos no plano" conta os aguardando aprovação`, /\d+ ⏳ aguardando aprovação/.test(imp.cartao || ''), imp.cartao);
+    // No Plano de ação: selo e faixa no cartão do projeto; no formulário, marcar Bloqueado e depois "Nenhum".
+    await page.evaluate(() => { document.getElementById('secao-projetos').innerHTML = ''; App.mostrarSecao('projetos'); });
+    await esperar(page, `!!document.querySelector('[data-projeto="${massa.prj}"]')`, 30000);
+    const cp = await page.evaluate((m) => {
+      const c = document.querySelector(`[data-projeto="${m.prj}"]`);
+      return { selo: c.querySelector('[data-imp-selo]')?.textContent.trim(), faixa: c.querySelector('[data-imp-faixa]')?.textContent.trim() };
+    }, massa);
+    t(`${l} impedimento: o cartão do projeto traz o selo com os dias e a faixa com a data e o motivo`,
+      /⏳ Aguardando aprovação · há 13 dias/.test(cp.selo || '') && /Aguardando aprovação desde \d\d\/\d\d\/\d{4}: Orçamento no Conselho/.test(cp.faixa || ''),
+      JSON.stringify(cp));
+    const abrirForm = async () => {
+      await page.evaluate((m) => SecaoProjetos.modalProjeto(SecaoProjetos.projetos.find((x) => x.id === m.prj), SecaoProjetos.projetos), massa);
+      await esperar(page, "!!document.querySelector('[data-imp-caixa] [data-imp-tipo]')", 15000);
+    };
+    await abrirForm();
+    const f0 = await page.evaluate(() => ({ ativo: document.querySelector('[data-imp-caixa] .imp-op.ativo')?.dataset.impTipo,
+      motivo: document.querySelector('[data-imp-motivo]')?.value }));
+    t(`${l} impedimento: o formulário abre com "Aguardando aprovação" escolhido e o motivo`,
+      f0.ativo === 'AGUARDANDO' && f0.motivo === 'Orçamento no Conselho', JSON.stringify(f0));
+    await page.click('[data-imp-tipo="BLOQUEADO"]');
+    await page.fill('[data-imp-motivo]', 'Fornecedor sem prazo');
+    await page.click('[data-imp-marcar]');
+    await esperar(page, "!!document.querySelector('[data-imp-historico]') && !document.querySelector('[data-imp-marcar]')", 10000);
+    const f1 = await page.evaluate(async (m) => {
+      const r = await App.api(`/api/projetos/${m.prj}/impedimento?planejamento_id=${m.plan}`);
+      return { vig: r.vigente?.tipo, motivo: r.vigente?.motivo, hist: r.historico.map((h) => h.tipo).join(),
+        tela: document.querySelector('[data-imp-historico]')?.textContent || '' };
+    }, massa);
+    t(`${l} impedimento: Bloqueado + motivo + "Marcar" grava na hora e leva o Aguardando para o histórico`,
+      f1.vig === 'BLOQUEADO' && f1.motivo === 'Fornecedor sem prazo' && f1.hist === 'AGUARDANDO' && /Aguardando aprovação de /.test(f1.tela), JSON.stringify(f1));
+    await fecharModalForm();
+    t(`${l} impedimento: fechar o formulário refaz o cartão do projeto com "⛔ Bloqueado"`,
+      await esperar(page, `!!document.querySelector('[data-projeto="${massa.prj}"] [data-imp-selo="BLOQUEADO"]')`, 20000));
+    await abrirForm();
+    await page.click('[data-imp-tipo=""]');
+    await esperar(page, "document.querySelectorAll('[data-imp-historico] > div').length === 2", 10000);
+    const f2 = await page.evaluate(async (m) => {
+      const r = await App.api(`/api/projetos/${m.prj}/impedimento?planejamento_id=${m.plan}`);
+      return { vig: r.vigente, hist: r.historico.length, campos: !!document.querySelector('[data-imp-motivo]') };
+    }, massa);
+    t(`${l} impedimento: "Nenhum" encerra a marca (as duas ficam no histórico) e esconde motivo e data`,
+      f2.vig === null && f2.hist === 2 && !f2.campos, JSON.stringify(f2));
+    await fecharModalForm();
+    t(`${l} impedimento: sem marca, o cartão do projeto fica sem selo e sem faixa`,
+      await esperar(page, `!!document.querySelector('[data-projeto="${massa.prj}"]') && !document.querySelector('[data-projeto="${massa.prj}"] [data-imp-selo], [data-projeto="${massa.prj}"] [data-imp-faixa]')`, 20000));
+    await abrir();
 
     // 5. "Abrir em Metas" leva à tela de Metas
     await page.click(`[data-acp-indicador="${massa.i1}"] .acp-atencao [data-ir="metas"]`);
