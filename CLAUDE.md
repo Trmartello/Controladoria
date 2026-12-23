@@ -2969,8 +2969,12 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   substituiu as "três zonas + rodapé" do #202. Cada linha tem três filhos `.acp-col`: `.acp-ident` (nome, unidade ·
   sentido · janela, confiança; embaixo, em `.acp-col-pe`, "Movido por"/"Pretende mover"), `.acp-medida` (REAL · META ·
   ATINGIDO + "Do valor inicial à meta" no indicador; `.acp-exec` com barra, status e o selo do impedimento na frente) e a
-  pauta (continua o ÚLTIMO filho — provas). `--acp-cols: fit-content(32rem) fit-content(30rem) minmax(15rem, 1fr)`: as
-  duas primeiras com a largura do conteúdo (com teto) e a pauta com o resto. Para as colunas baterem entre as linhas, a
+  pauta (continua o ÚLTIMO filho — provas). **Larguras (cliente, 2026-12-23, prévia
+  aprovada: "a pauta sempre ajustada da direita para a esquerda; a 1ª e a 2ª conforme o conteúdo, e o espaço extra é da
+  1ª")**: `--acp-cols: minmax(15rem, 1fr) minmax(19rem, min-content) fit-content(22rem)` e, a partir de 1600 px,
+  `minmax(24rem, 1fr) fit-content(30rem) fit-content(24rem)` — a pauta encosta na borda direita com a largura do texto (com
+  teto), a 2ª com a do conteúdo e só a 1ª cresce. De 768 a 1099 px são duas colunas e a pauta desce, na largura toda. A
+  barra do progresso (`.acp-medida .acp-prog-faixa`) cede largura para o % não cair sozinho na linha de baixo. Para as colunas baterem entre as linhas, a
   partir de 768 px a `.acp-escolha` é a grade e `.acp-grupo`, os subtítulos e os cartões a herdam (`subgrid`); as larguras
   podem mudar de uma escolha para outra. O subtítulo nomeia as três colunas ("Indicadores… | Números e progresso | Pauta de
   atenção"; "Frentes… | Execução | Pauta de atenção"). Traço entre as colunas. Celular: uma coluna, traço entre os blocos,
