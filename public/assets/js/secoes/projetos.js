@@ -441,8 +441,8 @@ const SecaoProjetos = {
 
   /**
    * A chave de busca de quem responde por uma ação: nome e e-mail juntos, já
-   * normalizados. Vazia quando não há dono — e é esse vazio, não um rótulo, que
-   * o filtro «Sem usuário» procura.
+   * normalizados. Vazia quando "Quem?" está em branco. O filtro «Sem usuário»
+   * NÃO usa este vazio: ele olha se há usuário ligado (`data-sem-dono`).
    *
    * Uma fonte só para o `data-quem` do cartão e para a lista do cabeçalho:
    * escritas separadas, um acento tratado de um jeito aqui e de outro ali faria
@@ -541,13 +541,14 @@ const SecaoProjetos = {
    * `dataset`: a comparação passa por `Number` dos dois lados, senão o
    * conjunto (que guarda números) nunca acharia a string "12".
    */
-  acaoBate(c, { quem, conteudo, tituloIni, tituloProj, status, proj }) {
+  acaoBate(c, { quem, orfa, conteudo, tituloIni, tituloProj, status, proj }) {
     // Primeiro o projeto: é o filtro mais grosso e o mais barato de decidir.
     if (c.projs.size && !c.projs.has(Number(proj))) return false;
     if (c.status && status !== c.status) return false;
-    // O `data-quem` é vazio quando ninguém responde pela ação — é o mesmo
-    // vazio que desenha o selo «Sem usuário».
-    if (c.resp && (c.semDono ? quem !== '' : !quem.includes(c.respTexto))) return false;
+    // «Sem usuário» é a ação sem USUÁRIO ligado (`data-sem-dono`), e não a de "Quem?" vazio: um nome digitado que não é
+    // de ninguém do cadastro parece dono e não é cobrado de ninguém. É o critério do e-mail do relatório (cliente,
+    // 2026-12-23: o relatório contava as ações e este filtro não as achava).
+    if (c.resp && (c.semDono ? !orfa : !quem.includes(c.respTexto))) return false;
     if (!c.texto) return true;
     // A palavra alcança o texto da ação, os títulos acima dela e TAMBÉM quem
     // responde: o e-mail não está escrito na tela, e sem isto nunca seria
@@ -575,7 +576,7 @@ const SecaoProjetos = {
         let temNaFrente = false;
         bloco.querySelectorAll('[data-card-acao]').forEach((card) => {
           const bate = this.acaoBate(c, {
-            quem: this.quemDoCartao(card),
+            quem: this.quemDoCartao(card), orfa: !!card.dataset.semDono,
             conteudo: this.normalizar(card.textContent),
             tituloIni, tituloProj, status: card.dataset.status, proj: projId,
           });
@@ -1085,7 +1086,7 @@ const SecaoProjetos = {
     return `<tr class="linha-5w2h${recolhida ? ' linha-recolhida' : ''}"
       data-recolhida="${recolhida ? '1' : '0'}"
       data-card-acao="${a.id}" data-cadeado="desdobramento:${a.id}"
-      data-status="${a.status}" data-quem="${Modal.esc(this.chaveQuem(a))}">
+      data-status="${a.status}" data-quem="${Modal.esc(this.chaveQuem(a))}" data-sem-dono="${a.quem_usuario_id ? '' : 1}">
       <!-- As duas colunas de recuo: a ação é o nível mais fundo e deixa as
            duas vazias. Ver RECUOS, em tabela5w2h. (Sem crases neste
            comentário: ele vive dentro de um template literal.) -->
@@ -1212,7 +1213,7 @@ const SecaoProjetos = {
     const podeArrastar = App.podeEditar();
     return `<article class="ficha-quadro" data-card-acao="${a.id}"
       data-cadeado="desdobramento:${a.id}" data-status="${a.status}"
-      data-quem="${Modal.esc(this.chaveQuem(a))}" data-proj="${p.id}"
+      data-quem="${Modal.esc(this.chaveQuem(a))}" data-sem-dono="${a.quem_usuario_id ? '' : 1}" data-proj="${p.id}"
       ${podeArrastar ? 'data-arrastavel-quadro' : ''} tabindex="0">
       <span class="etiqueta-quadro">${Modal.esc(p.titulo)}${f ? ` › ${Modal.esc(f.titulo)}` : ''}</span>
       <span class="oque-quadro">${Modal.esc(a.o_que)}</span>
@@ -1238,7 +1239,7 @@ const SecaoProjetos = {
       let n = 0;
       col.querySelectorAll('[data-card-acao]').forEach((ficha) => {
         const bate = this.acaoBate(c, {
-          quem: this.quemDoCartao(ficha),
+          quem: this.quemDoCartao(ficha), orfa: !!ficha.dataset.semDono,
           conteudo: this.normalizar(ficha.textContent),
           // No quadro a etiqueta da ficha JÁ traz projeto › frente, e ela
           // entra no `textContent` acima — não há título separado a casar.
@@ -1507,7 +1508,7 @@ const SecaoProjetos = {
         return;
       }
       const bate = this.acaoBate(c, {
-        quem: this.quemDoCartao(tr),
+        quem: this.quemDoCartao(tr), orfa: !!tr.dataset.semDono,
         conteudo: this.normalizar(tr.textContent),
         tituloIni, tituloProj, status: tr.dataset.status, proj: projAtual,
       });
@@ -1681,7 +1682,7 @@ const SecaoProjetos = {
     ].filter(Boolean).join(' · ');
     return `<div class="card acao-card mb-2" style="--cor-prio:${corPrio}" data-card-acao="${a.id}"
       data-cadeado="desdobramento:${a.id}"
-      data-status="${a.status}" data-quem="${Modal.esc(this.chaveQuem(a))}">
+      data-status="${a.status}" data-quem="${Modal.esc(this.chaveQuem(a))}" data-sem-dono="${a.quem_usuario_id ? '' : 1}">
       <div class="card-body py-2 px-2">
         <!-- Linha 1: situação, progresso e o expandir. O selo e o chevron não
              encolhem (flex-shrink-0); quem cede largura é a barra, que é a
@@ -1966,7 +1967,7 @@ const SecaoProjetos = {
             <datalist id="lista-responsaveis-acoes">
               <!-- Primeira da lista, por pedido: a ação órfã não é cobrada de
                    ninguém, e é a fila que mais precisa ser vista. -->
-              <option value="${Modal.esc(this.ROTULO_SEM_DONO)}">ações sem responsável</option>
+              <option value="${Modal.esc(this.ROTULO_SEM_DONO)}">ações sem usuário ligado — inclui nome digitado que não é do cadastro</option>
               ${pessoasFiltro.map((r) =>
                 `<option value="${Modal.esc(r.nome)}">${Modal.esc(r.email || 'sem e-mail')}</option>`).join('')}
             </datalist>

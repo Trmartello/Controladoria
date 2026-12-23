@@ -72,7 +72,41 @@ const App = {
     });
 
     this.iniciarMenu();
-    this.mostrarSecao(this.secaoInicial());
+    if (!await this.abrirAcaoDoLink()) this.mostrarSecao(this.secaoInicial());
+  },
+
+  /**
+   * O "Abrir ação" do e-mail do relatório: `/?acao=<id>` abre o Plano de ação no ciclo e no negócio da ação e a realça.
+   *
+   * O endereço é limpo antes de tudo: com o id parado nele, cada recarga traria a pessoa de volta à mesma ação.
+   * Devolve false quando não há link ou a ação não pode ser aberta — e aí o sistema abre onde sempre abriu.
+   */
+  async abrirAcaoDoLink() {
+    const id = new URLSearchParams(window.location.search).get('acao') || '';
+    if (!id) return false;
+    window.history.replaceState(null, '', '/');
+    if (!/^\d{1,9}$/.test(id)) return false;
+    try {
+      const l = await this.api(`/api/desdobramentos/${id}/lugar`);
+      const sel = document.getElementById('sel-negocio');
+      const valor = l.negocio_id ? String(l.negocio_id) : 'CORP';
+      if (![...sel.options].some((o) => o.value === valor)
+        || !this.sessao.ciclos.some((c) => c.id === l.ciclo_id)) {
+        throw new Error('O negócio desta ação não está na sua lista.');
+      }
+      sel.value = valor;
+      this.contexto = { ...this.contexto, cicloId: l.ciclo_id, corporativo: valor === 'CORP', negocioId: l.negocio_id };
+      this.guardarLugar(this.LUGAR_NEGOCIO, valor);
+      if (valor === 'CORP') this.guardarLugar(SecaoProjetos.LUGAR_AREA, l.area_id ? String(l.area_id) : '');
+      this.mostrarCicloAtual();
+      this.atualizarTopbar();
+      SecaoProjetos.destacarAcao = l.id;
+      this.mostrarSecao('projetos');
+      return true;
+    } catch (e) {
+      window.alert(`Não foi possível abrir a ação: ${e.message}`);
+      return false;
+    }
   },
 
   // Menu automático (todas as telas): expande pelo ☰ ou ao encostar o mouse

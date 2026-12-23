@@ -2030,9 +2030,11 @@ async function provasFiltroResponsavel(page) {
     // é de OUTRA pessoa. O filtro de responsável não pode trazê-la.
     await App.api('/api/desdobramentos', { ...base, o_que: 'Reuniao toda semana', quem: 'Administrador' });
     await App.api('/api/desdobramentos', { ...base, o_que: 'Acao que ficou orfa', quem: 'Carlos Prova Filtro' });
+    // Nome digitado que não é usuário: parece ter dono na tela, e não é cobrada de ninguém.
+    const dig = await App.api('/api/desdobramentos', { ...base, o_que: 'Acao de nome digitado', quem: 'Equipe Sem Cadastro' });
     // Ação órfã só nasce de um jeito: o dono sai e ninguém assume.
     await App.api(`/api/usuarios/${sai.id}/excluir`, { sem_responsavel: true });
-    return { ana: ana.id, projeto: p.id };
+    return { ana: ana.id, projeto: p.id, digitada: dig.id };
   });
 
   await page.evaluate(() => App.mostrarSecao('projetos'));
@@ -2112,6 +2114,8 @@ async function provasFiltroResponsavel(page) {
   const orfas = await porResp('Sem usuário');
   t('[desktop] «Sem usuário» acha a ação órfã',
     orfas.includes('Acao que ficou orfa'), JSON.stringify(orfas));
+  t('[desktop] «Sem usuário» acha também a de nome digitado que não é usuário (o critério do e-mail)',
+    orfas.includes('Acao de nome digitado'), JSON.stringify(orfas));
   t('[desktop] «Sem usuário» não traz ação que tem dono',
     !orfas.includes('Revisar contratos') && !orfas.includes('Reuniao toda semana'),
     JSON.stringify(orfas));
@@ -2120,7 +2124,25 @@ async function provasFiltroResponsavel(page) {
   await definir('filtroTexto', '');
   await new Promise((r) => setTimeout(r, 250));
   const todas = await visiveis();
-  t('[desktop] Limpar os filtros devolve as três ações', todas.length === 3, JSON.stringify(todas));
+  t('[desktop] Limpar os filtros devolve as quatro ações', todas.length === 4, JSON.stringify(todas));
+
+  // O "Abrir ação" do e-mail (2026-12-23): de outro negócio, outra tela e projeto recolhido, chega na ação realçada.
+  const antes = await page.evaluate(() => ({ neg: document.getElementById('sel-negocio').value,
+    outro: [...document.getElementById('sel-negocio').options].map((o) => o.value)
+      .find((v) => v && v !== document.getElementById('sel-negocio').value) }));
+  await page.evaluate((o) => { App.guardarLugar(App.LUGAR_NEGOCIO, o); App.guardarLugar(App.LUGAR_SECAO, 'painel'); }, antes.outro);
+  await page.goto(`${BASE}/?acao=${ids.digitada}`);
+  const chegou = await esperar(page, `document.querySelector('#secao-projetos [data-card-acao="${ids.digitada}"]')
+    ?.classList.contains('card-destacado')`, 15000);
+  await new Promise((r) => setTimeout(r, 900));
+  const lugar = await page.evaluate((id) => {
+    const c = document.querySelector(`#secao-projetos [data-card-acao="${id}"]`)?.getBoundingClientRect();
+    return { url: location.pathname + location.search, neg: document.getElementById('sel-negocio').value,
+      secao: App.secaoAtiva, naTela: !!c && c.height > 0 && c.top >= 0 && c.bottom <= innerHeight };
+  }, ids.digitada);
+  t('[desktop] «Abrir ação» do e-mail chega na ação, no negócio dela, e a realça',
+    chegou && lugar.neg === antes.neg && lugar.secao === 'projetos' && lugar.naTela, JSON.stringify({ antes, lugar }));
+  t('[desktop] e o endereço fica limpo: recarregar não volta à ação', lugar.url === '/', lugar.url);
 
   await page.evaluate(async (ids) => {
     await App.api(`/api/projetos/${ids.projeto}/excluir`, { planejamento_id: 1 });

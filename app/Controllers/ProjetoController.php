@@ -27,6 +27,29 @@ class ProjetoController
      */
     private const RECORRENCIAS = [...Recorrencia::TIPOS, Periodos::TIPO];
 
+    /**
+     * Em que plano a ação mora — o link "Abrir ação" do e-mail só traz o id, e a tela precisa do ciclo e do negócio
+     * (ou da área do Corporativo) para abrir o Plano de ação certo. Só leitura, com o mesmo portão do plano.
+     */
+    public function lugarDaAcao(int $id): void
+    {
+        Auth::exigirLogin();
+        $l = Database::um(
+            'SELECT d.id, p.planejamento_id FROM desdobramento d JOIN projeto p ON p.id = d.projeto_id WHERE d.id = ?',
+            [$id]
+        );
+        if (!$l) {
+            Json::erro('Esta ação não existe mais no plano.', 404);
+        }
+        $plan = Auth::exigirAcessoPlanejamento((int)$l['planejamento_id']);
+        Json::ok([
+            'id' => (int)$l['id'],
+            'ciclo_id' => (int)$plan['ciclo_id'],
+            'negocio_id' => $plan['negocio_id'] !== null ? (int)$plan['negocio_id'] : null,
+            'area_id' => $plan['escopo'] === 'AREA' ? (int)$plan['area_interna_id'] : null,
+        ]);
+    }
+
     public function listar(): void
     {
         $planId = (int)($_GET['planejamento_id'] ?? 0);

@@ -24,7 +24,9 @@ document.getElementById('form-login').addEventListener('submit', async (ev) => {
   });
   const json = await resp.json();
   if (json.ok) {
-    window.location.href = '/';
+    // Veio do "Abrir ação" do e-mail sem sessão: o id atravessa o login.
+    const acao = new URLSearchParams(window.location.search).get('acao') || '';
+    window.location.href = /^\d{1,9}$/.test(acao) ? `/?acao=${acao}` : '/';
   } else {
     const erro = document.getElementById('erro-login');
     erro.textContent = json.erro || 'Falha no login.';
