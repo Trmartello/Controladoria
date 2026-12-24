@@ -348,12 +348,22 @@ relatório. O migrate só liga o nome digitado ao usuário quando é IGUAL ao no
 **Desde 2026-12-23 (prévia aprovada: "recebo diariamente esse relatório e tem esses 28 itens") a lista vai no próprio
 e-mail do relatório**: `Avisos::blocoSemResponsavel`, só as ABERTAS, por negócio, com o motivo (nome digitado que não é
 usuário | "Quem?" em branco), prazo e "Abrir ação"; teto de 80 linhas (acima de ~100 KB o leitor de e-mail corta). A
-consulta é UMA, `Avisos::acoesSemResponsavel(bool $soAbertas)`, lida pelo e-mail e pela página. O **«Sem usuário»** do
+consulta é UMA, `Avisos::acoesSemUsuario(bool $soAbertas)`, lida pelo e-mail e pela página. O **«Sem usuário»** do
 Plano de ação passou a usar o mesmo critério: `data-sem-dono` (sem `quem_usuario_id`), e não mais o "Quem?" vazio.
+**QUEM RESPONDE POR UMA AÇÃO — regra do sistema (cliente, 2026-12-24: "tem um responsável pela ação […] nesses casos
+[…] o gestor do negócio cadastrado […] é o responsável por fazer acontecer e cobrar as pessoas")**: (1) o usuário ligado
+em "Quem?"; (2) nome digitado que não é usuário → essa pessoa executa, e quem responde e é cobrado é o **gestor do
+negócio** (`Avisos::gestoresPorNegocio`: o campo da tela de Negócios vale sozinho; sem ele, os de perfil Gestor ligados ao
+negócio); (3) **sem responsável** só a de "Quem?" em branco e a de nome digitado em plano sem gestor (negócio sem gestor,
+Corporativo, áreas). Vale no relatório do disparo (a ação soma na linha do gestor, "inclui N que cobra como gestor"; com
+dois ou mais gestores, uma linha do negócio, para não contar em dobro; bloco "Cobradas pelo gestor do negócio"), na
+página, no aviso do gestor ("Executa: Fulano · não é usuário: a cobrança é do gestor") e na pauta do Acompanhamento. A
+regra é calculada na leitura: **não regrava `quem` nem `quem_usuario_id`**, e trocar o gestor vale na hora. O filtro
+«Sem usuário» do Plano de ação continua literal (sem usuário ligado): é por ele que se acha quem executa e não tem acesso.
 **"Abrir ação" = `/?acao=<id>`**: `GET /api/desdobramentos/{id}/lugar` diz ciclo, negócio ou área (com o portão do
 plano); `App.abrirAcaoDoLink` troca o contexto, limpa o endereço e realça o cartão; sem sessão o id atravessa o
 `/login` (só dígitos). O link depende de `APP_URL` no serviço que envia; sem ela a lista sai sem link. Provas:
-`testes/acoes_sem_responsavel.php` (22), `testes/email.sh` e `provasFiltroResponsavel`.
+`testes/acoes_sem_responsavel.php` (32), `testes/email.sh` e `provasFiltroResponsavel`.
 
 **Distribuição da meta por regional (Agro): REMOVIDA em 2026-12-23** a pedido do cliente ("vamos remover 100% dessa
 redistribuição por regional do sistema […] porém deixe isso no backlog"). Era provisória (PR #188) e só lia a Projeção.

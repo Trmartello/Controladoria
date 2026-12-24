@@ -3286,7 +3286,7 @@ const SecaoProjetos = {
         maxLinhas: 5, exemplo: 'Descreva como executar...' },
       { nome: 'quem', rotulo: 'Quem?', tipo: 'selecao_livre', opcoes: this.responsaveis,
         obrigatorio: true, vazio: '(selecione o responsável)',
-        ajuda: 'Pesquise um usuário cadastrado ou digite um nome de fora do sistema.' },
+        ajuda: 'Pesquise um usuário cadastrado ou digite um nome de fora do sistema — nesse caso, quem responde pela ação e recebe os avisos é o gestor do negócio.' },
       // ─── A CAIXA DA REPETIÇÃO ───────────────────────────────────────────
       // A escolha e tudo que ela revela ficam dentro de um painel só: os
       // campos que aparecem aqui NÃO são do formulário, são desta decisão.
