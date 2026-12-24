@@ -15,6 +15,7 @@ $GLOBALS['config'] = require __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../app/Core/Database.php';
 require_once __DIR__ . '/../app/Core/Email.php';
 require_once __DIR__ . '/../app/Services/Avisos.php';
+require_once __DIR__ . '/../app/Services/Acompanhamento.php';
 
 use App\Core\Database;
 use App\Services\Avisos;
@@ -108,10 +109,11 @@ try {
     $carteira = new ReflectionMethod(Avisos::class, 'carteira');
     $carteira->setAccessible(true);
     $linha = array_values(array_filter($carteira->invoke(null, date('Y-m-d')), static fn($c) => $c['nome'] === '— sem responsável —'))[0];
-    $abertas = Avisos::acoesSemResponsavel(true);
+    $sem = static fn(bool $so) => array_values(array_filter(Avisos::acoesSemUsuario($so), static fn($a) => !$a['gestores']));
+    $abertas = $sem(true);
     prova('a lista do e-mail tem tantas ações quantas o relatório conta como abertas sem responsável',
         count($abertas) === (int)$linha['abertas'], count($abertas) . ' × ' . $linha['abertas']);
-    prova('e a página, tantas quantas o total', count(Avisos::acoesSemResponsavel()) === (int)$linha['total']);
+    prova('e a página, tantas quantas o total', count($sem(false)) === (int)$linha['total']);
     $corpo = new ReflectionMethod(Avisos::class, 'corpoRelatorio');
     $corpo->setAccessible(true);
     $email1 = static fn(array $a): string => $corpo->invoke(null, 'Fulana', [], [], date('Y-m-d'), $a);
@@ -122,7 +124,7 @@ try {
         str_contains($m, 'Ações sem responsável (2 abertas)') && str_contains($m, "Projeto {$marca} · Frente {$marca}")
         && str_contains($m, htmlspecialchars($plan['nome'], ENT_QUOTES, 'UTF-8') . ' (2)')
         && str_contains($m, '31/03/2027') && !str_contains($m, 'concluída&lt;'));
-    prova('diz o motivo de cada uma', str_contains($m, 'Fulano Sem Cadastro</strong>') && str_contains($m, 'não é usuário do sistema')
+    prova('diz o motivo de cada uma', str_contains($m, 'Fulano Sem Cadastro</strong>') && str_contains($m, 'não é usuário, e o negócio não tem gestor cadastrado')
         && str_contains($m, '“Quem?” em branco'));
     prova('e leva à ação', str_contains($m, 'href="https://exemplo.local/?acao=' . $minhas[0]['id'] . '"'));
     $hostil = $minhas[0];
@@ -132,6 +134,72 @@ try {
     $muitas = $email1(array_fill(0, 200, $minhas[0]));
     prova('lista enorme para no teto, diz quantas faltam e cabe no e-mail (< 100 KB)',
         substr_count($muitas, 'Abrir ação') === 80 && str_contains($muitas, 'E mais 120.') && strlen($muitas) < 100000, strlen($muitas) . ' bytes');
+
+    // ---- A REGRA DO GESTOR (cliente, 2026-12-24): nome digitado que não é usuário → quem responde é o gestor do negócio ----
+    $negId = (int)Database::um('SELECT negocio_id FROM planejamento WHERE id = ?', [$plan['id']])['negocio_id'];
+    $gestorAntes = Database::um('SELECT gestor_id FROM negocio WHERE id = ?', [$negId])['gestor_id'];
+    $retrato = static fn() => Database::todos('SELECT id, quem, quem_usuario_id FROM desdobramento ORDER BY id');
+    $acoesAntes = $retrato();
+    $totalDe = static fn(array $c): int => array_sum(array_column($c, 'total'));
+    $linhaDe = static fn(array $c, string $nome) => array_values(array_filter($c, static fn($x) => $x['nome'] === $nome))[0] ?? null;
+    $cartAntes = $carteira->invoke(null, date('Y-m-d'));
+    $acomp = new ReflectionMethod(\App\Services\Acompanhamento::class, 'acoes');
+    $acomp->setAccessible(true);
+    $semDonoTela = static fn(): int => array_sum(array_column(array_filter($acomp->invoke(null, (int)$plan['id'])['sem_dono'],
+        static fn($l) => $l['projeto_id'] === $projId), 'n'));
+    $telaAntes = $semDonoTela();
+    Database::executar('INSERT INTO usuario_negocio (usuario_id, negocio_id) VALUES (?, ?)', [$uid, $negId]);
+    $uid2 = 0;
+    try {
+        $minhasCom = static fn() => array_values(array_filter(Avisos::acoesSemUsuario(true), static fn($a) => str_contains($a['acao'], $marca)));
+        $por = array_column($minhasCom(), 'gestores', 'quem_digitado');
+        prova('com gestor ligado ao negócio, a de nome digitado passa a ser dele; a de "Quem?" em branco segue sem responsável',
+            $por['Fulano Sem Cadastro'] === ['Prova sem responsável'] && $por[''] === [], json_encode($por, JSON_UNESCAPED_UNICODE));
+        prova('no Acompanhamento, a pauta «ação sem responsável» segue a mesma regra', $telaAntes === 2 && $semDonoTela() === 1, "{$telaAntes} → {$semDonoTela()}");
+        $cart = $carteira->invoke(null, date('Y-m-d'));
+        $g1 = $linhaDe($cart, 'Prova sem responsável');
+        $noNegocio = count(array_filter(Avisos::acoesSemUsuario(true), static fn($a) => (int)$a['negocio_id'] === $negId && $a['quem_digitado'] !== null));
+        prova('no relatório elas somam na linha do gestor, saem do «sem responsável», e o total de ações não muda',
+            $g1 && $g1['cobra'] === $noNegocio && $g1['abertas'] === $noNegocio && $noNegocio >= 1 && $totalDe($cart) === $totalDe($cartAntes)
+            && (int)$linhaDe($cart, '— sem responsável —')['abertas'] === (int)$linha['abertas'] - $noNegocio, json_encode($g1, JSON_UNESCAPED_UNICODE));
+        $m = $corpo->invoke(null, 'Fulana', [], $cart, date('Y-m-d'), $minhasCom());
+        prova('o e-mail do relatório resume as cobradas pelo gestor (negócio, gestor, quem executa) e só lista a em branco',
+            str_contains($m, 'Cobradas pelo gestor do negócio (1 aberta)') && str_contains($m, 'Ações sem responsável (1 aberta)')
+            && str_contains($m, "inclui {$noNegocio} que cobra como gestor") && !str_contains($m, "Ação com nome digitado {$marca}"));
+        $doNeg = new ReflectionMethod(Avisos::class, 'acoesDoNegocio');
+        $doNeg->setAccessible(true);
+        $dele = array_values(array_filter($doNeg->invoke(null, $uid, '2027-12-31'), static fn($a) => str_contains($a['o_que'], $marca)));
+        $aviso = new ReflectionMethod(Avisos::class, 'corpo');
+        $aviso->setAccessible(true);
+        $av = $aviso->invoke(null, 'DIARIO', 'Gestor', [], '2027-12-31', $dele);
+        prova('o aviso do gestor diz quem executa e que a cobrança é com ele; a em branco pede para definir',
+            count($dele) === 3 && str_contains($av, 'Executa: Fulano Sem Cadastro') && str_contains($av, 'a cobrança é do gestor do negócio')
+            && substr_count($av, 'Sem responsável: defina quem executa') === 1, (string)count($dele));
+        [, $html] = $admin('GET', '/api/relatorio/acoes-sem-responsavel');
+        [$cima, $baixo] = explode('Cobradas pelo gestor do negócio — ', $html . 'Cobradas pelo gestor do negócio — ');
+        prova('a página separa as duas listas, com o nome do gestor', str_contains($baixo, 'Fulano Sem Cadastro') && str_contains($baixo, 'Prova sem responsável')
+            && !str_contains($cima, 'Fulano Sem Cadastro') && str_contains($cima, "Ação vazia {$marca}"));
+
+        // Dois gestores: nenhuma ação contada em dobro. Um escolhido na tela de Negócios vale sozinho.
+        Database::executar("INSERT INTO usuario (nome, email, senha_hash, perfil, ativo) VALUES ('Prova segundo gestor', ?, 'x', 'GESTOR', 1)", ['2' . $email]);
+        $uid2 = (int)Database::um('SELECT id FROM usuario WHERE email = ?', ['2' . $email])['id'];
+        Database::executar('INSERT INTO usuario_negocio (usuario_id, negocio_id) VALUES (?, ?)', [$uid2, $negId]);
+        $cart = $carteira->invoke(null, date('Y-m-d'));
+        $dois = $linhaDe($cart, "Gestores de {$plan['cod_negocio']} - {$plan['nome']}: Prova segundo gestor, Prova sem responsável");
+        prova('com dois gestores, uma linha do negócio com os dois nomes, sem contar em dobro',
+            $dois && $dois['cobra'] === $noNegocio && $totalDe($cart) === $totalDe($cartAntes));
+        Database::executar('UPDATE negocio SET gestor_id = ? WHERE id = ?', [$uid2, $negId]);
+        prova('o gestor escolhido na tela de Negócios vale sozinho', (Avisos::gestoresPorNegocio()[$negId] ?? []) === [$uid2 => 'Prova segundo gestor']);
+        Database::executar('UPDATE usuario SET ativo = 0 WHERE id = ?', [$uid2]);
+        prova('gestor desativado não responde: volta para quem está ligado ao negócio', (Avisos::gestoresPorNegocio()[$negId] ?? []) === [$uid => 'Prova sem responsável']);
+        prova('a regra não regrava ação nenhuma', $retrato() === $acoesAntes);
+    } finally {
+        Database::executar('UPDATE negocio SET gestor_id = ? WHERE id = ?', [$gestorAntes, $negId]);
+        Database::executar('DELETE FROM usuario_negocio WHERE negocio_id = ? AND usuario_id IN (?, ?)', [$negId, $uid, $uid2]);
+        if ($uid2) {
+            Database::executar('DELETE FROM usuario WHERE id = ?', [$uid2]);
+        }
+    }
 
     // ---- "Abrir ação": onde a ação mora, com o portão do plano, e o id atravessando o login ----
     $idAcao = (int)$minhas[0]['id'];

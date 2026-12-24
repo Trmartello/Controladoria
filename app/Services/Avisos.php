@@ -78,7 +78,7 @@ class Avisos
         }
 
         $carteira = self::carteira($hoje);
-        $semDono = self::acoesSemResponsavel(true);
+        $semUsuario = self::acoesSemUsuario(true);
         $resumo = [
             'enviados' => 0, 'sem_itens' => 0, 'falhas' => 0,
             'ja_enviados' => 0, 'reenviados' => 0, 'detalhes' => [],
@@ -100,7 +100,7 @@ class Avisos
                 Email::enviar(
                     $u['email'],
                     'Planejamento — relatório do disparo (' . date('d/m', strtotime($hoje)) . ')',
-                    self::corpoRelatorio($u['nome'], $resultado, $carteira, $hoje, $semDono)
+                    self::corpoRelatorio($u['nome'], $resultado, $carteira, $hoje, $semUsuario)
                 );
                 $resumo['enviados']++;
                 if ($ja) {
@@ -124,20 +124,53 @@ class Avisos
     }
 
     /**
-     * A carteira de ações por responsável.
+     * QUEM RESPONDE POR UMA AÇÃO (regra do cliente, 2026-12-24: "o gestor do negócio cadastrado […] é o responsável por
+     * fazer acontecer e cobrar as pessoas […] isso deve ser uma regra do sistema"):
      *
-     * Três decisões: entra TODA ação, não só a do dia (o relatório é panorama,
-     * não recorte); "atrasada" é medida pela DATA, o mesmo critério do aviso de
-     * cobrança, e não pelo status `ATRASADO` — ele é reconciliado na leitura das
-     * telas e no horário do agendamento pode estar velho; e ação **sem
-     * responsável** ganha linha própria, porque ela não recebe cobrança nenhuma
-     * e some de todos os outros relatórios (é `LEFT JOIN`, e o usuário inativo
-     * também aparece: a ação dele continua no plano).
+     * 1. o usuário ligado em "Quem?";
+     * 2. "Quem?" com um nome que não é usuário → essa pessoa executa, e quem responde e é cobrado é o GESTOR do negócio;
+     * 3. só fica SEM RESPONSÁVEL a de "Quem?" em branco e a de nome digitado num plano sem gestor (negócio sem gestor
+     *    cadastrado, Corporativo e áreas internas).
+     *
+     * Um gestor escolhido no campo da tela de Negócios vale sozinho; sem ele, valem os de perfil Gestor ligados ao
+     * negócio (`GERE_O_NEGOCIO`), e havendo mais de um todos respondem.
+     *
+     * @return array<int, array<int, string>> negócio → [id do gestor → nome], só negócios que têm gestor
+     */
+    public static function gestoresPorNegocio(): array
+    {
+        $todos = [];
+        $escolhido = [];
+        foreach (Database::todos(
+            'SELECT n.id AS negocio_id, n.gestor_id, g.id AS gestor, g.nome
+               FROM negocio n JOIN usuario g ON ' . sprintf(self::GERE_O_NEGOCIO, 'g') . "
+              WHERE g.ativo = 1 AND g.email <> ''
+              ORDER BY g.nome, g.id"
+        ) as $l) {
+            $todos[(int)$l['negocio_id']][(int)$l['gestor']] = $l['nome'];
+            if ((int)$l['gestor_id'] === (int)$l['gestor']) {
+                $escolhido[(int)$l['negocio_id']] = [(int)$l['gestor'] => $l['nome']];
+            }
+        }
+        return array_replace($todos, $escolhido);
+    }
+
+    /**
+     * A carteira de ações por responsável, pela regra de `gestoresPorNegocio`.
+     *
+     * Entra TODA ação, não só a do dia (o relatório é panorama, não recorte); "atrasada" é medida pela DATA, o mesmo
+     * critério do aviso de cobrança, e não pelo status `ATRASADO` — ele é reconciliado na leitura das telas e no horário
+     * do agendamento pode estar velho. A ação de quem não é usuário soma na linha do GESTOR, e `cobra` diz quantas das
+     * abertas dele são assim. Com dois ou mais gestores no negócio, elas vão para uma linha do negócio: contadas em cada
+     * um, o total do relatório ficaria maior que o número de ações. O usuário inativo também aparece: a ação dele
+     * continua no plano.
      */
     private static function carteira(string $hoje): array
     {
-        return Database::todos(
-            "SELECT COALESCE(u.nome, '— sem responsável —') AS nome,
+        $grupos = Database::todos(
+            "SELECT u.id AS usuario_id, u.nome, CASE WHEN u.id IS NULL THEN pl.negocio_id END AS negocio_id,
+                    CASE WHEN u.id IS NULL THEN CONCAT(n.cod_negocio, ' - ', n.nome) END AS negocio,
+                    (u.id IS NULL AND TRIM(COALESCE(d.quem, '')) <> '') AS digitado,
                     COUNT(*) AS total,
                     SUM(d.status = 'CONCLUIDO') AS concluidas,
                     SUM(d.status = 'CANCELADO') AS canceladas,
@@ -151,25 +184,54 @@ class Avisos
                     SUM(d.status = 'PAUSADO') AS pausadas,
                     SUM(d.status = 'AGUARDANDO_VALIDACAO') AS aguardando
              FROM desdobramento d
+             JOIN projeto p ON p.id = d.projeto_id
+             JOIN planejamento pl ON pl.id = p.planejamento_id
+             LEFT JOIN negocio n ON n.id = pl.negocio_id
              LEFT JOIN usuario u ON u.id = d.quem_usuario_id
-             GROUP BY nome
-             ORDER BY atrasadas DESC, abertas DESC, nome",
+             GROUP BY usuario_id, u.nome, negocio_id, negocio, digitado",
             [$hoje, $hoje]
         );
+        $gestores = self::gestoresPorNegocio();
+        $carteira = [];
+        foreach ($grupos as $g) {
+            $cobra = 0;
+            $dele = $g['usuario_id'] === null && $g['digitado'] ? ($gestores[(int)$g['negocio_id']] ?? []) : [];
+            if ($g['usuario_id'] !== null) {
+                [$chave, $nome] = ['u' . $g['usuario_id'], $g['nome']];
+            } elseif (count($dele) === 1) {
+                [$chave, $nome, $cobra] = ['u' . array_key_first($dele), reset($dele), (int)$g['abertas']];
+            } elseif ($dele) {
+                [$chave, $nome, $cobra] = ['n' . $g['negocio_id'],
+                    'Gestores de ' . $g['negocio'] . ': ' . implode(', ', $dele), (int)$g['abertas']];
+            } else {
+                [$chave, $nome] = ['-', '— sem responsável —'];
+            }
+            $linha = $carteira[$chave] ?? ['nome' => $nome, 'cobra' => 0];
+            $linha['cobra'] += $cobra;
+            foreach (['total', 'concluidas', 'canceladas', 'abertas', 'atrasadas', 'vencem_hoje', 'nao_iniciadas',
+                'em_andamento', 'marcadas_atraso', 'pausadas', 'aguardando'] as $k) {
+                $linha[$k] = ($linha[$k] ?? 0) + (int)$g[$k];
+            }
+            $carteira[$chave] = $linha;
+        }
+        usort($carteira, static fn($a, $b) => [$b['atrasadas'], $b['abertas'], $a['nome']] <=> [$a['atrasadas'], $a['abertas'], $b['nome']]);
+        return $carteira;
     }
 
     /**
-     * As ações SEM RESPONSÁVEL, uma a uma — a linha «— sem responsável —» da carteira, aberta.
+     * As ações sem USUÁRIO ligado, uma a uma, com quem responde por elas (`gestores`: nomes; vazio = sem responsável).
      *
-     * O critério é o mesmo de `carteira`: nenhum usuário do sistema ligado à ação, em todos os planos. Entra a de
-     * "Quem?" em branco e a que tem um nome DIGITADO que não é de nenhum usuário (na tela ela parece ter dono, mas
-     * não é cobrada de ninguém). Uma consulta só, lida pelo e-mail diário (só as abertas) e pela página
-     * `GET /api/relatorio/acoes-sem-responsavel` (todas): escritas separadas, os dois totais divergiriam.
+     * Uma consulta só, lida pelo e-mail do relatório (só as abertas) e pela página
+     * `GET /api/relatorio/acoes-sem-responsavel` (todas): escritas separadas, os totais divergiriam.
      */
-    public static function acoesSemResponsavel(bool $soAbertas = false): array
+    public static function acoesSemUsuario(bool $soAbertas = false): array
     {
-        return Database::todos(
-            "SELECT d.id, COALESCE(CONCAT(n.cod_negocio, ' - ', n.nome),
+        $gestores = self::gestoresPorNegocio();
+        return array_map(static function (array $a) use ($gestores): array {
+            $a['gestores'] = $a['quem_digitado'] !== null ? array_values($gestores[(int)$a['negocio_id']] ?? []) : [];
+            return $a;
+        }, Database::todos(
+            "SELECT d.id, pl.negocio_id, COALESCE(CONCAT(n.cod_negocio, ' - ', n.nome),
                              CASE WHEN pl.escopo = 'AREA' THEN CONCAT('Corporativo · ', ai.nome) END, 'Corporativo') AS negocio,
                     c.nome AS ciclo, p.titulo AS projeto, i.titulo AS frente, d.o_que AS acao,
                     NULLIF(TRIM(d.quem), '') AS quem_digitado, d.status, d.data_fim
@@ -183,7 +245,7 @@ class Avisos
                LEFT JOIN usuario u ON u.id = d.quem_usuario_id
               WHERE u.id IS NULL" . ($soAbertas ? ' AND d.status IN ' . self::STATUS_ABERTOS : '') . "
               ORDER BY CAST(COALESCE(n.cod_negocio, '0') AS UNSIGNED), ai.nome, c.nome, p.ordem, p.id, i.ordem, d.ordem, d.id"
-        );
+        ));
     }
 
     private static function rodar(string $tipo, string $hoje, bool $forcar = false): array
@@ -397,7 +459,7 @@ class Avisos
         // O gestor entra na consulta como JOIN (`g`): quem decide se ele gere
         // o negócio é o perfil DELE mais o vínculo, e isso não cabe num
         // `WHERE coluna = ?`. Daí a consulta ser montada e não constante.
-        return 'SELECT ' . self::CAMPOS . ", q.nome AS quem, n.nome AS negocio
+        return 'SELECT ' . self::CAMPOS . ", q.nome AS quem, NULLIF(TRIM(d.quem), '') AS quem_digitado, n.nome AS negocio
          FROM desdobramento d
          JOIN projeto p ON p.id = d.projeto_id
          JOIN planejamento pl ON pl.id = p.planejamento_id
@@ -439,14 +501,18 @@ class Avisos
                 . 'style="border-collapse:collapse;font:14px sans-serif">';
             foreach ($itens as $a) {
                 $prazo = date('d/m/Y', strtotime($a['data_fim']));
-                // Ação SEM responsável é dita com todas as letras, e em
-                // vermelho: ela não entra em cobrança nenhuma, não gera e-mail
-                // para ninguém, e é por isso que ela precisa chegar ao gestor.
+                // Nome digitado que não é usuário: aquela pessoa executa, e a
+                // cobrança é do gestor que está lendo (ver `gestoresPorNegocio`).
+                // "Quem?" em branco é dita com todas as letras, e em vermelho:
+                // não há quem execute, e só o gestor pode definir.
                 $quem = $comQuem
                     ? ('<br>' . (trim((string)($a['quem'] ?? '')) !== ''
                         ? '<span style="color:#6a6a6a;font-size:12px">Responsável: '
                           . $esc($a['quem']) . '</span>'
-                        : '<span style="color:#b3261e;font-size:12px">Sem responsável</span>'))
+                        : (($a['quem_digitado'] ?? null) !== null
+                            ? '<span style="color:#6a6a6a;font-size:12px">Executa: ' . $esc($a['quem_digitado'])
+                              . '</span> <span style="color:#8a5a00;font-size:12px">· não é usuário: a cobrança é do gestor do negócio</span>'
+                            : '<span style="color:#b3261e;font-size:12px">Sem responsável: defina quem executa</span>')))
                     : '';
                 $html .= '<tr style="border-top:1px solid #e4e9e6">'
                     . '<td style="padding:8px 6px">'
@@ -525,8 +591,8 @@ class Avisos
 
     /**
      * A lista das ações abertas sem responsável, por negócio (cliente, 2026-12-23, prévia aprovada: o relatório só
-     * trazia o número, e quem lia não tinha como achar as ações). Diz o MOTIVO de cada uma — nome digitado que não é
-     * usuário, ou "Quem?" em branco — e leva à ação (`/?acao=<id>`, ver `App.irParaAcao`).
+     * trazia o número, e quem lia não tinha como achar as ações). Diz o MOTIVO de cada uma — "Quem?" em branco, ou nome
+     * digitado num plano sem gestor — e leva à ação (`/?acao=<id>`, ver `App.abrirAcaoDoLink`).
      */
     private static function blocoSemResponsavel(array $acoes, string $url): string
     {
@@ -541,8 +607,8 @@ class Avisos
         $n = count($acoes);
         $html = '<h3 style="font:600 15px sans-serif;color:#b3261e;margin:22px 0 4px">Ações sem responsável ('
             . $n . ($n === 1 ? ' aberta' : ' abertas') . ')</h3>'
-            . '<p style="font:13px sans-serif;color:#6a6a6a;margin:0 0 6px">Ninguém recebe aviso destas ações. '
-            . 'Abra cada uma e escolha em “Quem?” um usuário cadastrado.</p>';
+            . '<p style="font:13px sans-serif;color:#6a6a6a;margin:0 0 6px">Ninguém responde por estas ações. '
+            . 'Abra cada uma e escolha em “Quem?” um usuário, ou cadastre o gestor do negócio.</p>';
         $td = 'padding:7px 8px;border-bottom:1px solid #e4e9e6;';
         $atual = null;
         foreach (array_slice($acoes, 0, self::MAX_SEM_DONO) as $a) {
@@ -560,7 +626,8 @@ class Avisos
                 . '<td style="' . $td . 'font:12px sans-serif;width:190px">'
                 . ($a['quem_digitado'] !== null
                     ? 'Nome digitado: <strong>' . $esc($a['quem_digitado']) . '</strong><br>'
-                      . '<span style="color:#8a5a00">não é usuário do sistema</span>'
+                      . '<span style="color:#8a5a00">não é usuário, e '
+                      . ($a['negocio_id'] ? 'o negócio não tem gestor cadastrado' : 'este plano não tem gestor') . '</span>'
                     : '<span style="color:#b3261e">“Quem?” em branco</span>') . '</td>'
                 . '<td align="right" style="' . $td . 'font:12px sans-serif;white-space:nowrap">'
                 . ($a['data_fim'] ? date('d/m/Y', strtotime($a['data_fim'])) : 'sem prazo')
@@ -578,6 +645,38 @@ class Avisos
     }
 
     /**
+     * As ações abertas que o GESTOR do negócio cobra, porque quem executa não é usuário: só o resumo por negócio. Elas têm
+     * responsável — a lista inteira voltaria a parecer uma pendência.
+     */
+    private static function blocoCobradasPeloGestor(array $acoes): string
+    {
+        if (!$acoes) {
+            return '';
+        }
+        $esc = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+        $por = [];
+        foreach ($acoes as $a) {
+            $por[$a['negocio']] ??= ['gestores' => $a['gestores'], 'n' => 0, 'executam' => []];
+            $por[$a['negocio']]['n']++;
+            $por[$a['negocio']]['executam'][$a['quem_digitado']] = true;
+        }
+        $td = 'style="padding:6px;font:13px sans-serif;border-bottom:1px solid #f0f3f1;vertical-align:top"';
+        $th = 'style="padding:6px;font:600 12px sans-serif;color:#6a6a6a;border-bottom:1px solid #e4e9e6;text-align:left"';
+        $html = '<h3 style="font:600 15px sans-serif;color:#06432a;margin:22px 0 4px">Cobradas pelo gestor do negócio ('
+            . count($acoes) . (count($acoes) === 1 ? ' aberta' : ' abertas') . ')</h3>'
+            . '<p style="font:13px sans-serif;color:#6a6a6a;margin:0 0 6px">Quem executa não é usuário do sistema. '
+            . 'O gestor responde por elas e recebe os avisos.</p>'
+            . '<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse"><tr>'
+            . "<th {$th}>Negócio</th><th {$th}>Gestor</th><th {$th}>Quem executa</th><th {$th}>Ações</th></tr>";
+        foreach ($por as $negocio => $x) {
+            $html .= "<tr><td {$td}>" . $esc($negocio) . "</td><td {$td}><strong>" . $esc(implode(', ', $x['gestores']))
+                . "</strong></td><td {$td}>" . $esc(implode(', ', array_map('strval', array_keys($x['executam']))))
+                . "</td><td {$td}>" . $x['n'] . '</td></tr>';
+        }
+        return $html . '</table>';
+    }
+
+    /**
      * O corpo do relatório do disparo.
      *
      * Percentual sempre ACOMPANHADO do número absoluto: "100% atrasadas" de uma
@@ -589,7 +688,7 @@ class Avisos
         array $resultado,
         array $carteira,
         string $hoje,
-        array $semDono = []
+        array $semUsuario = []
     ): string {
         $esc = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $cfg = $GLOBALS['config'] ?? (require dirname(__DIR__, 2) . '/config/config.php');
@@ -648,7 +747,9 @@ class Avisos
             $abertas = (int)$c['abertas'];
             $atras = (int)$c['atrasadas'];
             $linhas .= '<tr>'
-                . '<td ' . $tdE . '>' . $esc($c['nome']) . '</td>'
+                . '<td ' . $tdE . '>' . $esc($c['nome'])
+                . (($c['cobra'] ?? 0) ? '<br><span style="color:#6a6a6a;font-size:12px">inclui ' . $c['cobra']
+                    . ' que cobra como gestor</span>' : '') . '</td>'
                 . '<td ' . $td . '>' . $total . '</td>'
                 . '<td ' . $td . '>' . $abertas . '</td>'
                 . '<td ' . $td . ' >' . ($atras
@@ -714,7 +815,8 @@ class Avisos
             . '“Atrasada” é prazo vencido — o mesmo critério do aviso de cobrança. '
             . 'O percentual de atrasadas é sobre as ABERTAS; o de concluídas, sobre o total.</p>'
 
-            . self::blocoSemResponsavel($semDono, (string)$url)
+            . self::blocoSemResponsavel(array_values(array_filter($semUsuario, static fn($a) => !$a['gestores'])), (string)$url)
+            . self::blocoCobradasPeloGestor(array_filter($semUsuario, static fn($a) => (bool)$a['gestores']))
 
             . '<h3 style="font:600 15px sans-serif;color:#06432a;margin:18px 0 6px">Por situação</h3>'
             . '<table cellpadding="0" cellspacing="0" border="0" width="100%" '

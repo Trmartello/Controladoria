@@ -280,7 +280,8 @@ class RelatorioController
      *
      * O critério é o MESMO de `Avisos::carteira`: ação sem usuário do sistema ligado
      * (`quem_usuario_id` vazio), em todos os planejamentos — a mesma consulta que lista as ações
-     * abertas no e-mail do relatório (`Avisos::acoesSemResponsavel`).
+     * abertas no e-mail do relatório (`Avisos::acoesSemUsuario`). As que o GESTOR do negócio cobra
+     * (`Avisos::gestoresPorNegocio`, 2026-12-24) têm responsável: vão para a segunda tabela.
      *
      * Só ADMIN; só leitura. Uma página simples, para abrir no navegador e copiar.
      */
@@ -290,7 +291,9 @@ class RelatorioController
         if (($u['perfil'] ?? '') !== 'ADMIN') {
             Json::erro('Só administradores veem esta lista.', 403);
         }
-        $linhas = Avisos::acoesSemResponsavel();
+        $todas = Avisos::acoesSemUsuario();
+        $linhas = array_filter($todas, static fn($a) => !$a['gestores']);
+        $doGestor = array_filter($todas, static fn($a) => (bool)$a['gestores']);
         $esc = static fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
         $rotulo = [
             'NAO_INICIADO' => 'Não iniciada', 'EM_ANDAMENTO' => 'Em andamento', 'CONCLUIDO' => 'Concluída',
@@ -306,21 +309,30 @@ class RelatorioController
             . 'table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccd6d1;padding:4px 8px;text-align:left;vertical-align:top}'
             . 'th{background:#0b4d2b;color:#fff}tr:nth-child(even) td{background:#f4f8f6}h1{font-size:20px;color:#0b4d2b}</style></head><body>'
             . '<h1>Ações sem responsável — ' . count($linhas) . '</h1>'
-            . '<p>O mesmo critério do relatório do disparo: ação sem usuário do sistema ligado em "Quem?", em todos os '
-            . 'planejamentos. Quando há um nome digitado, ele aparece na coluna "Nome digitado" — é um nome que não é de '
-            . 'nenhum usuário, e por isso a ação não é cobrada de ninguém. Gerado em ' . $esc(date('d/m/Y H:i')) . '.</p><p>';
+            . '<p>O mesmo critério do relatório do disparo, em todos os planejamentos: "Quem?" em branco, ou com um nome que '
+            . 'não é usuário num plano sem gestor cadastrado. Gerado em ' . $esc(date('d/m/Y H:i')) . '.</p><p>';
         foreach ($porNegocio as $neg => $n) {
             $html .= $esc($neg) . ': <strong>' . $n . '</strong> &nbsp; ';
         }
-        $html .= '</p><table><tr><th>Negócio</th><th>Ciclo</th><th>Projeto</th><th>Frente</th><th>Ação</th>'
-            . '<th>Nome digitado em "Quem?"</th><th>Situação</th><th>Prazo</th></tr>';
-        foreach ($linhas as $l) {
-            $html .= '<tr><td>' . $esc($l['negocio']) . '</td><td>' . $esc($l['ciclo']) . '</td><td>' . $esc($l['projeto'])
-                . '</td><td>' . $esc($l['frente'] ?? '') . '</td><td>' . $esc($l['acao']) . '</td><td>'
-                . $esc($l['quem_digitado'] ?? '— vazio —') . '</td><td>' . $esc($rotulo[$l['status']] ?? $l['status'])
-                . '</td><td>' . ($l['data_fim'] ? $esc(date('d/m/Y', strtotime($l['data_fim']))) : '') . '</td></tr>';
+        $tabela = static function (array $linhas, bool $comGestor) use ($esc, $rotulo): string {
+            $h = '<table><tr><th>Negócio</th>' . ($comGestor ? '<th>Gestor que cobra</th>' : '') . '<th>Ciclo</th><th>Projeto</th>'
+                . '<th>Frente</th><th>Ação</th><th>Nome digitado em "Quem?"</th><th>Situação</th><th>Prazo</th></tr>';
+            foreach ($linhas as $l) {
+                $h .= '<tr><td>' . $esc($l['negocio']) . '</td>'
+                    . ($comGestor ? '<td>' . $esc(implode(', ', $l['gestores'])) . '</td>' : '')
+                    . '<td>' . $esc($l['ciclo']) . '</td><td>' . $esc($l['projeto'])
+                    . '</td><td>' . $esc($l['frente'] ?? '') . '</td><td>' . $esc($l['acao']) . '</td><td>'
+                    . $esc($l['quem_digitado'] ?? '— vazio —') . '</td><td>' . $esc($rotulo[$l['status']] ?? $l['status'])
+                    . '</td><td>' . ($l['data_fim'] ? $esc(date('d/m/Y', strtotime($l['data_fim']))) : '') . '</td></tr>';
+            }
+            return $h . '</table>';
+        };
+        $html .= '</p>' . $tabela($linhas, false);
+        if ($doGestor) {
+            $html .= '<h1>Cobradas pelo gestor do negócio — ' . count($doGestor) . '</h1><p>Quem executa não é usuário do sistema: '
+                . 'o gestor responde pela ação e recebe os avisos.</p>' . $tabela($doGestor, true);
         }
-        $html .= '</table></body></html>';
+        $html .= '</body></html>';
         header('Content-Type: text/html; charset=UTF-8');
         header('Cache-Control: no-store');
         echo $html;

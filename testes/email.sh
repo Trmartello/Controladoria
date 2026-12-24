@@ -155,15 +155,20 @@ class Database
         if (str_contains($sql, "perfil = 'ADMIN'")) {
             return [['id' => 1, 'nome' => 'Chefia', 'email' => 'chefia@exemplo.com']];
         }
-        if (str_contains($sql, 'GROUP BY nome')) { // a carteira do relatório
+        if (str_contains($sql, 'AS gestor, g.nome')) { // quem é gestor de cada negócio
+            return [['negocio_id' => 9, 'gestor_id' => null, 'gestor' => 9, 'nome' => 'Gestora']];
+        }
+        if (str_contains($sql, 'GROUP BY usuario_id')) { // a carteira do relatório
             return [[
-                'nome' => 'Fulana', 'total' => 10, 'concluidas' => 3, 'canceladas' => 0,
+                'usuario_id' => 7, 'negocio_id' => null, 'negocio' => null, 'digitado' => 0, 'nome' => 'Fulana', 'total' => 10, 'concluidas' => 3, 'canceladas' => 0,
                 'abertas' => 7, 'atrasadas' => 2, 'vencem_hoje' => 1, 'nao_iniciadas' => 5,
                 'em_andamento' => 0, 'marcadas_atraso' => 1, 'pausadas' => 0, 'aguardando' => 1,
             ]];
         }
-        if (str_contains($sql, 'quem_digitado')) { // as ações sem responsável, uma a uma
-            return [['id' => 77, 'negocio' => '9 - Supermercados', 'ciclo' => 'C', 'projeto' => 'Projeto órfão',
+        if (str_contains($sql, 'c.nome AS ciclo')) { // as ações sem responsável, uma a uma
+            return [['id' => 78, 'negocio_id' => 9, 'negocio' => '9 - Supermercados', 'ciclo' => 'C', 'projeto' => 'Projeto',
+                'frente' => null, 'acao' => 'Ação da equipe', 'quem_digitado' => 'Suelen da loja',
+                'status' => 'NAO_INICIADO', 'data_fim' => null], ['id' => 77, 'negocio_id' => 5, 'negocio' => '5 - UBS', 'ciclo' => 'C', 'projeto' => 'Projeto órfão',
                 'frente' => null, 'acao' => 'Ação sem dono', 'quem_digitado' => 'Equipe da loja',
                 'status' => 'NAO_INICIADO', 'data_fim' => null]];
         }
@@ -264,6 +269,8 @@ afirma "com o percentual ao lado do número" '2</strong> (29%)' "$L"
 afirma "e a quebra por situação" 'Aguardando validação' "$L"
 afirma "e a lista das ações sem responsável" 'Ações sem responsável (1 aberta)' "$L"
 afirma "com o nome digitado que não é usuário" 'Equipe da loja' "$L"
+afirma "e as que o gestor do negócio cobra, com o nome dele" 'Cobradas pelo gestor do negócio (1 aberta)' "$L"
+afirma "e o de quem executa" 'Suelen da loja' "$L"
 # O rótulo é escrito, não derivado da chave: `ucfirst('diario')` dava "Diario".
 afirma "com o rótulo acentuado do que saiu" 'Pendências do dia' "$L"
 # Um relatório diário de "nada aconteceu" ensina a ignorar o remetente, e aí o
@@ -293,7 +300,7 @@ afirma "com o nome do negócio no bloco" 'Supermercados' "$L"
 afirma "dizendo a quem cobrar cada ação" 'Responsável: Fulana' "$L"
 # A ação órfã é o caso que só o gestor pode resolver: ela não gera e-mail para
 # ninguém porque não tem a quem cobrar.
-afirma "e marcando a ação sem responsável" 'Sem responsável' "$L"
+afirma "e marcando a ação de \"Quem?\" em branco" 'Sem responsável' "$L"
 afirma "quem responde pela ação continua recebendo a dela" 'fulana@exemplo.com | Planejamento' "$L"
 
 echo "### 8. Gestor E responsável: uma mensagem só, sem repetir a ação"

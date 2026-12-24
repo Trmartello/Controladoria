@@ -199,10 +199,9 @@ class Acompanhamento
      * atrasadas (por projeto e frente, com o maior atraso em dias) e quantas sem
      * responsável.
      *
-     * "Sem responsável" é o critério do relatório do disparo
-     * (`RelatorioController::acoesSemResponsavel`): ação sem USUÁRIO ligado, e
-     * não só "Quem?" vazio — nome digitado que não é de ninguém não é cobrado de
-     * ninguém. Aqui contam só as ações que ainda têm o que fazer.
+     * "Sem responsável" é o critério do relatório do disparo (`Avisos::gestoresPorNegocio`): sem usuário ligado, e com
+     * "Quem?" em branco ou um nome digitado num plano sem gestor que o cobre. Aqui contam só as ações que ainda têm o
+     * que fazer.
      */
     private static function acoes(int $planId): array
     {
@@ -223,6 +222,8 @@ class Acompanhamento
               ORDER BY max_dias DESC, p.id",
             [$planId]
         );
+        $negocio = Database::um('SELECT negocio_id FROM planejamento WHERE id = ?', [$planId])['negocio_id'] ?? null;
+        $temGestor = $negocio !== null && isset(Avisos::gestoresPorNegocio()[(int)$negocio]);
         $semDono = Database::todos(
             "SELECT p.id AS projeto_id, p.titulo AS projeto, d.iniciativa_id, i.titulo AS frente, COUNT(*) AS n
                FROM desdobramento d
@@ -230,7 +231,7 @@ class Acompanhamento
                LEFT JOIN iniciativa i ON i.id = d.iniciativa_id
                LEFT JOIN usuario u ON u.id = d.quem_usuario_id
               WHERE p.planejamento_id = ? AND u.id IS NULL AND p.status <> 'CANCELADO'
-                AND d.status NOT IN ('CANCELADO', 'CONCLUIDO')
+                AND d.status NOT IN ('CANCELADO', 'CONCLUIDO')" . ($temGestor ? " AND TRIM(COALESCE(d.quem, '')) = ''" : '') . "
               GROUP BY p.id, d.iniciativa_id
               ORDER BY n DESC, p.id",
             [$planId]
