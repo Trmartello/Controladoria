@@ -323,6 +323,7 @@
   <script src="<?= versao_asset('/assets/js/sinal.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/rolagem.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/metas.js') ?>"></script>
+  <script src="<?= versao_asset('/assets/js/desvio.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/acompanhamento.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/projecao.js') ?>"></script>
   <script src="<?= versao_asset('/assets/js/secoes/relatorio.js') ?>"></script>

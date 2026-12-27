@@ -3063,7 +3063,7 @@ const SecaoProjetos = {
   // Transforma uma pendência numa ação (desdobramento) de uma iniciativa,
   // guardando o vínculo com a origem — a ideia da coleta, o fator do
   // diagnóstico, o cruzamento da SWOT ou o item da Análise de Cenário.
-  modalConverterAcao(ideia) {
+  modalConverterAcao(ideia, aoSalvar = null) {
     if (!ideia) return;
     // O vínculo é por TABELA, não por análise: PESTEL, Porter e SWOT são todos
     // `fator`, e fecham pelo mesmo `fator_id`. O cenário é outra tabela e por
@@ -3072,10 +3072,12 @@ const SecaoProjetos = {
     const doCruzamento = ideia.origem === 'TOWS';
     const doCenario = ideia.origem === 'CENARIO';
     const doBacklog = ideia.origem === 'BACKLOG';
+    // Causa de um tratamento de desvio (2026-12-27): aberto pela janela do tratamento, não pela fila.
+    const doDesvio = ideia.origem === 'DESVIO';
     // O campo que fecha o vínculo, um por origem. Mandar mais de um faria o
     // servidor fechar um vínculo que ninguém pediu.
     const campoOrigem = doCruzamento ? 'cruzamento_id'
-      : (deFator ? 'fator_id' : (doCenario ? 'cenario_item_id' : (doBacklog ? 'backlog_item_id' : 'coleta_item_id')));
+      : (deFator ? 'fator_id' : (doCenario ? 'cenario_item_id' : (doBacklog ? 'backlog_item_id' : (doDesvio ? 'desvio_causa_id' : 'coleta_item_id'))));
     const blocoCruz = doCruzamento ? SecaoCruzamentos.bloco(ideia.categoria) : null;
     const tipoCen = doCenario ? SecaoCenario.TIPOS[ideia.categoria] : null;
 
@@ -3119,6 +3121,12 @@ const SecaoProjetos = {
         barra: { cor: { ALTA: '#b3261e', MEDIA: '#b08d4f', BAIXA: '#6c757d' }[ideia.prioridade] || '#007a45',
           titulo: `Prioridade ${{ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' }[ideia.prioridade] || ''}` },
       },
+      DESVIO: {
+        titulo: 'Nova ação para bloquear a causa',
+        rotulo: 'Causa que a ação bloqueia',
+        pergunta: 'Onde esta ação entra?',
+        barra: { cor: '#06432a', titulo: ideia.rotulo || '' },
+      },
       COLETA: {
         titulo: 'Transformar ideia em ação',
         rotulo: 'Ideia da coleta',
@@ -3126,7 +3134,7 @@ const SecaoProjetos = {
         barra: { cor: '#5a3e2b', titulo: ideia.autor },
       },
     };
-    const fala = falas[doCruzamento ? 'TOWS' : (deFator ? 'FATOR' : (doCenario ? 'CENARIO' : (doBacklog ? 'BACKLOG' : 'COLETA')))];
+    const fala = falas[doCruzamento ? 'TOWS' : (deFator ? 'FATOR' : (doCenario ? 'CENARIO' : (doBacklog ? 'BACKLOG' : (doDesvio ? 'DESVIO' : 'COLETA'))))];
     const projetos = this.projetos || [];
     const comIniciativas = projetos.filter((p) => (p.iniciativas || []).length);
 
@@ -3180,12 +3188,13 @@ const SecaoProjetos = {
         iniciativa_nome: 'Ações',
         // No cruzamento o nome do projeto é o RÓTULO do par, não a estratégia:
         // o rótulo tem duas ou três palavras e a estratégia é um parágrafo.
-        projeto_nome: doCruzamento ? (ideia.rotulo || nomeIdeia) : nomeIdeia,
+        projeto_nome: doCruzamento ? (ideia.rotulo || nomeIdeia) : (doDesvio ? ideia.projeto : nomeIdeia),
         projeto_ano: anoPadrao,
         // A ação nasce aqui inteira: os mesmos padrões de uma ação nova no
         // cadastro, com o texto da ideia já no "O quê?"
         ...this.valoresNovaAcao(),
-        o_que: nomeIdeia,
+        // A causa não é a ação: ela vai para o "por quê", e o "o quê" fica para quem trata escrever.
+        ...(doDesvio ? { por_que: `Bloquear a causa: ${ideia.texto}` } : { o_que: nomeIdeia }),
       },
       campos: [
         { nome: 'planejamento_id', rotulo: '', tipo: 'hidden' },
@@ -3240,7 +3249,7 @@ const SecaoProjetos = {
           projeto_responsavel: base.quem, iniciativa_nova: iniNome,
         };
       },
-      aoSalvar: () => this.carregar(),
+      aoSalvar: aoSalvar || (() => this.carregar()),
     });
   },
 

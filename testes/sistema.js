@@ -13518,6 +13518,212 @@ async function provasAcompanhamento(page) {
   }
 }
 
+/**
+ * Tratamento do desvio (tema 14b — cliente, 2026-12-27, prévia aprovada): o botão na pauta do indicador fora da meta, a
+ * janela do PDCA, a ação criada ali com o formulário do Plano de ação, o 2º giro, a conclusão e a volta para o mesmo lugar.
+ * Monta no Corporativo um indicador ligado a uma escolha e um projeto, e desfaz tudo no fim.
+ */
+async function provasTratamentoDesvio(page, largura) {
+  const l = `Tratamento do desvio (${largura}):`;
+  const original = await page.evaluate(() => document.querySelector('#sel-negocio').value);
+  const irPara = (valor) => page.evaluate((v) => {
+    const e = document.querySelector('#sel-negocio');
+    e.value = v;
+    e.dispatchEvent(new Event('change', { bubbles: true }));
+  }, valor);
+  let massa = null;
+  let perguntas = [];
+  const dialogo = (d) => { perguntas.push(d.message()); d.accept().catch(() => {}); };
+  const janela = () => page.evaluate(() => {
+    const j = document.querySelector('#janela-desvio .dv');
+    return j && { etapa: Number(j.querySelector('[data-dv-fases]')?.dataset.dvEtapa || 0),
+      selos: Object.fromEntries([...j.querySelectorAll('[data-dv-selo]')].map((x) => [x.dataset.dvSelo, x.textContent])),
+      causas: j.querySelectorAll('[data-dv-bloco="causa"] [data-dv-causa]').length, acoes: [...j.querySelectorAll('[data-dv-bloco="acao"] [data-dv-acao]')].map((x) => x.textContent.replace(/\s+/g, ' ')),
+      topo: j.querySelector('.dv-num')?.textContent.replace(/\s+/g, ' '), aviso: j.querySelector('[data-dv-aviso]')?.textContent };
+  });
+  const etapa = (n) => esperar(page, `document.querySelector('#janela-desvio [data-dv-fases]')?.dataset.dvEtapa === '${n}'`, 15000);
+  const semModal = () => esperar(page, "!document.querySelector('#modal-form.show') && !document.querySelector('.modal-backdrop')", 15000);
+  const modal = async (campo) => {
+    await esperar(page, `!!document.querySelector('#modal-form.show #campo-${campo}') && getComputedStyle(document.querySelector('#modal-form')).opacity === '1'`, 15000);
+  };
+  const salvar = async () => { await page.click('#modal-form .modal-footer .btn-verde'); await semModal(); };
+  const texto = async (campo, v) => {
+    await page.fill(`[data-dv-texto="${campo}"]`, v);
+    await page.evaluate((c) => document.querySelector(`[data-dv-texto="${c}"]`).blur(), campo);
+    await page.evaluate(() => Desvio.gravando);
+  };
+  const clicar = (sel) => page.evaluate((s) => document.querySelector(s).click(), sel);
+  const abrir = async () => {
+    await page.evaluate(() => { document.getElementById('secao-acompanhamento').innerHTML = ''; App.mostrarSecao('acompanhamento'); });
+    await esperar(page, `!!document.querySelector('[data-acp-indicador="${massa.ind}"]')`, 40000);
+    await clicar('[data-acp-todos="abrir"]');
+  };
+  try {
+    await irPara('CORP');
+    await esperar(page, 'App.contexto.corporativo === true', 20000);
+    massa = await page.evaluate(async () => {
+      const plan = await App.planejamento();
+      const a = await App.api(`/api/acompanhamento?planejamento_id=${plan.id}`);
+      const esc = a.escolhas.find((e) => e.eixo_id);
+      if (!esc) return { semCascata: true };
+      const ano = a.ano_execucao;
+      const i = await App.api('/api/indicadores', { planejamento_id: plan.id, nome: 'KPI de prova (desvio)', unidade: '%', sentido: 'MAIOR_MELHOR',
+        metrica_ancora: 0, horizonte_id: '', cascatas: [String(esc.id)], tolerancia: 5 });
+      await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'META', valores: { [ano]: 18 } });
+      await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: plan.id, tipo: 'REAL', mes: 1, valores: { [ano]: 17.5 } });
+      await App.api(`/api/indicadores/${i.id}/confianca`, { planejamento_id: plan.id, ano, mes: 1, nivel: 'NO_RITMO' });
+      const prj = await App.api('/api/projetos', { planejamento_id: plan.id, tipo: 'ESTRATEGICO', titulo: 'Projeto de prova (desvio)', ano,
+        responsavel: 'QA', classificacao: 'NORMAL' });
+      const fr = await App.api('/api/iniciativas', { planejamento_id: plan.id, projeto_id: prj.id, titulo: 'Frente de prova (desvio)', cascata_id: esc.id });
+      return { plan: plan.id, ind: i.id, ano, prj: prj.id, fr: fr.id };
+    });
+    if (massa.semCascata) {
+      ok.push(`${l} pulada — o Corporativo não tem escolhas da cascata`);
+      return;
+    }
+    page.on('dialog', dialogo);
+
+    // 1. Quando o botão aparece: dentro da tolerância não; fora dela, sim.
+    await abrir();
+    const botao = () => page.evaluate((m) => document.querySelector(`[data-acp-indicador="${m.ind}"] [data-acp-desvio]`)?.textContent.trim() || '', massa);
+    const dentro = await botao();
+    await page.evaluate((m) => App.api(`/api/indicadores/${m.ind}/valores`, { planejamento_id: m.plan, tipo: 'REAL', mes: 1, valores: { [m.ano]: 16.2 } }), massa);
+    await abrir();
+    const fora = await botao();
+    t(`${l} o botão só aparece fora da tolerância`, dentro === '' && /Tratar o desvio/.test(fora), JSON.stringify({ dentro, fora }));
+
+    // 2. A janela: números do cartão, etapa 2, texto que grava ao sair do campo.
+    await clicar(`[data-acp-indicador="${massa.ind}"] [data-acp-desvio]`);
+    await etapa(2);
+    const j1 = await janela();
+    t(`${l} abre com real, meta, lacuna e limite da tolerância vindos de Metas`,
+      /16,2%/.test(j1.topo) && /18%/.test(j1.topo) && /-1,8 p\.p\./.test(j1.topo) && /5% \(até 17,1%\)/.test(j1.topo), j1.topo);
+    await texto('observacao', 'Concentrado na unidade A');
+    const j2 = await janela();
+    t(`${l} a observação grava ao sair do campo e leva à etapa 3`, j2.etapa === 3 && j2.selos.observacao === 'Preenchida' && /Gravado/.test(j2.aviso), JSON.stringify(j2));
+
+    // 3. Causa pelo formulário, por cima da janela; válida → etapa 4.
+    await clicar('[data-dv-nova-causa]');
+    await modal('causa');
+    await page.fill('#campo-causa', 'Desconto sem consulta à margem');
+    await page.fill('#campo-dado', '42% das vendas');
+    await page.fill('#campo-peso', '60');
+    await salvar();
+    await esperar(page, "document.querySelectorAll('#janela-desvio [data-dv-causa]').length === 1", 15000);
+    await clicar('[data-dv-valida="1"]');
+    await etapa(4);
+    const j3 = await janela();
+    t(`${l} causa registrada e marcada como válida leva à etapa 4`, j3.causas === 1 && j3.selos.causa === '1 causa válida' && j3.etapa === 4, JSON.stringify(j3));
+
+    // 4. "+ Nova ação" é o formulário do Plano de ação; a ação nasce ligada à causa.
+    await clicar('[data-dv-nova-acao]');
+    await modal('o_que');
+    const form = await page.evaluate((m) => {
+      const r = { porQue: document.getElementById('campo-por_que').value, oQue: document.getElementById('campo-o_que').value,
+        projeto: document.getElementById('campo-projeto_nome').value };
+      const alvo = document.getElementById('campo-iniciativa_alvo');
+      alvo.value = [...alvo.options].find((o) => /Frente de prova \(desvio\)/.test(o.textContent)).value;
+      document.getElementById('campo-quem').value = 'Responsável de prova';
+      const f = document.querySelector('#modal-form [data-periodo-fim]');
+      f.value = `${m.ano}-06-30`;
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      f.dispatchEvent(new Event('change', { bubbles: true }));
+      document.getElementById('campo-prioridade-ALTA').click();
+      return r;
+    }, massa);
+    await page.fill('#campo-o_que', 'Ação de prova (desvio)');
+    await page.fill('#campo-como', 'x');
+    await salvar();
+    await etapa(5);
+    const j4 = await janela();
+    t(`${l} a ação criada na janela vai para o Plano de ação ligada à causa: etapa 5`,
+      /Bloquear a causa: Desconto sem consulta/.test(form.porQue) && form.oQue === '' && form.projeto === 'Tratamento do desvio: KPI de prova (desvio)'
+        && j4.acoes.length === 1 && /Ação de prova \(desvio\).*Método: Desconto sem consulta.*30\/06/.test(j4.acoes[0]) && j4.selos.acao === '0 de 1 ação concluída',
+      JSON.stringify({ form, j4 }));
+    const medidas = await page.evaluate(() => {
+      const d = document.querySelector('#janela-desvio .dv');
+      return { sobra: d.scrollWidth - d.clientWidth, pagina: document.documentElement.scrollWidth - window.innerWidth };
+    });
+    t(`${l} a janela não passa da largura da tela`, medidas.sobra <= 0 && medidas.pagina <= 0, JSON.stringify(medidas));
+
+    // 5. Fechar volta para o mesmo lugar: eixos abertos, chip com a etapa e a contagem na faixa — e continua assim
+    // depois da batida da atualização automática (4 s), que leria as mudanças da própria pessoa como novidade.
+    await page.keyboard.press('Escape');
+    await esperar(page, "!document.querySelector('#janela-desvio')", 10000);
+    await page.waitForTimeout(4800);
+    const volta = await page.evaluate((m) => {
+      const c = document.querySelector(`[data-acp-indicador="${m.ind}"] .dv-chip`);
+      return { chip: c?.textContent.trim(), aVista: !!c && c.getClientRects().length > 0,
+        faixa: document.querySelector(`[data-acp-indicador="${m.ind}"]`).closest('[data-acp-perspectiva]')?.querySelector('.acp-persp-cab').textContent };
+    }, massa);
+    t(`${l} fechar atualiza o cartão sem recolher o eixo: "Desvio em tratamento · etapa 5 de 8" e "1 em tratamento" na faixa`,
+      volta.chip === 'Desvio em tratamento · etapa 5 de 8' && volta.aVista && (volta.faixa === undefined || /1 em tratamento/.test(volta.faixa)), JSON.stringify(volta));
+
+    // 6. "Não" abre o 2º giro; ligar a ação que já existe; "Sim", padrão, conclusão e histórico.
+    await clicar(`[data-acp-indicador="${massa.ind}"] [data-acp-desvio]`);
+    await etapa(5);
+    await clicar('[data-dv-verificar="0"]');
+    await modal('nota');
+    await page.fill('#campo-nota', 'Não bastou');
+    await salvar();
+    await etapa(2);
+    const giro = await page.evaluate(() => ({ passado: document.querySelector('[data-dv-giro="1"]')?.textContent.replace(/\s+/g, ' ') || '',
+      cab: document.querySelector('.dv-top .dv-m').textContent }));
+    t(`${l} "Não" abre o 2º giro e guarda o 1º com causa, ação e motivo`,
+      /2º giro/.test(giro.cab) && /a causa não foi bloqueada/.test(giro.passado) && /Desconto sem consulta/.test(giro.passado)
+        && /Ação de prova \(desvio\)/.test(giro.passado) && /Não bastou/.test(giro.passado), JSON.stringify(giro));
+    await page.evaluate(async () => {
+      const id = Desvio.dados.aberto.id;
+      const p = Desvio.ctx.plan.id;
+      await App.api(`/api/desvios/${id}`, { planejamento_id: p, acao: 'texto', campo: 'observacao', texto: 'Unidade B' });
+      const r = await App.api(`/api/desvios/${id}`, { planejamento_id: p, acao: 'causa', m6: 'MATERIAL', causa: 'Compra cara' });
+      const c = r.aberto.giros[1].causas[0].id;
+      await App.api(`/api/desvios/${id}`, { planejamento_id: p, acao: 'causa_valida', causa_id: c, valida: true });
+      await Desvio.reler();
+    });
+    await clicar('[data-dv-ligar-acao]');
+    await modal('acao');
+    await page.evaluate(() => {
+      const s = document.getElementById('campo-acao');
+      s.value = [...s.options].find((o) => /Ação de prova \(desvio\)/.test(o.textContent)).value;
+    });
+    await salvar();
+    await etapa(5);
+    await clicar('[data-dv-verificar="1"]');
+    await modal('nota');
+    await salvar();
+    await etapa(7);
+    const travada = await page.evaluate(() => !document.querySelector('[data-dv-texto="observacao"]') && !document.querySelector('[data-dv-nova-causa]')
+      && !!document.querySelector('[data-dv-desfazer]'));
+    t(`${l} ligar ação existente e "Sim, bloqueio efetivo" levam à etapa 7, com a análise travada`, travada);
+    // Concluir logo depois de digitar, sem sair do campo antes: o texto tem de ter ido junto.
+    await texto('padronizacao', 'Nova tabela de desconto');
+    await page.fill('[data-dv-texto="conclusao"]', 'Meta atingida');
+    perguntas = [];
+    await page.click('[data-dv-concluir]');
+    await esperar(page, "!!document.querySelector('#janela-desvio [data-dv-anterior]')", 15000);
+    const fim = await page.evaluate(() => ({ aberto: !!document.querySelector('[data-dv-fases]'), hist: document.querySelector('[data-dv-anterior]').textContent.replace(/\s+/g, ' ') }));
+    t(`${l} concluir pergunta antes, avisa da ação ainda aberta e guarda o tratamento no histórico, com o texto recém-digitado`,
+      !fim.aberto && /Concluído/.test(fim.hist) && /Nova tabela de desconto/.test(fim.hist) && /Meta atingida/.test(fim.hist)
+        && perguntas.length === 1 && /1 ação ainda aberta/.test(perguntas[0]), JSON.stringify({ fim, perguntas }));
+    await clicar('[data-dv-fechar]');
+    await esperar(page, `!document.querySelector('#janela-desvio') && /1 tratamento anterior/.test(document.querySelector('[data-acp-indicador="${massa.ind}"] .dv-celula')?.textContent || '')`, 15000);
+    const depois = await page.evaluate((m) => document.querySelector(`[data-acp-indicador="${m.ind}"] .dv-celula`).textContent.replace(/\s+/g, ' ').trim(), massa);
+    t(`${l} ainda fora da tolerância, o cartão volta a oferecer o tratamento e guarda o link do anterior`,
+      /Tratar o desvio/.test(depois) && /1 tratamento anterior/.test(depois), depois);
+  } finally {
+    page.off('dialog', dialogo);
+    await page.evaluate(async (m) => {
+      document.getElementById('janela-desvio')?.remove();
+      if (!m || !m.ind) return;
+      await App.api(`/api/projetos/${m.prj}/excluir`, { planejamento_id: m.plan }).catch(() => {});
+      await App.api(`/api/indicadores/${m.ind}/excluir`, { planejamento_id: m.plan }).catch(() => {});
+    }, massa).catch(() => {});
+    await irPara(original);
+    await page.waitForTimeout(500);
+  }
+}
+
 async function provasAreasInternas(page) {
   const l = 'Áreas internas:';
   const lugar = await page.evaluate(() => ({ neg: localStorage.getItem('pe_negocio'), area: localStorage.getItem('pe_plano_area') }));
@@ -13940,6 +14146,7 @@ async function provasApontamentoDesafio(page) {
   await provasBloqueioLancamento(page);
   await provasAreasInternas(page);
   await provasAcompanhamento(page);
+  await provasTratamentoDesvio(page, 'desktop');
   await provasReflexoDre(page);
   await provasPadraoProjecao(page);
   await provasResumoStatus(page, 'desktop');
@@ -14093,6 +14300,7 @@ async function provasApontamentoDesafio(page) {
   await provasAvisoAgregacao(pageM, 'celular');
   await provasRevisarSemAnoAtual(pageM, 'celular');
   await provasRolagemMetas(pageM, 'celular');
+  await provasTratamentoDesvio(pageM, 'celular');
   await noAnoDaCarga(pageM);
   await provasPainelSalaFixo(pageM, 'celular');
   await noAnoPadrao(pageM);

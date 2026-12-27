@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\Json;
 use App\Services\Bloqueio;
 use App\Services\Consolidacao;
+use App\Services\Desvio;
 use App\Services\Periodos;
 use App\Services\Recorrencia;
 
@@ -720,6 +721,12 @@ class ProjetoController
                      WHERE id = ? AND planejamento_id = ? AND situacao = 'NA_FILA' AND desdobramento_id IS NULL",
                     [$id, $backlogId, $planId]
                 );
+            }
+            // Causa de um TRATAMENTO DE DESVIO: a ação nasce ligada à causa que ela bloqueia. A guarda no WHERE é a
+            // mesma das outras origens: só causa válida, do giro em curso, de tratamento aberto deste plano.
+            $desvioCausaId = (int)($d['desvio_causa_id'] ?? 0);
+            if ($desvioCausaId) {
+                Desvio::ligarAcao($desvioCausaId, (int)$id, $planId);
             }
             $coletaId = (int)($d['coleta_item_id'] ?? 0);
             if ($coletaId) {

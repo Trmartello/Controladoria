@@ -2418,8 +2418,8 @@ Trocar de sistema; OKR (segundo método ao lado do BSC); matriz de fatores crít
 ### Decisões do cliente que faltam
 
 1. ~~Aprovar a etapa 1.~~ Aprovada em 2026-12-27, com a tolerância em % da meta e a ligação dos eixos sugerida.
-2. Aprovar a etapa 2 (tratamento do desvio e revisão de meta).
-3. Quem aprova a revisão de meta (sugestão: só o ADMIN)?
+2. ~~Aprovar a etapa 2.~~ Aprovada em 2026-12-27, em dois PRs: o tratamento do desvio (entregue) e a revisão de meta.
+3. ~~Quem aprova a revisão de meta.~~ Só o ADMIN; as quatro regras estão no README da proposta.
 
 Nenhuma das etapas toca lançamento, meta existente, rateio ou DRE.
 
@@ -2585,7 +2585,8 @@ fila deve discutir a dependência, não o quadrante.
 | # | Tema | Veredito | Esforço | Ordem |
 |---|------|----------|---------|-------|
 | 14a | **BSC nos eixos e ficha do indicador** (etapa 1) | **Entregue** | P | ✔ (cliente, 2026-12-27) |
-| 14b | **Tratamento do desvio (PDCA) e revisão de meta com aprovação** (etapa 2) | Construir, aguarda aval | M | liberado: o 14a está entregue |
+| 14b | **Tratamento do desvio (PDCA)** (etapa 2, 1ª parte) | **Entregue** | M | ✔ (cliente, 2026-12-27) |
+| 14c | **Revisão de meta com aprovação** (etapa 2, 2ª parte) | Construir | P | próximo: prévia e regras aprovadas em 2026-12-27 |
 | 15 | **Distribuição da meta por regional** | Reavaliar, sem data | a definir | só quando o cliente retomar (versão provisória retirada em 2026-12-23) |
 | 13 | **Projeção de Resultados** (realizado + projetado + proposta do ano seguinte) | Construir fatiado | G | ✔ **ENTREGUE em 2026-11-05**, nas quatro fatias (onze negócios; filiais carregadas na Pecuária, Supermercados e Agropecuárias, as demais a pedido) |
 | 4d | Cruzamentos da SWOT — **a síntese** (fatia 4, §6) | Construir | P | 1 (o último pedaço da etapa; ver `docs/CRUZAMENTOS-SWOT.md`) |

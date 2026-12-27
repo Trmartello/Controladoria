@@ -457,6 +457,16 @@ if ($tipoRefComentario && !str_contains((string)$tipoRefComentario, 'CENARIO')) 
                 ENUM('PROJETO','DESDOBRAMENTO','INVESTIMENTO','CASCATA','CENARIO') NOT NULL");
     echo "migrate: comentario.ref_tipo agora aceita CENARIO (anexos da Análise de Cenário).\n";
 }
+// Tratamento do desvio (2026-12-27): os anexos da observação, pendurados no giro.
+$tipoRefComentario = (string)$pdo->query(
+    "SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comentario' AND COLUMN_NAME = 'ref_tipo'"
+)->fetchColumn();
+if ($tipoRefComentario !== '' && !str_contains($tipoRefComentario, 'DESVIO')) {
+    $pdo->exec("ALTER TABLE comentario MODIFY COLUMN ref_tipo
+                ENUM('PROJETO','DESDOBRAMENTO','INVESTIMENTO','CASCATA','CENARIO','DESVIO') NOT NULL");
+    echo "migrate: comentario.ref_tipo agora aceita DESVIO (anexos do tratamento do desvio).\n";
+}
 
 // ---- A sala propõe CRUZAMENTOS (TOWS) ----
 // A resposta deste alvo não é só texto: a pessoa escolhe dois fatores da SWOT e

@@ -540,6 +540,72 @@ CREATE TABLE IF NOT EXISTS desdobramento (
   CONSTRAINT fk_desd_quem FOREIGN KEY (quem_usuario_id) REFERENCES usuario(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- TRATAMENTO DO DESVIO (tema 14b — cliente, 2026-12-27; prévia aprovada): o PDCA de um indicador fora da meta. Só
+-- registra a análise: nenhuma meta nem realizado muda com ele. MELHORIA segue as 8 etapas; ANOMALIA, o caminho curto
+-- (causa, correção e padrão). Um só ABERTO por indicador; os encerrados ficam como histórico.
+CREATE TABLE IF NOT EXISTS desvio (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  indicador_id  INT NOT NULL,
+  ano           SMALLINT NOT NULL,
+  tipo          ENUM('MELHORIA','ANOMALIA') NOT NULL DEFAULT 'MELHORIA',
+  situacao      ENUM('ABERTO','CONCLUIDO','CANCELADO') NOT NULL DEFAULT 'ABERTO',
+  perda         DECIMAL(18,2) NULL,
+  padronizacao  TEXT NULL,
+  padrao_quem   VARCHAR(255) NULL,
+  conclusao     TEXT NULL,
+  aberto_por    INT NULL,
+  aberto_em     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  encerrado_por INT NULL,
+  encerrado_em  DATETIME NULL,
+  KEY idx_desvio_ind (indicador_id, situacao),
+  CONSTRAINT fk_desvio_ind FOREIGN KEY (indicador_id) REFERENCES indicador(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cada GIRO é uma volta da observação à verificação. "A causa foi bloqueada? Não" abre o giro seguinte e este fica
+-- guardado. `*_antes` é o retrato do indicador ao abrir o giro; `*_depois`, na verificação ("até mar" em `ate_*`).
+CREATE TABLE IF NOT EXISTS desvio_giro (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  desvio_id      INT NOT NULL,
+  numero         TINYINT NOT NULL,
+  real_antes     DECIMAL(18,3) NULL,
+  meta_antes     DECIMAL(18,3) NULL,
+  ate_antes      VARCHAR(20) NULL,
+  observacao     TEXT NULL,
+  efetivo        TINYINT(1) NULL,
+  nota           TEXT NULL,
+  real_depois    DECIMAL(18,3) NULL,
+  meta_depois    DECIMAL(18,3) NULL,
+  ate_depois     VARCHAR(20) NULL,
+  verificado_por INT NULL,
+  verificado_em  DATETIME NULL,
+  UNIQUE KEY uk_dgiro (desvio_id, numero),
+  CONSTRAINT fk_dgiro_desvio FOREIGN KEY (desvio_id) REFERENCES desvio(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- As causas da espinha de peixe (6M). `valida` NULL = ainda não julgada.
+CREATE TABLE IF NOT EXISTS desvio_causa (
+  id         INT AUTO_INCREMENT PRIMARY KEY,
+  giro_id    INT NOT NULL,
+  m6         ENUM('METODO','MAQUINA','MAO_DE_OBRA','MATERIAL','MEIO_AMBIENTE','MEDIDA') NOT NULL,
+  causa      VARCHAR(500) NOT NULL,
+  dado       VARCHAR(500) NULL,
+  peso       DECIMAL(5,2) NULL,
+  causa_raiz VARCHAR(500) NULL,
+  valida     TINYINT(1) NULL,
+  KEY idx_dcausa_giro (giro_id),
+  CONSTRAINT fk_dcausa_giro FOREIGN KEY (giro_id) REFERENCES desvio_giro(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A ação do Plano de ação que bloqueia a causa. É a ação de verdade (prazo, responsável, aviso): aqui só o vínculo.
+CREATE TABLE IF NOT EXISTS desvio_acao (
+  causa_id         INT NOT NULL,
+  desdobramento_id INT NOT NULL,
+  PRIMARY KEY (causa_id, desdobramento_id),
+  KEY idx_dacao_desd (desdobramento_id),
+  CONSTRAINT fk_dacao_causa FOREIGN KEY (causa_id) REFERENCES desvio_causa(id) ON DELETE CASCADE,
+  CONSTRAINT fk_dacao_desd FOREIGN KEY (desdobramento_id) REFERENCES desdobramento(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Os períodos de uma ação de recorrência DATAS (pedido do cliente,
 -- 2026-11-09): "a ação de treinamento seria realizada duas vezes ao ano, uma
 -- em abril e outra em agosto, e se houvessem mais datas pudessem ser lançadas.
@@ -636,8 +702,8 @@ CREATE TABLE IF NOT EXISTS diario_bordo (
 CREATE TABLE IF NOT EXISTS comentario (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   -- CENARIO: anexos e apontamentos de cada item da Análise de Cenário
-  -- (pedido do cliente, 2026-11-20).
-  ref_tipo     ENUM('PROJETO','DESDOBRAMENTO','INVESTIMENTO','CASCATA','CENARIO') NOT NULL,
+  -- (pedido do cliente, 2026-11-20). DESVIO: anexos da observação, por GIRO do tratamento (`desvio_giro`).
+  ref_tipo     ENUM('PROJETO','DESDOBRAMENTO','INVESTIMENTO','CASCATA','CENARIO','DESVIO') NOT NULL,
   ref_id       INT NOT NULL,
   -- Anulável de propósito: excluir um usuário não pode levar junto o que ele
   -- escreveu. Na exclusão o registro vai para a pessoa indicada, ou fica sem

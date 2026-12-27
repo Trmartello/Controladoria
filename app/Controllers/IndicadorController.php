@@ -349,6 +349,12 @@ class IndicadorController
         $planId = (int)($d['planejamento_id'] ?? 0);
         Auth::exigirEdicaoPlanejamento($planId);
         $this->exigirIndicador($id, $planId);
+        // Os anexos do tratamento do desvio são comentário (par polimórfico, sem FK): o CASCADE não os alcança.
+        Database::executar(
+            "DELETE FROM comentario WHERE ref_tipo = 'DESVIO' AND ref_id IN
+               (SELECT g.id FROM desvio_giro g JOIN desvio d ON d.id = g.desvio_id WHERE d.indicador_id = ?)",
+            [$id]
+        );
         Database::executar('DELETE FROM indicador WHERE id = ?', [$id]);
         Json::ok();
     }

@@ -5637,3 +5637,92 @@ strong + .lista-topicos { margin-top: .1rem; }
 .caixa-ficha { border-color: #9ed7bc; border-left: 5px solid var(--verde-coperdia, #007a45); background: #f4faf6; }
 .campo-perspectiva { max-width: 17rem; }
 @media print { .acp-persp-cab { -webkit-print-color-adjust: exact; print-color-adjust: exact; break-after: avoid; } }
+
+/* ── Tratamento do desvio (tema 14b, 2026-12-27): o botão na pauta do Acompanhamento e a janela do PDCA ───────────
+   A janela fica ABAIXO do formulário do sistema (modal do Bootstrap, 1050/1055), que abre por cima dela. */
+.dv-celula { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; margin: .35rem 0 .15rem; }
+.dv-tratar { border: 1px solid #b3261e; color: #b3261e; background: #fff; border-radius: 6px; font-size: .8rem; font-weight: 600; padding: .2rem .6rem; }
+.dv-tratar:hover, .dv-tratar:focus-visible { background: #b3261e; color: #fff; }
+.dv-chip { border: 0; background: #e7effa; color: #1f4e8c; border-radius: 999px; font-size: .78rem; font-weight: 600; padding: .18rem .65rem; text-align: left; }
+.dv-chip:hover, .dv-chip:focus-visible { background: #1f4e8c; color: #fff; }
+.dv-fundo { position: fixed; inset: 0; z-index: 1045; background: rgba(0, 40, 30, .45); display: flex; justify-content: center; align-items: flex-start; padding: 16px; }
+.dv { background: #fff; border-radius: 10px; box-shadow: 0 6px 30px rgba(0, 0, 0, .25); width: 1180px; max-width: 100%; max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px); overflow: auto; font-size: .95rem; outline: 0; }
+.dv h3 { font-size: 1rem; font-weight: 700; color: #06432a; margin: 0; }
+.dv-top { position: sticky; top: 0; z-index: 2; background: #fff; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem 1.2rem; border-bottom: 1px solid #dfe3e1; }
+.dv-top h2 { font-size: 1.25rem; font-weight: 700; color: #06432a; margin: 0; }
+.dv-top-dir { display: flex; align-items: center; gap: .8rem; }
+.dv-aviso { font-size: .85rem; font-weight: 600; color: #1c6b3f; }
+.dv-aviso.erro { color: #b3261e; }
+.dv-num { display: flex; flex-wrap: wrap; gap: .5rem 2rem; padding: .8rem 1.2rem; background: #f4faf6; border-bottom: 1px solid #dfe3e1; }
+.dv-num span { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; font-weight: 600; color: #5f6b64; }
+.dv-num b { font-size: 1.12rem; }
+.dv-num b.dv-ruim { color: #b3261e; }
+.dv-tri { display: flex; flex-wrap: wrap; gap: .6rem; padding: .9rem 1.2rem 0; }
+.dv-tri label { flex: 1 1 18rem; display: flex; gap: .6rem; align-items: flex-start; border: 1px solid #cfd8d3; border-radius: 8px; padding: .5rem .8rem; cursor: pointer; }
+.dv-tri label.on { border-color: #007a45; box-shadow: inset 0 0 0 1px #007a45; background: #f4faf6; }
+.dv-tri input { accent-color: #007a45; margin-top: .3rem; }
+.dv-tri small { display: block; color: #56635b; }
+.dv-pdca { display: flex; gap: .35rem; padding: .9rem 1.2rem .3rem; }
+.dv-f { border-radius: 8px; padding: .35rem .7rem; color: #fff; font-weight: 700; font-size: .85rem; }
+.dv-f small { font-weight: 600; white-space: nowrap; }
+.dv-f.p { background: #06432a; }
+.dv-f.d { background: #8f5d12; }
+.dv-f.x { background: #dfe5e2; color: #3b4640; }
+.dv-et, .dv-giros, .dv-anteriores { margin: .6rem 1.2rem; }
+.dv-et { border: 1px solid #dfe3e1; border-radius: 8px; overflow: hidden; }
+.dv-et > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .5rem .9rem; background: #f6f8f7; }
+.dv-n { display: inline-flex; width: 1.6rem; height: 1.6rem; border-radius: 50%; align-items: center; justify-content: center; background: #06432a; color: #fff; font-size: .85rem; margin-right: .45rem; }
+.dv-n:not(:first-child) { margin-left: .7rem; }
+.dv-corpo { padding: .75rem .9rem; display: flex; flex-direction: column; gap: .55rem; align-items: stretch; }
+.dv-corpo > .acp-link { align-self: flex-start; }
+.dv-s { display: inline-block; border-radius: 999px; font-size: .78rem; font-weight: 600; padding: .12rem .65rem; white-space: nowrap; }
+.dv-s.ok { background: #e3f4ea; color: #1c6b3f; }
+.dv-s.at { background: #fff1cc; color: #7a5a12; }
+.dv-s.no { background: #eceff0; color: #4c5751; }
+.dv-s.er { background: #fdecea; color: #8f1f17; }
+.dv-m { color: #56635b; font-size: .85rem; }
+.dv-vazio { padding: 1.2rem; color: #56635b; }
+.dv-perda, .dv-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.dv-perda label, .dv-linha label { font-weight: 600; }
+.dv-perda input { width: 11rem; }
+.dv-linha input { flex: 1 1 14rem; width: auto; }
+.dv-tab { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.dv-tab th { font-size: .74rem; text-transform: uppercase; color: #5f6b64; border-bottom: 2px solid #dfe3e1; padding: .35rem .5rem; text-align: left; white-space: nowrap; }
+.dv-tab td { border-bottom: 1px solid #edf0ee; padding: .45rem .5rem; vertical-align: top; overflow-wrap: anywhere; }
+.dv-tab td[data-rot="Válida"], .dv-tab td[data-rot="Peso"], .dv-tab td[data-rot="Prazo"], .dv-tab td[data-rot="Progresso"], .dv-tab td.dv-bts { white-space: nowrap; }
+.dv-antes { max-width: 620px; }
+.dv-bts { text-align: right; }
+.dv-bts .btn { font-size: 1rem; min-width: 1.6rem; }
+.dv-raiz { border-left: 3px solid #007a45; padding-left: .6rem; margin-top: .2rem; font-size: .87rem; color: #33403a; }
+.dv-sn { display: inline-flex; border: 1px solid #cfd8d3; border-radius: 6px; overflow: hidden; }
+.dv-sn button { border: 0; background: #fff; color: #56635b; font-size: .84rem; font-weight: 600; padding: .15rem .65rem; }
+.dv-sn button + button { border-left: 1px solid #cfd8d3; }
+.dv-sn button.s { background: #1c6b3f; color: #fff; }
+.dv-sn button.n { background: #5c6670; color: #fff; }
+.dv-bar { display: inline-block; width: 90px; height: 8px; border-radius: 5px; background: #e6eae8; overflow: hidden; vertical-align: middle; margin-right: .4rem; }
+.dv-bar i { display: block; height: 100%; background: #007a45; }
+.dv-dec { display: flex; flex-wrap: wrap; gap: .7rem; }
+.dv-dec button { border: 1px solid #9fb0a7; background: #fff; border-radius: 8px; padding: .4rem .8rem; text-align: left; }
+.dv-dec button:hover:not(:disabled) { border-color: #007a45; background: #f4faf6; }
+.dv-dec button:disabled { opacity: .55; }
+.dv-giro, .dv-anterior { border: 1px solid #dfe3e1; border-radius: 8px; margin-bottom: .4rem; }
+.dv-giro summary, .dv-anterior summary { padding: .45rem .9rem; cursor: pointer; }
+.dv-anteriores h3 { margin: 1rem 0 .5rem; }
+.dv-pe { position: sticky; bottom: 0; background: #fff; display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .7rem 1.2rem; border-top: 1px solid #dfe3e1; }
+@media (max-width: 767.98px) {
+  .dv-fundo { padding: 0; }
+  .dv { border-radius: 0; height: 100vh; height: 100dvh; max-height: none; }
+  .dv-top, .dv-num, .dv-tri, .dv-pdca, .dv-pe { padding-left: .8rem; padding-right: .8rem; }
+  .dv-top h2 { font-size: 1.05rem; }
+  .dv-et, .dv-giros, .dv-anteriores { margin-left: .8rem; margin-right: .8rem; }
+  .dv-et > header { flex-wrap: wrap; gap: .3rem; }
+  .dv-pdca { flex-wrap: wrap; }
+  .dv-f { flex: 1 1 45% !important; }
+  .dv-tab thead { display: none; }
+  .dv-tab, .dv-tab tbody, .dv-tab tr, .dv-tab td { display: block; width: 100%; }
+  .dv-tab tr { border-bottom: 2px solid #dfe3e1; padding: .3rem 0; }
+  .dv-tab td { border: 0; padding: .2rem 0; white-space: normal !important; }
+  .dv-tab td[data-rot]::before { content: attr(data-rot) ": "; font-weight: 600; color: #5f6b64; font-size: .8rem; }
+  .dv-sn button, .dv-tratar, .dv-chip { min-height: 2.2rem; }
+}
