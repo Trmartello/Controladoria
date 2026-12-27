@@ -104,7 +104,7 @@ const Vivo = {
       if (!pulso) return;
       this.pintarCadeados(pulso.bloqueios);
 
-      if (document.querySelector('.modal.show')) return;
+      if (document.querySelector('.modal.show, #janela-desvio')) return;
       const ativo = document.activeElement;
       if (ativo && (ativo.tagName === 'TEXTAREA' || ativo.tagName === 'INPUT'
         || ativo.isContentEditable)) return;

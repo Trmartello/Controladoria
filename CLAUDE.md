@@ -3020,6 +3020,27 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   Matriz e Relatório seguem verde/vermelho. **Responsável em branco** = o gestor do negócio (`gestores` na rota, a regra
   de `Avisos::gestoresPorNegocio`); no Corporativo, "Sem responsável". As duas rotas só gravam o que VEIO no corpo:
   salvar o eixo ou o indicador sem esses campos não os apaga. Nenhuma meta, realizado ou número da DRE muda.
+- **Tratamento do desvio (prévia aprovada, 2026-12-27; tema 14b, 1º de dois PRs)**: o PDCA de um indicador fora da meta.
+  Só registra a análise: **nenhuma meta nem realizado muda** com ele (há prova). Tabelas `desvio` (tipo MELHORIA|ANOMALIA,
+  situação ABERTO|CONCLUIDO|CANCELADO; **um só aberto por indicador**), `desvio_giro` (o retrato antes/depois, a
+  observação e a verificação), `desvio_causa` (6M, dado, peso, causa raiz, `valida` NULL = a julgar) e `desvio_acao`
+  (causa ↔ `desdobramento`: a ação é a do Plano de ação, aqui só o vínculo). Anexos da observação = `comentario` com
+  `ref_tipo` DESVIO e `ref_id` = o GIRO. `App\Services\Desvio` + `DesvioController`: `GET|POST
+  /api/indicadores/{id}/desvio` (ler e abrir) e `POST /api/desvios/{id}` com `acao` (tipo, texto, perda, causa,
+  causa_valida, causa_excluir, ligar_acao, desligar_acao, verificar, desfazer_verificacao, concluir, cancelar).
+  **A etapa é calculada** (`Desvio::etapa`), nunca gravada: anda sozinha quando a ação conclui e volta quando ela é
+  excluída; "Sim, bloqueio efetivo" vale com ação ainda aberta (a que se repete nunca conclui). "Não" fecha o giro e abre
+  o seguinte com o depois virando o antes; giro passado e tratamento encerrado não mudam. **O retrato vem da TELA**
+  (`leitura.progReal/progMeta/progAte`): a regra do mês a comparar mora em `SecaoMetas.metaReal`, e uma segunda em PHP
+  divergiria do cartão. **Tela** (`public/assets/js/desvio.js`, janela `#janela-desvio`, z-index 1045, ABAIXO do formulário
+  do sistema, que abre por cima): textos gravam ao SAIR do campo comparando com
+  `defaultValue` (não no `change`: a máscara de dinheiro escreve por código e o `change` não dispara), uma gravação de cada vez (`Desvio.gravando`), e fechar espera
+  a última. Botão "⚙ Tratar o desvio" na pauta do Acompanhamento só com `situacao` abaixo e fora da tolerância (ou sem
+  tolerância na ficha), para quem edita o plano; aberto, vira o chip "Desvio em tratamento · etapa N de 8". "+ Nova ação" é
+  o `modalConverterAcao` com origem DESVIO (`desvio_causa_id` no corpo de `POST /api/desdobramentos`). Ao fechar,
+  `recarregarNoLugar` mantém os eixos abertos e rearma o `Vivo`, que também não repinta com a janela aberta. Provas:
+  `testes/desvio.php` (34) e `provasTratamentoDesvio` (12, computador e celular). **Falta o 2º PR: revisão de meta com
+  aprovação** (só ADMIN aprova; justificativa obrigatória; meta já preenchida só muda aprovada; vazia segue livre).
 - **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
   `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À
   PARTE do status que as ações calculam (não toca em `projeto.status`). Serviço `App\Services\Impedimento` (`vigentes` do

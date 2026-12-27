@@ -406,12 +406,45 @@ const SecaoAcompanhamento = {
   },
 
   /** A célula "Pauta de atenção" de uma linha: o ponto (ou os pontos) e o link para onde se resolve. */
-  celulaPauta(pontos, semPonto = '') {
-    if (!pontos.length) return `<div class="acp-atencao acp-atencao-ok">${semPonto}</div>`;
+  celulaPauta(pontos, semPonto = '', extra = '') {
+    if (!pontos.length) return `<div class="acp-atencao acp-atencao-ok">${semPonto}${extra}</div>`;
     return `<div class="acp-atencao">${pontos.map((p) => `<div class="acp-ponto-linha acp-${p.cor}" data-acp-ponto="${p.cor}">
       <i aria-hidden="true"></i><span>${this.esc(p.texto)}</span></div>${p.detalhe
-        ? `<div class="acp-ponto-det" data-acp-ponto-detalhe>${this.esc(p.detalhe)}</div>` : ''}`).join('')}
+        ? `<div class="acp-ponto-det" data-acp-ponto-detalhe>${this.esc(p.detalhe)}</div>` : ''}`).join('')}${extra}
       <button type="button" class="acp-link" data-ir="${pontos[0].ir}">Abrir em ${this.TELA[pontos[0].ir]} ↗</button></div>`;
+  },
+
+  // ── Tratamento do desvio (tema 14b, 2026-12-27): a janela mora em desvio.js ─────────────────────────
+
+  desvioDe(indId) { return (this.dados.desvios || []).find((x) => x.indicador_id === indId) || null; },
+
+  /** Pede tratamento quem está abaixo da meta — com tolerância na ficha, só quem está fora dela. É convite. */
+  pedeTratamento(l) { return l.situacao === 'abaixo' && l.tolera !== true; },
+
+  blocoDesvio(i) {
+    const d = this.desvioDe(i.id);
+    const a = d && d.aberto;
+    const n = d ? d.encerrados : 0;
+    const abrir = a
+      ? `<button type="button" class="dv-chip" data-acp-desvio="${i.id}">Desvio em tratamento · etapa ${a.etapa} de ${a.etapas}${a.giro > 1 ? ` · ${a.giro}º giro` : ''}</button>`
+      : this.pedeTratamento(i.leitura) && App.podeEditar()
+        ? `<button type="button" class="dv-tratar d-print-none" data-acp-desvio="${i.id}">⚙ Tratar o desvio</button>` : '';
+    const antes = n && !a ? `<button type="button" class="acp-link d-print-none" data-acp-desvio="${i.id}" data-acp-desvio-historico>${
+      n === 1 ? '1 tratamento anterior' : `${n} tratamentos anteriores`}</button>` : '';
+    return abrir || antes ? `<div class="dv-celula">${abrir}${antes}</div>` : '';
+  },
+
+  /** Relê os dados sem recolher os eixos nem perder o lugar: quem fechou a janela volta para onde estava. */
+  async recarregarNoLugar() {
+    const { recolhidos } = this;
+    const topo = window.scrollY;
+    await this.carregar();
+    this.recolhidos = recolhidos;
+    this.pintar();
+    // As mudanças da própria janela não são novidade: sem rearmar, a batida seguinte do Vivo releria a tela e
+    // recolheria os eixos.
+    Vivo.armar(this.secaoId, App.planosDaSecao(this));
+    window.scrollTo(0, topo);
   },
 
   // ── Pintura ─────────────────────────────────────────────────────────────
@@ -535,12 +568,14 @@ const SecaoAcompanhamento = {
     const faixa = (chave, nome) => {
       const dela = listas.filter((l) => l[0].raia.eixoId && (l[0].raia.perspectiva || '') === chave);
       if (!chave && !dela.length) return '';
-      const c = this.contagemMeta(this.indicadoresDe(dela.flat()));
+      const inds = this.indicadoresDe(dela.flat());
+      const c = this.contagemMeta(inds);
+      const tratando = inds.filter((i) => this.desvioDe(i.id)?.aberto).length;
       const vazios = dela.filter(vazio);
       const temEixo = this.dados.eixos.some((x) => (x.perspectiva || '') === chave);
       return `<section class="acp-persp" data-acp-perspectiva="${chave || 'SEM'}">
         <div class="acp-persp-cab"><h2>${nome}</h2><span>${c.total
-          ? `<b>${c.na} de ${c.total}</b> na meta${c.tolera ? ` · ${c.tolera} dentro da tolerância` : ''}` : 'sem indicador'}</span></div>
+          ? `<b>${c.na} de ${c.total}</b> na meta${c.tolera ? ` · ${c.tolera} dentro da tolerância` : ''}${tratando ? ` · ${tratando} em tratamento` : ''}` : 'sem indicador'}</span></div>
         ${dela.filter((l) => !vazio(l)).map(bloco).join('')}
         ${vazios.length ? `<div class="acp-persp-vazia" data-acp-sem-nada>Sem indicador nem frente ligados: ${vazios.map(link).join(' · ')}</div>` : ''}
         ${dela.length ? '' : `<div class="acp-persp-vazia">${temEixo ? 'Nenhuma escolha da cascata preenchida neste horizonte.'
@@ -612,7 +647,7 @@ const SecaoAcompanhamento = {
           </div>
           <div class="acp-col-pe">${this.linhaProgresso(i, fmt)}</div></div>
         ${this.celulaPauta(this.pontos.porIndicador.get(i.id) || [],
-          l.situacao === 'na_meta' ? this.selo(cl, rot) : '—')}</div>`;
+          l.situacao === 'na_meta' ? this.selo(cl, rot) : '—', this.blocoDesvio(i))}</div>`;
     }).join('') : '<div class="acp-nada">Nenhum indicador mede esta escolha.</div>';
     const frs = e.frs.length ? e.frs.map((f) => {
       const [cl, rot] = this.STATUS_PROJETO[f.projeto_status] || ['acp-cinza', f.projeto_status];
@@ -685,6 +720,12 @@ const SecaoAcompanhamento = {
     el.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', (ev) => {
       ev.preventDefault();
       App.mostrarSecao(b.dataset.ir);
+    }));
+    el.querySelectorAll('[data-acp-desvio]').forEach((b) => b.addEventListener('click', () => {
+      const ind = this.dados.indicadores.find((i) => i.id === Number(b.dataset.acpDesvio));
+      Desvio.abrir({ plan: this.plan, ind, ano: Number(this.dados.ano_execucao), gestores: this.dados.gestores || [],
+        criar: !this.desvioDe(ind.id)?.aberto && b.dataset.acpDesvioHistorico === undefined,
+        aoMudar: () => this.recarregarNoLugar() }).catch((e) => alert(e.message));
     }));
     el.querySelector('[data-acp-imprimir]')?.addEventListener('click', () => window.print());
   },

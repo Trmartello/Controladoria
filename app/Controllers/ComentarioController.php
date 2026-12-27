@@ -382,6 +382,8 @@ class ComentarioController
             'INVESTIMENTO'  => 'SELECT id FROM investimento WHERE id = ? AND planejamento_id = ?',
             'CASCATA'       => 'SELECT id FROM cascata_escolha WHERE id = ? AND planejamento_id = ?',
             'CENARIO'       => 'SELECT id FROM cenario_item WHERE id = ? AND planejamento_id = ?',
+            'DESVIO'        => 'SELECT g.id FROM desvio_giro g JOIN desvio d ON d.id = g.desvio_id
+                                JOIN indicador i ON i.id = d.indicador_id WHERE g.id = ? AND i.planejamento_id = ?',
             default         => null,
         };
         if ($sql === null) {

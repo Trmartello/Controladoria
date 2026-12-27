@@ -83,6 +83,8 @@ class Acompanhamento
             'frentes'        => self::frentes($planId),
             // Fase 2, item 4: a marca Bloqueado / Aguardando aprovação vigente de cada projeto (lista).
             'impedimentos'   => array_values(Impedimento::vigentes($planId)),
+            // Tema 14b: o tratamento aberto de cada indicador (etapa) e quantos já foram encerrados.
+            'desvios'        => Desvio::resumos($planId),
             'projetos'       => self::projetosPorStatus($planId),
             'acoes'          => self::acoes($planId),
             'investimentos_sem_realizado' => self::investimentosSemRealizado($planId),

@@ -234,6 +234,7 @@ use App\Controllers\ProjecaoController;
 use App\Controllers\ProjetoController;
 use App\Controllers\ProjetoIndicadorController;
 use App\Controllers\ConfiancaController;
+use App\Controllers\DesvioController;
 use App\Controllers\ImpedimentoController;
 use App\Controllers\PublicoController;
 use App\Controllers\RodadaController;
@@ -544,6 +545,13 @@ try {
             (new ConfiancaController())->listar((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/indicadores/(\d+)/confianca$#', $rota, $m):
             (new ConfiancaController())->salvar((int)$m[1]); break;
+        // Tratamento do desvio: o PDCA do indicador fora da meta (tema 14b — 2026-12-27).
+        case (bool)preg_match('#^GET /api/indicadores/(\d+)/desvio$#', $rota, $m):
+            (new DesvioController())->listar((int)$m[1]); break;
+        case (bool)preg_match('#^POST /api/indicadores/(\d+)/desvio$#', $rota, $m):
+            (new DesvioController())->abrir((int)$m[1]); break;
+        case (bool)preg_match('#^POST /api/desvios/(\d+)$#', $rota, $m):
+            (new DesvioController())->salvar((int)$m[1]); break;
         case $rota === 'GET /api/indicadores':      (new IndicadorController())->listar(); break;
         case $rota === 'POST /api/indicadores':     (new IndicadorController())->salvar(); break;
         // Literal antes da genérica `/api/indicadores/{id}`, como no cenário e
