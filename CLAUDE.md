@@ -3033,12 +3033,13 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   o seguinte com o depois virando o antes; giro passado e tratamento encerrado não mudam. **O retrato vem da TELA**
   (`leitura.progReal/progMeta/progAte`): a regra do mês a comparar mora em `SecaoMetas.metaReal`, e uma segunda em PHP
   divergiria do cartão. **Tela** (`public/assets/js/desvio.js`, janela `#janela-desvio`, z-index 1045, ABAIXO do formulário
-  do sistema, que abre por cima): textos gravam no `change`, uma gravação de cada vez (`Desvio.gravando`), e fechar espera
+  do sistema, que abre por cima): textos gravam ao SAIR do campo comparando com
+  `defaultValue` (não no `change`: a máscara de dinheiro escreve por código e o `change` não dispara), uma gravação de cada vez (`Desvio.gravando`), e fechar espera
   a última. Botão "⚙ Tratar o desvio" na pauta do Acompanhamento só com `situacao` abaixo e fora da tolerância (ou sem
   tolerância na ficha), para quem edita o plano; aberto, vira o chip "Desvio em tratamento · etapa N de 8". "+ Nova ação" é
   o `modalConverterAcao` com origem DESVIO (`desvio_causa_id` no corpo de `POST /api/desdobramentos`). Ao fechar,
   `recarregarNoLugar` mantém os eixos abertos e rearma o `Vivo`, que também não repinta com a janela aberta. Provas:
-  `testes/desvio.php` (34) e `provasTratamentoDesvio` (11, computador e celular). **Falta o 2º PR: revisão de meta com
+  `testes/desvio.php` (34) e `provasTratamentoDesvio` (12, computador e celular). **Falta o 2º PR: revisão de meta com
   aprovação** (só ADMIN aprova; justificativa obrigatória; meta já preenchida só muda aprovada; vazia segue livre).
 - **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
   `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À

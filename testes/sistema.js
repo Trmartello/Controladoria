@@ -13602,6 +13602,22 @@ async function provasTratamentoDesvio(page, largura) {
     const j2 = await janela();
     t(`${l} a observação grava ao sair do campo e leva à etapa 3`, j2.etapa === 3 && j2.selos.observacao === 'Preenchida' && /Gravado/.test(j2.aviso), JSON.stringify(j2));
 
+    // A máscara de dinheiro escreve por código e o navegador não dispara `change`: a perda tem de ir assim mesmo.
+    await page.click('#dv-perda');
+    await page.keyboard.type('250000,5');
+    await page.keyboard.press('Tab');
+    await page.evaluate(() => Desvio.gravando);
+    // E quem já digita noutro campo quando a janela se redesenha não perde o texto.
+    await page.fill('[data-dv-texto="padrao_quem"]', 'Equipe');
+    const guardou = await page.evaluate(async () => {
+      await Desvio.reler();
+      const e = document.activeElement;
+      return { perda: Desvio.dados.aberto.perda, campo: e.dataset.dvTexto, texto: e.value };
+    });
+    await texto('padrao_quem', '');
+    t(`${l} a perda digitada grava, e redesenhar a janela não apaga o que está sendo digitado`,
+      guardou.perda === 250000.5 && guardou.campo === 'padrao_quem' && guardou.texto === 'Equipe', JSON.stringify(guardou));
+
     // 3. Causa pelo formulário, por cima da janela; válida → etapa 4.
     await clicar('[data-dv-nova-causa]');
     await modal('causa');

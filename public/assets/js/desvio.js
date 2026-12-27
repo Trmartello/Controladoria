@@ -113,6 +113,10 @@ const Desvio = {
     const alvo = document.querySelector('#janela-desvio .dv');
     if (!alvo) return;
     const topo = alvo.scrollTop;
+    // Quem já está digitando noutro campo quando a resposta chega não perde o texto nem o cursor.
+    const f = alvo.contains(document.activeElement) && document.activeElement.matches('[data-dv-texto], #dv-perda')
+      ? document.activeElement : null;
+    const digitando = f && { sel: f.id ? `#${f.id}` : `[data-dv-texto="${f.dataset.dvTexto}"]`, v: f.value, i: f.selectionStart, n: f.selectionEnd };
     const { ind, gestores } = this.ctx;
     const t = this.dados.aberto;
     const r = this.retrato();
@@ -139,6 +143,12 @@ const Desvio = {
     alvo.scrollTop = topo;
     this.ligar(alvo);
     if (t) this.pintarAnexos(alvo, t);
+    const campo = digitando && alvo.querySelector(digitando.sel);
+    if (campo) {
+      campo.value = digitando.v;
+      campo.focus({ preventScroll: true });
+      campo.setSelectionRange(digitando.i, digitando.n);
+    }
   },
 
   /** As etapas do caminho: número, título, selo e se já chegou a vez dela. */
@@ -331,12 +341,15 @@ const Desvio = {
     const g = t.giros[t.giros.length - 1];
     const causa = (id) => g.causas.find((c) => c.id === Number(id));
     todos('[name="dv-tipo"]', 'change', (e) => this.gravar({ acao: 'tipo', tipo: e.value }));
-    todos('[data-dv-texto]', 'change', (e) => this.gravar({ acao: 'texto', campo: e.dataset.dvTexto, texto: e.value }, true));
-    Modal.ligarMoedas(alvo);
-    todos('#dv-perda', 'change', (e) => {
-      const v = e.value.trim().replace(',', '.');
-      this.gravar({ acao: 'perda', perda: v === '' ? null : Number(v) }, true);
+    // Ao SAIR do campo, comparando com o que foi pintado, e não no `change`: a máscara de dinheiro escreve por
+    // código, e aí o navegador não dispara `change` — o valor digitado se perdia calado.
+    const aoSair = (sel, corpo) => todos(sel, 'blur', async (e) => {
+      const v = e.value;
+      if (v !== e.defaultValue && await this.gravar(corpo(e, v), true)) e.defaultValue = v;
     });
+    aoSair('[data-dv-texto]', (e, v) => ({ acao: 'texto', campo: e.dataset.dvTexto, texto: v }));
+    Modal.ligarMoedas(alvo);
+    aoSair('#dv-perda', (e, v) => ({ acao: 'perda', perda: v.trim() === '' ? null : Number(v.trim().replace(',', '.')) }));
     todos('[data-dv-anexar]', 'click', () => Comentarios.modal({ planId: this.ctx.plan.id, refTipo: 'DESVIO', refId: g.id,
       titulo: 'Anexar à observação', aoSalvar: () => this.pintarAnexos(alvo, t) }));
     todos('[data-dv-nova-causa]', 'click', () => this.modalCausa(null));
