@@ -5726,3 +5726,32 @@ strong + .lista-topicos { margin-top: .1rem; }
   .dv-tab td[data-rot]::before { content: attr(data-rot) ": "; font-weight: 600; color: #5f6b64; font-size: .8rem; }
   .dv-sn button, .dv-tratar, .dv-chip { min-height: 2.2rem; }
 }
+
+/* ===== Revisão de meta com aprovação (cliente, 2026-12-27; prévia aprovada) ===== */
+.quadro-revisoes { background: #fff8e1; border: 1px solid #e0b421; border-radius: 8px; padding: .8rem .95rem; margin-bottom: 1rem; }
+.tabela-revisoes th { white-space: nowrap; }
+.tabela-revisoes td, .tabela-revisoes th { padding-inline: .5rem; }
+.tabela-revisoes .rev-texto { white-space: pre-line; overflow-wrap: anywhere; }
+.tabela-revisoes .rev-botoes { white-space: nowrap; text-align: right; }
+.rev-recusada { margin-top: .5rem; color: #8c1d18; overflow-wrap: anywhere; }
+.rev-outros { margin-top: .5rem; }
+.quadro-revisoes > :first-child { margin-top: 0; }
+.meta-pendente { display: block; text-align: right; color: #8a5a00; font-weight: 600; white-space: nowrap; padding-right: 7px; }
+.tabela-numeros td:nth-child(2), .tabela-numeros th:nth-child(2) { text-align: right; padding-right: 1.5rem; white-space: nowrap; }
+.tabela-numeros td:nth-child(3) { width: 40%; }
+.tabela-numeros .form-label { font-weight: 700; }
+@media (max-width: 767.98px) {
+  .tabela-revisoes thead { display: none; }
+  .tabela-revisoes, .tabela-revisoes tbody, .tabela-revisoes tr, .tabela-revisoes td { display: block; width: 100%; }
+  .tabela-revisoes tr { padding: .4rem 0; border-bottom: 1px solid #dfe3e1; }
+  .tabela-revisoes td { border: 0; padding-block: .15rem; }
+  .tabela-revisoes td[data-rot]::before { content: attr(data-rot) ": "; display: block; font-weight: 600; color: #5f6b64; font-size: .8rem; }
+  .tabela-revisoes .rev-botoes { text-align: left; }
+}
+/* A janela da justificativa fica do tamanho do conteúdo: o campo que cresce até o fim da tela (regra dos modais com texto)
+   deixava a caixa verde quase toda vazia. A seta de ver mais sobe para a linha do título da caixa, que é o rótulo do campo. */
+#modal-form #modal-campos > .caixa-ficha:has(#campo-justificativa) { flex: 0 0 auto; display: block; }
+.caixa-ficha .linha-rotulo:has(> .form-label[for="campo-justificativa"]) { margin-top: -2.35rem; }
+@media (min-width: 992px) {
+  #modal-form .modal-dialog:has(#campo-justificativa) .modal-content { height: auto; max-height: 100%; }
+}

@@ -4,7 +4,7 @@
 // tela pareça certa.
 //
 //   node testes/sistema.js
-const { BASE, chromiumExec, playwright, esperar, entrar, relatar, hojeNoServidor } = require('./comum');
+const { BASE, chromiumExec, playwright, esperar, entrar, vigiar, relatar, hojeNoServidor } = require('./comum');
 
 /**
  * Clica com o elemento no MEIO da tela. A rolagem automática do Playwright o deixa no
@@ -11162,8 +11162,12 @@ async function provasCelulaMetas(page, largura) {
 
   // Apagar a célula limpa o ano, e não grava zero: "sem meta" e "meta zero" são
   // respostas diferentes.
+  // Meta preenchida só muda com justificativa (cliente, 2026-12-27): quem digita aqui é administrador, e vale na hora.
   await digitar(sel('META', anoB), '');
-  await esperar(page, `!document.querySelector('${sel('META', anoB)}').classList.contains('celula-gravando')`);
+  await esperar(page, "document.getElementById('modal-form').classList.contains('show')");
+  await page.fill('#campo-justificativa', 'Prova da célula');
+  await page.click('#modal-salvar');
+  await esperar(page, `document.querySelector('${sel('META', anoB)}')?.dataset.bruto === ''`, 15000);
   const limpo = await page.evaluate(async (d) => {
     const r = await App.api('/api/indicadores?planejamento_id=1');
     const i = r.indicadores.find((x) => x.id == d.id);
@@ -11478,7 +11482,7 @@ async function provasAcumuladoAteOMes(page, largura) {
     // Outra gravação no plano (como a de um colega) garante a mudança que o relógio enxerga.
     await page.evaluate(async (x) => {
       document.activeElement?.blur();
-      await App.api(`/api/indicadores/${x.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 12, valores: { [x.ano]: 101 } });
+      await App.api(`/api/indicadores/${x.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 12, valores: { [x.ano]: 101 }, justificativa: 'prova' });
     }, ids);
     const recarregou = await esperar(page, 'window.__recargas > 0', 15000);
     await new Promise((r) => setTimeout(r, 1500));
@@ -11512,7 +11516,7 @@ async function provasAcumuladoAteOMes(page, largura) {
       !cJan.existe && cMar.existe && !cMar.obrigatoria && cMar.fechar && !cMar.pendente, JSON.stringify([cJan, cMar]));
     if (cMar.fechar) await page.click(`${faixa} [data-conf-fechar]`);
     await page.evaluate(async (x) => {
-      await App.api(`/api/indicadores/${x.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 12, valores: { [x.ano]: 100 } });
+      await App.api(`/api/indicadores/${x.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 12, valores: { [x.ano]: 100 }, justificativa: 'prova' });
       await SecaoMetas.carregar();
       SecaoMetas.carregar = SecaoMetas.__carregar; delete SecaoMetas.__carregar;
     }, ids);
@@ -11678,6 +11682,137 @@ async function provasRevisarSemAnoAtual(page, largura) {
 }
 
 /**
+ * Revisão de meta com aprovação (tema 14c — cliente, 2026-12-27; prévia aprovada). Duas pessoas de verdade: um editor da
+ * Controladoria, numa sessão própria, pede; o administrador (a `page` da bateria) decide. O que mais pesa: digitar por cima
+ * de uma meta preenchida não a muda — a célula volta ao valor vigente e o pedido aparece no quadro amarelo.
+ * As regras do servidor têm prova própria em `testes/revisao_meta.php`.
+ */
+async function provasRevisaoMeta(page, largura) {
+  const l = `[${largura}] Revisão de meta:`;
+  const ctx = await page.evaluate(async (tag) => {
+    const d = await App.api('/api/indicadores?planejamento_id=1');
+    const i = await App.api('/api/indicadores', { planejamento_id: 1, nome: `Indicador aprovação QA ${tag}`, unidade: '%', agregacao: 'MEDIA' });
+    const [exec, ano] = [Number(d.ano_execucao), Number(d.ano_execucao) + 1];
+    await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: 1, tipo: 'META', valores: { [ano]: 19, [ano + 1]: 20 } });
+    await App.api(`/api/indicadores/${i.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 1, valores: { [exec]: 18 } });
+    const email = `prova.aprovacao.${Date.now()}@teste.local`;
+    const u = await App.api('/api/usuarios', { nome: 'Editor de prova', email, perfil: 'CONTROLADORIA', senha: 'prova12345', negocios: [] });
+    App.mostrarSecao('metas');
+    return { id: i.id, exec, ano, email, usuario: u.id };
+  }, largura);
+  const aba = await page.context().browser().newContext({ viewport: page.viewportSize(), reducedMotion: 'reduce' });
+  const ed = await aba.newPage();
+  vigiar(ed, `${largura} editor`, erros);
+  const sel = (ano, mes = 0) => `[data-celula-ind="${ctx.id}"][data-tipo="META"][data-ano="${ano}"][data-mes="${mes}"] input`;
+  const digitar = async (campo, texto) => {
+    await ed.click(campo);
+    await ed.keyboard.press('ControlOrMeta+A');
+    await ed.keyboard.type(texto);
+    await ed.keyboard.press('Tab');
+    await esperar(ed, "document.getElementById('modal-form').classList.contains('show')");
+  };
+  const fechou = (pg) => esperar(pg, "!document.getElementById('modal-form').classList.contains('show')", 15000);
+  const vigente = () => page.evaluate(async (c) => {
+    const i = (await App.api('/api/indicadores?planejamento_id=1')).indicadores.find((x) => x.id == c.id);
+    return [c.ano, c.ano + 1].map((a) => i.metas.find((m) => m.ano === a)?.valor ?? null).join('|');
+  }, ctx);
+  const quadro = (pg) => pg.evaluate(() => {
+    const q = document.querySelector('[data-quadro-revisoes]');
+    return { texto: q?.textContent.replace(/\s+/g, ' ').trim() || '', aprovar: !!q?.querySelector('[data-rev-aprovar]'),
+      cancelar: !!q?.querySelector('[data-rev-cancelar]'), cabe: !q || q.scrollWidth <= q.clientWidth + 1 };
+  });
+  try {
+    await ed.goto(`${BASE}/login`);
+    await ed.fill('#email', ctx.email);
+    await ed.fill('#senha', 'prova12345');
+    await ed.click('#form-login button[type=submit]');
+    await esperar(ed, "typeof App !== 'undefined' && !!document.querySelector('#nav-secoes')", 20000);
+    await ed.evaluate(() => { App.contexto.cicloId = 1; App.contexto.negocioId = null; App.contexto.corporativo = true; App.mostrarSecao('metas'); });
+    const pintou = await esperar(ed, `!!document.querySelector('${sel(ctx.ano)}')`, 20000);
+    t(`${l} o editor vê a tabela de Metas`, pintou);
+    if (!pintou) return;
+
+    await digitar(sel(ctx.ano), '18');
+    const jan = await ed.evaluate((s) => ({ celula: document.querySelector(s).value, botao: document.getElementById('modal-salvar').textContent.trim(),
+      texto: document.getElementById('modal-campos').textContent.replace(/\s+/g, ' ') }), sel(ctx.ano));
+    t(`${l} digitar por cima de uma meta preenchida pede o motivo, e a célula volta ao vigente`,
+      jan.celula === '19' && jan.botao === 'Enviar para aprovação' && /19 → 18/.test(jan.texto) && /continua valendo até um administrador/.test(jan.texto), JSON.stringify(jan));
+    await ed.click('#modal-salvar');
+    await esperar(ed, "!document.getElementById('modal-erro').classList.contains('d-none')");
+    t(`${l} sem o motivo, não envia`, /por que a meta muda/.test(await ed.textContent('#modal-erro')) && await vigente() === '19|20');
+    await ed.fill('#campo-justificativa', 'Mudança no mix de produtos');
+    await ed.click('#modal-salvar');
+    await fechou(ed);
+    await esperar(ed, "!!document.querySelector('[data-rev-cancelar]')", 15000);
+    const doEditor = { ...(await quadro(ed)), marca: await ed.evaluate((s) => document.querySelector(s).closest('td').querySelector('.meta-pendente')?.textContent.trim(), sel(ctx.ano)) };
+    t(`${l} com o motivo, o pedido aparece no quadro e na célula, e a meta não muda`,
+      /1 revisão de meta aguardando a aprovação de um administrador/.test(doEditor.texto) && !doEditor.aprovar && doEditor.cancelar
+        && doEditor.marca === '→ 18' && doEditor.cabe && await vigente() === '19|20', JSON.stringify(doEditor));
+
+    await page.evaluate(() => SecaoMetas.carregar());
+    await esperar(page, "!!document.querySelector('[data-rev-aprovar]')", 15000);
+    const doAdmin = await quadro(page);
+    t(`${l} o administrador vê o pedido com vigente, proposta, motivo e quem pediu`,
+      /aguardando a sua aprovação/.test(doAdmin.texto) && new RegExp(`${ctx.ano}: 19 → 18`).test(doAdmin.texto)
+        && /Mudança no mix/.test(doAdmin.texto) && /Editor de prova/.test(doAdmin.texto) && doAdmin.cabe, JSON.stringify(doAdmin));
+    await page.click('[data-rev-aprovar]');
+    await esperar(page, `!document.querySelector('[data-quadro-revisoes]') && document.querySelector('${sel(ctx.ano)}')?.value === '18'`, 15000);
+    t(`${l} aprovar faz a meta nova valer e tira o quadro`, await vigente() === '18|20' && (await quadro(page)).texto === '');
+
+    // Pelo ⟳ Revisar: vigente × proposta, e o que ficou em branco não muda.
+    await ed.evaluate(() => SecaoMetas.carregar());
+    await esperar(ed, `document.querySelector('${sel(ctx.ano)}')?.value === '18' && !document.querySelector('[data-quadro-revisoes]')`, 15000);
+    await ed.click(`[data-revisar="${ctx.id}"]`);
+    await esperar(ed, "document.getElementById('modal-form').classList.contains('show')");
+    const form = await ed.evaluate((c) => {
+      const linha = document.getElementById(`campo-ano_${c.ano + 1}`);
+      return { linha: linha.closest('tr').textContent.replace(/\s+/g, ' ').trim(), dica: linha.placeholder,
+        historico: document.getElementById('campo-historico')?.textContent.replace(/\s+/g, ' ').trim() || '' };
+    }, ctx);
+    t(`${l} o ⟳ Revisar traz a meta vigente, "sem mudança" e o histórico`,
+      form.linha === `${ctx.ano + 1} 20` && form.dica === 'sem mudança' && /Aprovada.*19 → 18.*Mudança no mix/.test(form.historico), JSON.stringify(form));
+    await ed.fill(`#campo-ano_${ctx.ano + 1}`, '15,5');
+    await ed.fill('#campo-justificativa', 'Tentativa');
+    await ed.click('#modal-salvar');
+    await fechou(ed);
+    await page.evaluate(() => SecaoMetas.carregar());
+    await esperar(page, "!!document.querySelector('[data-rev-recusar]')", 15000);
+    const segundo = await quadro(page);
+    await page.click('[data-rev-recusar]');
+    await esperar(page, "document.getElementById('modal-form').classList.contains('show')");
+    await page.fill('#campo-motivo', 'Sem base para reduzir');
+    await page.click('#modal-salvar');
+    await fechou(page);
+    await esperar(page, "!document.querySelector('[data-quadro-revisoes]')", 15000);
+    await ed.evaluate(() => SecaoMetas.carregar());
+    await esperar(ed, "!!document.querySelector('[data-rev-recusada]')", 15000);
+    const recusa = await ed.evaluate(() => document.querySelector('[data-rev-recusada]').textContent.replace(/\s+/g, ' '));
+    t(`${l} só o ano preenchido no formulário vai no pedido; recusado, a meta fica e quem pediu lê o motivo`,
+      new RegExp(`${ctx.ano + 1}: 20 → 15,5`).test(segundo.texto) && !new RegExp(`${ctx.ano}: 18`).test(segundo.texto)
+        && await vigente() === '18|20' && /Sem base para reduzir/.test(recusa), JSON.stringify([segundo.texto, recusa]));
+
+    // O mês do ano em execução segue a mesma regra; o mês vazio, não.
+    await digitar(sel(ctx.exec, 1), '17');
+    const mes = await ed.evaluate(() => document.getElementById('modal-titulo').textContent);
+    await ed.click('#modal-form [data-bs-dismiss="modal"]');
+    await fechou(ed);
+    await ed.click(sel(ctx.exec, 2));
+    await ed.keyboard.type('21');
+    await ed.keyboard.press('Tab');
+    const livre = await esperar(ed, `document.querySelector('${sel(ctx.exec, 2)}')?.dataset.bruto === '21'`, 15000);
+    t(`${l} mês preenchido também pede o motivo; mês vazio se preenche direto`,
+      new RegExp(`jan/${ctx.exec}`).test(mes) && livre && !(await ed.evaluate(() => document.getElementById('modal-form').classList.contains('show'))), mes);
+  } finally {
+    await aba.close();
+    await page.evaluate(async (c) => {
+      await App.api(`/api/indicadores/${c.id}/excluir`, { planejamento_id: 1 }).catch(() => {});
+      await App.api(`/api/usuarios/${c.usuario}/excluir`, {}).catch(() => {});
+      App.mostrarSecao('painel');
+    }, ctx);
+  }
+}
+
+/**
  * A agregação à vista na linha, e o aviso de quem soma o que não se soma.
  *
  * Os indicadores cadastrados antes de a coluna existir nasceram todos com SOMA,
@@ -11812,7 +11947,7 @@ async function provasMesAMes(page, largura) {
   const fantasma = await page.evaluate((s) => document.querySelector(s)?.textContent.trim(), sel('REAL', 0));
   t(`${l} realizado anual antigo não aparece no total do ano sem mês lançado`, fantasma === '—', String(fantasma));
   await page.evaluate(async (d) => {
-    await App.api(`/api/indicadores/${d.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 1, valores: { [d.exec]: null } });
+    await App.api(`/api/indicadores/${d.id}/valores`, { planejamento_id: 1, tipo: 'META', mes: 1, valores: { [d.exec]: null }, justificativa: 'prova' });
     await SecaoMetas.carregar();
   }, { id: ind, exec });
   await esperar(page, `!!document.querySelector('${sel('REAL', 1)} input')`, 15000);
@@ -11958,7 +12093,7 @@ async function provasMesAMes(page, largura) {
       agregacao: 'SOMA', sentido: 'MAIOR_MELHOR',
     });
     const lanca = (tipo, mes, valor) => App.api(`/api/indicadores/${r.id}/valores`,
-      { planejamento_id: 1, tipo, mes, valores: { [ano]: valor } });
+      { planejamento_id: 1, tipo, mes, valores: { [ano]: valor }, justificativa: 'prova' });
     await lanca('META', 1, 100);
     await lanca('META', 2, 100);
     await lanca('REAL', 1, 80);
@@ -12050,7 +12185,7 @@ async function provasMesAMes(page, largura) {
       agregacao: 'SOMA', sentido: 'MAIOR_MELHOR',
     });
     const lanca = (tipo, mes, valor) => App.api(`/api/indicadores/${id}/valores`,
-      { planejamento_id: 1, tipo, mes, valores: { [ano]: valor } });
+      { planejamento_id: 1, tipo, mes, valores: { [ano]: valor }, justificativa: 'prova' });
     await lanca('META', 1, -100);
     await lanca('REAL', 1, -50);
     await SecaoMetas.carregar();
@@ -14237,6 +14372,7 @@ async function provasApontamentoDesafio(page) {
   await provasMesAMes(page, 'desktop');
   await provasAvisoAgregacao(page, 'desktop');
   await provasRevisarSemAnoAtual(page, 'desktop');
+  await provasRevisaoMeta(page, 'desktop');
   await provasRolagemMetas(page, 'desktop');
   await noAnoDaCarga(page);
   await provasPainelSalaFixo(page, 'desktop');
@@ -14315,6 +14451,7 @@ async function provasApontamentoDesafio(page) {
   await provasMesAMes(pageM, 'celular');
   await provasAvisoAgregacao(pageM, 'celular');
   await provasRevisarSemAnoAtual(pageM, 'celular');
+  await provasRevisaoMeta(pageM, 'celular');
   await provasRolagemMetas(pageM, 'celular');
   await provasTratamentoDesvio(pageM, 'celular');
   await noAnoDaCarga(pageM);

@@ -237,6 +237,7 @@ use App\Controllers\ConfiancaController;
 use App\Controllers\DesvioController;
 use App\Controllers\ImpedimentoController;
 use App\Controllers\PublicoController;
+use App\Controllers\RevisaoMetaController;
 use App\Controllers\RodadaController;
 use App\Controllers\RelatorioController;
 use App\Controllers\UsuarioController;
@@ -552,6 +553,11 @@ try {
             (new DesvioController())->abrir((int)$m[1]); break;
         case (bool)preg_match('#^POST /api/desvios/(\d+)$#', $rota, $m):
             (new DesvioController())->salvar((int)$m[1]); break;
+        // Revisão de meta com aprovação (tema 14c — 2026-12-27). O pedido nasce em `/valores`; aqui se decide e se lê.
+        case (bool)preg_match('#^GET /api/indicadores/(\d+)/revisoes$#', $rota, $m):
+            (new RevisaoMetaController())->historico((int)$m[1]); break;
+        case (bool)preg_match('#^POST /api/revisoes-meta/(\d+)$#', $rota, $m):
+            (new RevisaoMetaController())->decidir((int)$m[1]); break;
         case $rota === 'GET /api/indicadores':      (new IndicadorController())->listar(); break;
         case $rota === 'POST /api/indicadores':     (new IndicadorController())->salvar(); break;
         // Literal antes da genérica `/api/indicadores/{id}`, como no cenário e

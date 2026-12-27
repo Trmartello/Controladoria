@@ -1,7 +1,7 @@
 # Proposta: BSC, ficha do indicador e tratamento do desvio
 
-Situação: **etapa 1 entregue em 2026-12-27; etapa 2 aprovada em 2026-12-27, em dois PRs: o tratamento do desvio entregue e a
-revisão de meta com aprovação em seguida**. Pedido do cliente em 2026-12-22 ("não
+Situação: **etapa 1 entregue em 2026-12-27; etapa 2 entregue em 2026-12-27, em dois PRs: o tratamento do desvio e a
+revisão de meta com aprovação**. Pedido do cliente em 2026-12-22 ("não
 implemente nada, apenas gere como tudo vai ficar"). Item 14 de `docs/BACKLOG-EVOLUCAO.md`, com o detalhe, as regras e as decisões pendentes.
 
 ## Prévias (números e responsáveis ilustrativos)
