@@ -13289,6 +13289,93 @@ async function provasAcompanhamento(page) {
       await page.click('.acp-barra-eixos [data-acp-filtro="plano"]');
     }
 
+    // BSC e ficha do indicador (cliente, 2026-12-27, prévia aprovada).
+    const bsc = await page.evaluate((m) => ({
+      faixas: [...document.querySelectorAll('[data-acp-perspectiva]')].map((x) => x.dataset.acpPerspectiva),
+      doEixo: document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"]`).closest('[data-acp-perspectiva]')?.dataset.acpPerspectiva,
+      esperada: SecaoAcompanhamento.dados.eixos.find((x) => String(x.id) === m.eixo).perspectiva,
+      cab: document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"]`).closest('[data-acp-perspectiva]')?.querySelector('.acp-persp-cab').textContent.replace(/\s+/g, ' '),
+      ficha: document.querySelector(`[data-acp-indicador="${m.i1}"] [data-acp-ficha]`).textContent,
+      raias: document.querySelectorAll('.acp-bloco[data-acp-raia]').length,
+      unicas: new Set([...document.querySelectorAll('.acp-bloco[data-acp-raia]')].map((x) => x.dataset.acpRaia)).size }), massa);
+    t(`${l} BSC: as quatro perspectivas na ordem, com o eixo dentro da dele e cada eixo uma vez só`,
+      bsc.faixas.join() === 'FINANCEIRA,CLIENTES,PROCESSOS,APRENDIZADO' && bsc.doEixo === bsc.esperada && bsc.raias === bsc.unicas
+        && / de \d+ na meta/.test(bsc.cab), JSON.stringify(bsc));
+    t(`${l} ficha: sem responsável no Corporativo, o cartão diz "Sem responsável"`, /Sem responsável/.test(bsc.ficha), bsc.ficha);
+
+    // A ficha pelo formulário de Metas; 90 de 100 com 10% está DENTRO (no limite) e com 5% está FORA.
+    const pontosDe = (id) => page.evaluate((i) => {
+      const x = document.querySelector(`[data-acp-indicador="${i}"]`);
+      return { pontos: [...x.querySelectorAll('[data-acp-ponto]')].map((p) => `${p.dataset.acpPonto}|${p.textContent.trim()}`),
+        ficha: x.querySelector('[data-acp-ficha]').textContent, dica: x.querySelector('[data-acp-ficha]').title,
+        ambar: x.querySelector('.acp-pct').classList.contains('acp-ambar'), cartao: document.querySelector('[data-acp-cartao="indicadores"]').textContent.replace(/\s+/g, ' ') };
+    }, id);
+    await page.evaluate(() => App.mostrarSecao('metas'));
+    await esperar(page, `!!document.querySelector('#secao-metas [data-editar="${massa.i1}"]')`, 20000);
+    await page.evaluate((id) => document.querySelector(`#secao-metas [data-editar="${id}"]`).click(), massa.i1);
+    await esperar(page, "!!document.querySelector('#modal-form.show .caixa-ficha #campo-tolerancia')", 15000);
+    await page.fill('#campo-tolerancia', '10');
+    await page.selectOption('#campo-tipo_medida', 'RESULTADO');
+    await page.fill('#campo-fonte', 'Fonte de prova');
+    await page.fill('#campo-formula', 'a ÷ b');
+    await page.click('#campo-responsavel-alvo');
+    await page.fill('.combo-painel:not(.d-none) .combo-pesquisa', 'Responsável de prova');
+    await page.keyboard.press('Enter');
+    await page.click('#modal-form .modal-footer .btn-verde, #modal-form .modal-footer button[type="submit"]');
+    await esperar(page, "!document.querySelector('#modal-form.show')", 15000);
+    await abrir();
+    const dentro = await pontosDe(massa.i1);
+    t(`${l} ficha: preenchida em Metas, 90 de 100 com 10% fica "Dentro da tolerância", em âmbar, com responsável, fonte e fórmula`,
+      dentro.pontos.includes('ambar|Dentro da tolerância (10%)') && dentro.ambar && /Responsável: Responsável de prova · fonte: Fonte de prova/.test(dentro.ficha)
+        && /resultado.*a ÷ b/.test(dentro.dica) && /1 dentro da tolerância/.test(dentro.cartao), JSON.stringify(dentro));
+    const naMeta = await page.evaluate((m) => document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"] [data-acp-meta-eixo]`).textContent.trim(), massa);
+    const tolerancia = (id, nome, sentido, tol) => page.evaluate(async (a) => {
+      await App.api(`/api/indicadores/${a.id}`, { planejamento_id: a.plan, nome: a.nome, unidade: 'un', sentido: a.sentido, metrica_ancora: 0,
+        horizonte_id: '', cascatas: [String(a.esc)], tolerancia: a.tol });
+    }, { id, nome, sentido, tol, plan: massa.plan, esc: massa.esc });
+    await tolerancia(massa.i1, 'KPI de prova (acompanhamento) abaixo', 'MAIOR_MELHOR', 5);
+    await abrir();
+    const foraTol = await pontosDe(massa.i1);
+    const naMeta2 = await page.evaluate((m) => document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"] [data-acp-meta-eixo]`).textContent.trim(), massa);
+    t(`${l} ficha: com 5% fica "Fora da tolerância", em vermelho; e dentro da tolerância não contou como meta atingida`,
+      foraTol.pontos.includes('vermelho|Fora da tolerância (5%)') && !foraTol.ambar && naMeta === naMeta2 && /^1\/2/.test(naMeta), JSON.stringify({ foraTol, naMeta, naMeta2 }));
+    const contas = await page.evaluate(() => {
+      const d = (sentido, tol, real, meta) => SecaoMetas.dentroDaTolerancia({ sentido, tolerancia: tol },
+        { real: { valor: real }, meta: { valor: meta }, janela: null, atingiu: sentido === 'MENOR_MELHOR' ? real <= meta : real >= meta });
+      return [d('MAIOR_MELHOR', 5, 17.1, 18), d('MAIOR_MELHOR', 5, 17.09, 18), d('MENOR_MELHOR', 5, 52.5, 50), d('MENOR_MELHOR', 5, 52.6, 50),
+        d('MAIOR_MELHOR', 10, -110, -100), d('MAIOR_MELHOR', 10, -111, -100), d('MAIOR_MELHOR', null, 90, 100), d('MAIOR_MELHOR', 5, 100, 100)];
+    });
+    t(`${l} ficha: a folga é % da meta nos dois sentidos, vale em meta negativa, e sem tolerância ou na meta não se aplica`,
+      JSON.stringify(contas) === '[true,false,true,false,true,false,null,null]', JSON.stringify(contas));
+    await tolerancia(massa.i1, 'KPI de prova (acompanhamento) abaixo', 'MAIOR_MELHOR', '');
+
+    // A ligação se troca em Cadastros › Eixos, na hora; sem perspectiva nenhuma, a tela volta à de antes.
+    await page.evaluate(() => App.mostrarSecao('cadastros'));
+    await esperar(page, "!!document.querySelector('#secao-cadastros [data-aba=\"eixos\"]') || [...document.querySelectorAll('#secao-cadastros button, #secao-cadastros a')].some((b) => b.textContent.trim() === 'Eixos')", 15000);
+    await page.evaluate(() => [...document.querySelectorAll('#secao-cadastros button, #secao-cadastros a')].find((b) => b.textContent.trim() === 'Eixos').click());
+    await esperar(page, `!!document.querySelector('[data-perspectiva="${massa.eixo}"]')`, 15000);
+    const outra = bsc.esperada === 'APRENDIZADO' ? 'FINANCEIRA' : 'APRENDIZADO';
+    await page.selectOption(`[data-perspectiva="${massa.eixo}"]`, outra);
+    await esperar(page, `document.querySelector('[data-perspectiva="${massa.eixo}"]').classList.contains('is-valid')`, 10000);
+    await abrir();
+    const mudou = await page.evaluate((m) => document.querySelector(`.acp-bloco[data-acp-raia="${m.eixo}"]`).closest('[data-acp-perspectiva]').dataset.acpPerspectiva, massa);
+    const semBsc = await page.evaluate(() => {
+      const guarda = SecaoAcompanhamento.dados.eixos.map((x) => x.perspectiva);
+      SecaoAcompanhamento.dados.eixos.forEach((x) => { x.perspectiva = null; });
+      SecaoAcompanhamento.pintar();
+      const r = { faixas: document.querySelectorAll('[data-acp-perspectiva]').length, blocos: document.querySelectorAll('.acp-bloco[data-acp-raia]').length };
+      SecaoAcompanhamento.dados.eixos.forEach((x, k) => { x.perspectiva = guarda[k]; });
+      SecaoAcompanhamento.pintar();
+      return r;
+    });
+    await page.evaluate(async (a) => {
+      const e = (await App.api('/api/eixos')).find((x) => String(x.id) === a.eixo);
+      await App.api(`/api/eixos/${a.eixo}`, { nome: e.nome, ativo: e.ativo == 1, perspectiva: a.volta });
+    }, { eixo: massa.eixo, volta: bsc.esperada });
+    t(`${l} BSC: trocar a perspectiva em Cadastros › Eixos grava na hora e muda o eixo de faixa; sem nenhuma, a tela é a de antes`,
+      mudou === outra && semBsc.faixas === 0 && semBsc.blocos > 0, JSON.stringify({ mudou, outra, semBsc }));
+    await abrir();
+
     // Renúncia dentro da escolha e subtítulos com a contagem (cliente, 2026-12-22, prévia aprovada).
     const ren = await page.evaluate(async (m) => {
       const a = await App.api(`/api/acompanhamento?planejamento_id=${SecaoAcompanhamento.plan.id}`);

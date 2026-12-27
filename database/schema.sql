@@ -73,7 +73,9 @@ CREATE TABLE IF NOT EXISTS eixo (
   id     INT AUTO_INCREMENT PRIMARY KEY,
   nome   VARCHAR(60) NOT NULL,
   ordem  TINYINT NOT NULL DEFAULT 0,
-  ativo  TINYINT(1) NOT NULL DEFAULT 1
+  ativo  TINYINT(1) NOT NULL DEFAULT 1,
+  -- Perspectiva do BSC (cliente, 2026-12-27): agrupa os eixos no Acompanhamento do plano. Vazia = sem perspectiva.
+  perspectiva ENUM('FINANCEIRA','CLIENTES','PROCESSOS','APRENDIZADO') NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ÁREAS INTERNAS do Corporativo (cliente, 2026-12-05): cada área administrativa (Controladoria,
@@ -265,6 +267,13 @@ CREATE TABLE IF NOT EXISTS indicador (
   -- leitura usa: nenhuma meta nem realizado muda com ele.
   valor_inicial    DECIMAL(18,3) NULL,
   valor_inicial_ref VARCHAR(60) NULL,
+  -- FICHA DO INDICADOR (cliente, 2026-12-27), toda opcional. `tolerancia` é % da meta: dentro dela o indicador é
+  -- avisado como perto da meta, e NÃO conta como meta atingida. Nenhuma meta nem realizado muda com a ficha.
+  responsavel      VARCHAR(120) NULL,
+  tolerancia       DECIMAL(5,2) NULL,
+  tipo_medida      ENUM('RESULTADO','ESFORCO') NULL,
+  fonte            VARCHAR(120) NULL,
+  formula          VARCHAR(500) NULL,
   CONSTRAINT fk_ind_plan FOREIGN KEY (planejamento_id) REFERENCES planejamento(id) ON DELETE CASCADE,
   CONSTRAINT fk_ind_horiz FOREIGN KEY (horizonte_id) REFERENCES horizonte(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

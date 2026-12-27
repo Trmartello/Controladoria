@@ -46,7 +46,7 @@ class Acompanhamento
         $horizonte = self::escolherHorizonte($horizontes, $horizonteId, $anoExecucao);
 
         $drivers = Database::todos('SELECT id, nome FROM driver WHERE ativo = 1 ORDER BY ordem, nome');
-        $eixos = Database::todos('SELECT id, nome FROM eixo WHERE ativo = 1 ORDER BY ordem, nome');
+        $eixos = Database::todos('SELECT id, nome, perspectiva FROM eixo WHERE ativo = 1 ORDER BY ordem, nome');
 
         $escolhas = $horizonte ? Database::todos(
             'SELECT id, driver_id, eixo_id, escolha, renuncia FROM cascata_escolha
@@ -73,6 +73,10 @@ class Acompanhamento
             'eixos'          => $eixos,
             'escolhas'       => $escolhas,
             'indicadores'    => self::indicadores($planId),
+            // Quem responde pelo indicador sem responsável na ficha: o gestor do negócio, a regra das ações
+            // (`Avisos::gestoresPorNegocio`). Vazio no Corporativo e nas áreas, que não têm gestor.
+            'gestores'       => $plan['negocio_id'] === null ? []
+                : array_values(Avisos::gestoresPorNegocio()[(int)$plan['negocio_id']] ?? []),
             // Fase 2, item 2: o que cada projeto pretende mover (ligados) e as sugestões ainda em aberto.
             'vinculos'       => ProjetoIndicador::ligados($planId),
             'sugestoes'      => ProjetoIndicador::sugestoes($planId),
@@ -110,7 +114,8 @@ class Acompanhamento
     private static function indicadores(int $planId): array
     {
         $lista = Database::todos(
-            'SELECT id, nome, unidade, sentido, agregacao, metrica_ancora, valor_inicial, valor_inicial_ref
+            'SELECT id, nome, unidade, sentido, agregacao, metrica_ancora, valor_inicial, valor_inicial_ref,
+                    responsavel, tolerancia, tipo_medida, fonte, formula
                FROM indicador WHERE planejamento_id = ?
               ORDER BY ordem, metrica_ancora DESC, nome',
             [$planId]
@@ -133,6 +138,7 @@ class Acompanhamento
             $i['confianca'] = $confiancas[$i['id']] ?? null;
             $i['metrica_ancora'] = (int)$i['metrica_ancora'];
             $i['valor_inicial'] = $i['valor_inicial'] === null ? null : (float)$i['valor_inicial'];
+            $i['tolerancia'] = $i['tolerancia'] === null ? null : (float)$i['tolerancia'];
             $i['cascatas'] = $vinculos[$i['id']] ?? [];
         }
         unset($i);

@@ -9,6 +9,9 @@ use App\Core\Json;
 /** Cadastro das linhas bases (drivers) e das aberturas (eixos). */
 class DriverEixoController
 {
+    /** As quatro perspectivas do BSC, na ordem em que o Acompanhamento as mostra (cliente, 2026-12-27). */
+    public const PERSPECTIVAS = ['FINANCEIRA', 'CLIENTES', 'PROCESSOS', 'APRENDIZADO'];
+
     private function tabela(string $tipo): string
     {
         return $tipo === 'drivers' ? 'driver' : 'eixo';
@@ -30,6 +33,12 @@ class DriverEixoController
             Json::erro('Informe o nome.');
         }
         $tabela = $this->tabela($tipo);
+        // Perspectiva do BSC: só do eixo, e só quando veio no corpo — quem salva o nome não apaga a perspectiva.
+        $comPerspectiva = $tabela === 'eixo' && array_key_exists('perspectiva', $d);
+        $perspectiva = ($d['perspectiva'] ?? '') === '' ? null : $d['perspectiva'];
+        if ($comPerspectiva && $perspectiva !== null && !in_array($perspectiva, self::PERSPECTIVAS, true)) {
+            Json::erro('Perspectiva inválida.');
+        }
         // A ordem é gerida pelo arrastar-e-soltar da lista: item novo entra no
         // fim; na edição a posição atual é preservada
         if ($id) {
@@ -46,6 +55,9 @@ class DriverEixoController
                 "INSERT INTO {$tabela} (nome, ordem, ativo) VALUES (?, ?, ?)",
                 [$nome, $ordem, $ativo]
             );
+        }
+        if ($comPerspectiva) {
+            Database::executar('UPDATE eixo SET perspectiva = ? WHERE id = ?', [$perspectiva, $id]);
         }
         Json::ok(['id' => $id]);
     }

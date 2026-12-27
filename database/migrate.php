@@ -182,6 +182,21 @@ garantirColuna($pdo, 'indicador', 'valor_inicial',
 garantirColuna($pdo, 'indicador', 'valor_inicial_ref',
     'ALTER TABLE indicador ADD COLUMN valor_inicial_ref VARCHAR(60) NULL AFTER valor_inicial');
 
+// BSC nos eixos e ficha do indicador (cliente, 2026-12-27; prévia aprovada). Tudo opcional e só leitura para as contas:
+// sem ficha e sem perspectiva o sistema fica como era.
+garantirColuna($pdo, 'eixo', 'perspectiva',
+    "ALTER TABLE eixo ADD COLUMN perspectiva ENUM('FINANCEIRA','CLIENTES','PROCESSOS','APRENDIZADO') NULL AFTER ativo");
+garantirColuna($pdo, 'indicador', 'responsavel',
+    'ALTER TABLE indicador ADD COLUMN responsavel VARCHAR(120) NULL AFTER valor_inicial_ref');
+garantirColuna($pdo, 'indicador', 'tolerancia',
+    'ALTER TABLE indicador ADD COLUMN tolerancia DECIMAL(5,2) NULL AFTER responsavel');
+garantirColuna($pdo, 'indicador', 'tipo_medida',
+    "ALTER TABLE indicador ADD COLUMN tipo_medida ENUM('RESULTADO','ESFORCO') NULL AFTER tolerancia");
+garantirColuna($pdo, 'indicador', 'fonte',
+    'ALTER TABLE indicador ADD COLUMN fonte VARCHAR(120) NULL AFTER tipo_medida');
+garantirColuna($pdo, 'indicador', 'formula',
+    'ALTER TABLE indicador ADD COLUMN formula VARCHAR(500) NULL AFTER fonte');
+
 // Fator da SWOT encaminhado ao plano de ação (mesma regra da ideia da Coleta:
 // marcado e sem ação = aguardando alocação em Projetos). A FK do
 // desdobramento é ON DELETE SET NULL: apagada a ação, o fator volta sozinho
@@ -1883,6 +1898,20 @@ $pdo->exec('UPDATE coleta_item SET unido_por = NULL WHERE unido_por IS NOT NULL
 garantirFk($pdo, 'coleta_item', 'fk_ci_unido_por',
     'ALTER TABLE coleta_item ADD CONSTRAINT fk_ci_unido_por
      FOREIGN KEY (unido_por) REFERENCES usuario(id)');
+
+// A PERSPECTIVA de cada eixo (cliente, 2026-12-27: ligação aprovada). Uma vez só, e só onde está vazia: depois, quem manda
+// é Cadastros › Eixos — perspectiva tirada à mão não volta no deploy seguinte.
+if (tabelaExiste($pdo, 'carga_conteudo') && !App\Services\CargaConteudo::jaAplicada($pdo, 'eixo_perspectiva_bsc')) {
+    $st = $pdo->prepare('UPDATE eixo SET perspectiva = ? WHERE nome = ? AND perspectiva IS NULL');
+    $n = 0;
+    foreach (['Financeiro' => 'FINANCEIRA', 'Mercado' => 'CLIENTES', 'Portfólio' => 'CLIENTES', 'Marca' => 'CLIENTES',
+        'Eficiência' => 'PROCESSOS', 'Pessoas' => 'APRENDIZADO'] as $nome => $persp) {
+        $st->execute([$persp, $nome]);
+        $n += $st->rowCount();
+    }
+    App\Services\CargaConteudo::marcar($pdo, 'eixo_perspectiva_bsc', "Perspectiva do BSC em {$n} eixo(s)");
+    echo "migrate: eixo_perspectiva_bsc — {$n} eixo(s).\n";
+}
 
 // ÁREAS INTERNAS do Corporativo (2026-12-05): cada área administrativa tem o seu plano de trabalho, ao lado
 // do plano da Direção (o corporativo de sempre). Aditivo: o escopo `AREA` é novo, e nada que filtra

@@ -29,6 +29,10 @@ const SecaoAcompanhamento = {
     ATRASADO: ['acp-vermelho', 'Atrasado'], CONCLUIDO: ['acp-verde', 'Concluído'],
   },
 
+  /** As perspectivas do BSC, na ordem da tela (cliente, 2026-12-27; prévia aprovada). A ligação mora no eixo. */
+  PERSPECTIVAS: [['FINANCEIRA', 'Financeira'], ['CLIENTES', 'Cooperados e clientes'],
+    ['PROCESSOS', 'Processos internos'], ['APRENDIZADO', 'Aprendizado e crescimento']],
+
   esc(s) { return Modal.esc(s ?? ''); },
 
   async carregar() {
@@ -64,7 +68,8 @@ const SecaoAcompanhamento = {
   lerIndicador(ind) {
     const ano = Number(this.dados.ano_execucao);
     const regra = Object.assign(Object.create(SecaoMetas), { anoExecucao: ano });
-    const { real, meta, atingiu, janela } = regra.metaReal(ind, ano);
+    const lido = regra.metaReal(ind, ano);
+    const { real, meta, atingiu, janela } = lido;
     const vr = real?.valor ?? null;
     const vm = meta?.valor ?? null;
     const atingimento = regra.atingimentoDoAno(ind, meta, real);
@@ -79,7 +84,8 @@ const SecaoAcompanhamento = {
       const meses = Object.keys(real.meses).map(Number);
       if (meses.length && Math.max(...meses) < corte - 1) faltaMes = corte - 1;
     }
-    return { vr, vm, atingimento, situacao, faltaMes, ...this.progresso(ind, vr, vm, janela) };
+    // Ficha do indicador: true/false só para quem está fora da meta e tem tolerância; null = a regra de sempre.
+    return { vr, vm, atingimento, situacao, faltaMes, tolera: regra.dentroDaTolerancia(ind, lido), ...this.progresso(ind, vr, vm, janela) };
   },
 
   /**
@@ -176,7 +182,7 @@ const SecaoAcompanhamento = {
     const d = this.dados;
     const nomeDriver = Object.fromEntries(d.drivers.map((x) => [x.id, x.nome]));
     this.raias = [{ chave: 'S', nome: 'Síntese', eixoId: null },
-      ...d.eixos.map((x) => ({ chave: String(x.id), nome: x.nome, eixoId: x.id }))];
+      ...d.eixos.map((x) => ({ chave: String(x.id), nome: x.nome, eixoId: x.id, perspectiva: x.perspectiva || null }))];
     const indPorEscolha = {};
     for (const i of d.indicadores) {
       i.leitura = this.lerIndicador(i);
@@ -212,7 +218,8 @@ const SecaoAcompanhamento = {
   },
 
   contagemMeta(inds) {
-    return { na: inds.filter((i) => i.leitura.situacao === 'na_meta').length, total: inds.length };
+    return { na: inds.filter((i) => i.leitura.situacao === 'na_meta').length, total: inds.length,
+      tolera: inds.filter((i) => i.leitura.tolera === true).length };
   },
 
   mediaFrentes(frs) {
@@ -279,7 +286,11 @@ const SecaoAcompanhamento = {
     // Indicadores: o ponto vai para a linha deles.
     for (const i of this.indicadoresDe(escolhas)) {
       const l = i.leitura;
-      if (l.situacao === 'abaixo') naLinhaInd(i.id, { cor: 'vermelho', ir: 'metas', texto: 'Abaixo da meta' });
+      if (l.situacao === 'abaixo') {
+        const t = l.tolera === null ? '' : ` (${SecaoMetas.fmt(i.tolerancia, 2)}%)`;
+        naLinhaInd(i.id, { cor: l.tolera ? 'ambar' : 'vermelho', ir: 'metas',
+          texto: l.tolera === null ? 'Abaixo da meta' : `${l.tolera ? 'Dentro' : 'Fora'} da tolerância${t}` });
+      }
       else if (l.situacao === 'sem_real') naLinhaInd(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado em ${d.ano_execucao}` });
       else if (l.faltaMes) naLinhaInd(i.id, { cor: 'ambar', ir: 'metas', texto: `Sem realizado de ${this.MESES[l.faltaMes - 1]}/${d.ano_execucao}` });
       // Fase 2, item 3: a confiança declarada no ano em execução — em risco (vermelho) ou atenção (âmbar).
@@ -446,7 +457,7 @@ const SecaoAcompanhamento = {
     const d = this.dados;
     const escolhas = this.escolhasDoRecorte();
     const inds = this.indicadoresDe(escolhas);
-    const { na, total } = this.contagemMeta(inds);
+    const { na, total, tolera } = this.contagemMeta(inds);
     const semReal = inds.filter((i) => i.leitura.situacao === 'sem_real').length;
     const comInd = escolhas.filter((e) => e.inds.length).length;
     const comFr = escolhas.filter((e) => e.frs.length).length;
@@ -461,7 +472,7 @@ const SecaoAcompanhamento = {
     return `
       <div class="acp-cartao" data-acp-cartao="indicadores"><div class="r">Indicadores na meta</div>
         <div class="n">${total ? `${na} de ${total}` : '—'}</div>
-        <div class="p">${total ? `${semReal ? `${semReal} sem realizado · ` : ''}${this.esc(this.janela().curta)}` : 'nenhum indicador mede as escolhas deste recorte'}</div></div>
+        <div class="p">${total ? `${tolera ? `${tolera} dentro da tolerância · ` : ''}${semReal ? `${semReal} sem realizado · ` : ''}${this.esc(this.janela().curta)}` : 'nenhum indicador mede as escolhas deste recorte'}</div></div>
       <div class="acp-cartao" data-acp-cartao="cobertura"><div class="r">Cobertura das escolhas</div>
         <div class="n">${comInd} de ${escolhas.length}</div><div class="p">com indicador · ${comFr} de ${escolhas.length} com frente de trabalho</div></div>
       <div class="acp-cartao" data-acp-cartao="projetos"><div class="r">Projetos no plano</div>
@@ -498,33 +509,80 @@ const SecaoAcompanhamento = {
     const vazio = (lista) => !lista.some((e) => e.inds.length || e.frs.length);
     const mostrar = this.filtro.tipo === 'plano' ? listas.filter((l) => !vazio(l)) : listas;
     const semNada = this.filtro.tipo === 'plano' ? listas.filter(vazio) : [];
+    // Com perspectiva em algum eixo, o plano inteiro sai agrupado pelo BSC; sem nenhuma, a tela é a de antes.
+    const bsc = this.filtro.tipo === 'plano' && this.dados.eixos.some((x) => x.perspectiva);
     const caixa = semNada.length ? `<section class="acp-bloco acp-sem-nada" data-acp-sem-nada>
         <div class="acp-bloco-cab"><h3>${semNada.length === 1 ? 'Eixo' : 'Eixos'} sem indicador nem frente ligados</h3>
           <span class="text-muted small">${semNada.reduce((s, l) => s + l.length, 0)} escolhas</span></div>
         <div class="acp-vazias">${semNada.map((l) => `<button type="button" class="acp-link" data-acp-filtro="raia"
           data-acp-chave="${l[0].raia.chave}">${this.esc(l[0].raia.nome)} (${l.length})</button>`).join(' · ')}</div>
       </section>` : '';
-    return mostrar.map((lista) => {
-      const raia = lista[0].raia;
-      const cheias = lista.filter((e) => e.inds.length || e.frs.length);
-      const vazias = lista.filter((e) => !e.inds.length && !e.frs.length);
-      const c = this.contagemMeta(this.indicadoresDe(lista));
-      const fechado = this.recolhidos.has(raia.chave);
-      const cor = !c.total ? 'acp-cinza' : c.na === c.total ? 'acp-verde' : c.na ? 'acp-ambar' : 'acp-vermelho';
-      return `<section class="acp-bloco${fechado ? ' acp-fechado' : ''}" data-acp-raia="${raia.chave}">
-        <button type="button" class="acp-bloco-cab" data-acp-expandir="${raia.chave}" aria-expanded="${!fechado}">
-          <span class="acp-cab-esq"><span class="acp-chev" aria-hidden="true">${fechado ? '▸' : '▾'}</span><h3>${this.esc(raia.nome)}</h3>
-            <span class="acp-meta-eixo ${cor}" data-acp-meta-eixo title="Indicadores na meta / indicadores (${this.esc(this.janela().curta)})">
-              ${c.total ? `${c.na}/${c.total}` : '—'} <small>indicadores na meta</small></span></span>
-          <span class="text-muted small">${cheias.length} de ${lista.length} ${lista.length === 1 ? 'escolha' : 'escolhas'} com indicador ou frente</span></button>
-        <div class="acp-bloco-corpo">
-        ${cheias.map((e) => this.escolha(e)).join('')}
-        ${vazias.length ? `<div class="acp-vazias"><strong>${vazias.length === 1 ? 'Sem indicador e sem frente' : `${vazias.length} escolhas sem indicador e sem frente`}:</strong>
-          ${vazias.map((e) => `<button type="button" class="acp-link" data-acp-filtro="escolha" data-acp-id="${e.id}"
-            title="${this.esc(e.escolha)}">${this.esc(e.driver)}</button>`).join(' · ')}</div>` : ''}
-        </div>
+    if (bsc) return this.porPerspectiva(listas, vazio, (lista) => this.blocoEixo(lista));
+    return mostrar.map((lista) => this.blocoEixo(lista)).join('') + caixa;
+  },
+
+  /**
+   * O BSC (cliente, 2026-12-27): uma faixa por perspectiva, com os eixos dela dentro. A SÍNTESE não é de eixo nenhum e
+   * vem antes, fora das faixas. Perspectiva vazia aparece assim mesmo: a lacuna é a informação. Eixo que ninguém ligou
+   * vai para "Sem perspectiva", no fim.
+   */
+  porPerspectiva(listas, vazio, bloco) {
+    const link = (l) => `<button type="button" class="acp-link" data-acp-filtro="raia" data-acp-chave="${l[0].raia.chave}">${
+      l[0].raia.eixoId ? `${this.esc(l[0].raia.nome)} (${l.length} ${l.length === 1 ? 'escolha' : 'escolhas'})` : `${l.length} ${l.length === 1 ? 'escolha' : 'escolhas'}`}</button>`;
+    const sintese = listas.filter((l) => !l[0].raia.eixoId).map((l) => (vazio(l)
+      ? `<div class="acp-persp-vazia" data-acp-sem-nada><b>Síntese do plano</b> (vale para todas as perspectivas) · sem indicador nem frente ligados: ${link(l)}</div>`
+      : bloco(l))).join('');
+    const faixa = (chave, nome) => {
+      const dela = listas.filter((l) => l[0].raia.eixoId && (l[0].raia.perspectiva || '') === chave);
+      if (!chave && !dela.length) return '';
+      const c = this.contagemMeta(this.indicadoresDe(dela.flat()));
+      const vazios = dela.filter(vazio);
+      const temEixo = this.dados.eixos.some((x) => (x.perspectiva || '') === chave);
+      return `<section class="acp-persp" data-acp-perspectiva="${chave || 'SEM'}">
+        <div class="acp-persp-cab"><h2>${nome}</h2><span>${c.total
+          ? `<b>${c.na} de ${c.total}</b> na meta${c.tolera ? ` · ${c.tolera} dentro da tolerância` : ''}` : 'sem indicador'}</span></div>
+        ${dela.filter((l) => !vazio(l)).map(bloco).join('')}
+        ${vazios.length ? `<div class="acp-persp-vazia" data-acp-sem-nada>Sem indicador nem frente ligados: ${vazios.map(link).join(' · ')}</div>` : ''}
+        ${dela.length ? '' : `<div class="acp-persp-vazia">${temEixo ? 'Nenhuma escolha da cascata preenchida neste horizonte.'
+          : 'Nenhum eixo nesta perspectiva: a ligação se faz em Cadastros › Eixos.'}</div>`}
       </section>`;
-    }).join('') + caixa;
+    };
+    return sintese + this.PERSPECTIVAS.map(([k, n]) => faixa(k, n)).join('') + faixa('', 'Sem perspectiva');
+  },
+
+  /** O bloco de um eixo: título que recolhe, as escolhas com conteúdo e a lista das vazias. */
+  blocoEixo(lista) {
+    const raia = lista[0].raia;
+    const cheias = lista.filter((e) => e.inds.length || e.frs.length);
+    const vazias = lista.filter((e) => !e.inds.length && !e.frs.length);
+    const c = this.contagemMeta(this.indicadoresDe(lista));
+    const fechado = this.recolhidos.has(raia.chave);
+    const cor = !c.total ? 'acp-cinza' : c.na === c.total ? 'acp-verde' : c.na ? 'acp-ambar' : 'acp-vermelho';
+    return `<section class="acp-bloco${fechado ? ' acp-fechado' : ''}" data-acp-raia="${raia.chave}">
+      <button type="button" class="acp-bloco-cab" data-acp-expandir="${raia.chave}" aria-expanded="${!fechado}">
+        <span class="acp-cab-esq"><span class="acp-chev" aria-hidden="true">${fechado ? '▸' : '▾'}</span><h3>${this.esc(raia.nome)}</h3>
+          <span class="acp-meta-eixo ${cor}" data-acp-meta-eixo title="Indicadores na meta / indicadores (${this.esc(this.janela().curta)})">
+            ${c.total ? `${c.na}/${c.total}` : '—'} <small>indicadores na meta</small></span></span>
+        <span class="text-muted small">${cheias.length} de ${lista.length} ${lista.length === 1 ? 'escolha' : 'escolhas'} com indicador ou frente</span></button>
+      <div class="acp-bloco-corpo">
+      ${cheias.map((e) => this.escolha(e)).join('')}
+      ${vazias.length ? `<div class="acp-vazias"><strong>${vazias.length === 1 ? 'Sem indicador e sem frente' : `${vazias.length} escolhas sem indicador e sem frente`}:</strong>
+        ${vazias.map((e) => `<button type="button" class="acp-link" data-acp-filtro="escolha" data-acp-id="${e.id}"
+          title="${this.esc(e.escolha)}">${this.esc(e.driver)}</button>`).join(' · ')}</div>` : ''}
+      </div>
+    </section>`;
+  },
+
+  /** A linha da ficha no cartão do indicador: quem responde e de onde vem o número (tipo e fórmula na dica). */
+  linhaFicha(i) {
+    const gestores = this.dados.gestores || [];
+    const quem = i.responsavel ? `Responsável: <b>${this.esc(i.responsavel)}</b>`
+      : gestores.length ? `Responsável: <b>${this.esc(gestores.join(', '))}</b> (${gestores.length === 1 ? 'gestor' : 'gestores'} do negócio)`
+        : '<i>Sem responsável</i>';
+    const dica = [i.tipo_medida && `Indicador de ${i.tipo_medida === 'ESFORCO' ? 'esforço' : 'resultado'}.`,
+      i.formula && `Fórmula: ${i.formula}`].filter(Boolean).join(' ');
+    return `<div class="mt acp-ficha" data-acp-ficha${dica ? ` title="${this.esc(dica)}"` : ''}>${quem}${
+      i.fonte ? ` · fonte: ${this.esc(i.fonte)}` : ''}</div>`;
   },
 
   escolha(e) {
@@ -537,12 +595,13 @@ const SecaoAcompanhamento = {
       sem_real: ['acp-cinza', 'Sem realizado'], sem_meta: ['acp-cinza', 'Sem meta'] };
     const inds = e.inds.length ? e.inds.map((i) => {
       const l = i.leitura;
-      const [cl, rot] = SIT[l.situacao];
+      const [cl, rot] = l.tolera ? ['acp-ambar', 'Dentro da tolerância'] : SIT[l.situacao];
       // Cartão em três colunas (cliente, 2026-12-23: "no computador divida em três colunas para melhor separar os
       // tópicos"): 1 quem é o indicador e os projetos que o movem | 2 os números e o progresso | 3 a pauta.
       return `<div class="acp-linha acp-ind" data-acp-indicador="${i.id}">
         <div class="acp-col acp-ident"><div class="nm">${this.esc(i.nome)}${i.metrica_ancora ? ' <span class="acp-ancora">âncora</span>' : ''}${this.seloConfianca(i)}</div>
           <div class="mt">${this.esc(i.unidade || '')}${i.sentido === 'MENOR_MELHOR' ? ' · menor é melhor' : ''} · ${this.esc(janela)}</div>
+          ${this.linhaFicha(i)}
           ${i.confianca && i.confianca.comentario ? `<div class="acp-conf-com" data-acp-conf-comentario>“${this.esc(i.confianca.comentario)}”</div>` : ''}
           <div class="acp-col-pe">${this.chipsVinculo('ind', i.id)}</div></div>
         <div class="acp-col acp-medida">

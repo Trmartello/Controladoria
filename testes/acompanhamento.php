@@ -141,8 +141,10 @@ try {
     prova('o gestor de um negócio não lê o Acompanhamento do Corporativo', $cod === 403, (string)$cod);
     $planoLeite = Database::um("SELECT id FROM planejamento WHERE ciclo_id = ? AND negocio_id = ? AND escopo = 'NEGOCIO'", [$ciclo['id'], $leite]);
     if ($planoLeite) {
-        [$cod] = $gestor('GET', "/api/acompanhamento?planejamento_id={$planoLeite['id']}");
+        [$cod, $dL] = $gestor('GET', "/api/acompanhamento?planejamento_id={$planoLeite['id']}");
         prova('e lê o do negócio dele', $cod === 200, (string)$cod);
+        prova('a rota diz o gestor do negócio: responde pelo indicador sem responsável na ficha (2026-12-27)',
+            in_array('Prova acompanhamento', $dL['gestores'] ?? [], true), json_encode($dL['gestores'] ?? null, JSON_UNESCAPED_UNICODE));
     }
 
     // ── 2. O cenário de prova ────────────────────────────────────────────────
@@ -271,6 +273,48 @@ try {
     prova('apagar o campo volta o valor inicial a vazio (NULL), não a zero',
         $codV === 200 && $linhaV['valor_inicial'] === null && $linhaV['valor_inicial_ref'] === null);
     $admin('POST', "/api/indicadores/{$iAbaixo}", $corpoInd + ['valor_inicial' => 80, 'valor_inicial_ref' => 'real de 2026'], $csrf);
+
+    // ── 3b2. BSC nos eixos e ficha do indicador (cliente, 2026-12-27) ──
+    $persp = array_column(Database::todos('SELECT nome, perspectiva FROM eixo'), 'perspectiva', 'nome');
+    prova('a ligação aprovada: cada eixo com a sua perspectiva', ($persp['Financeiro'] ?? '') === 'FINANCEIRA'
+        && ($persp['Mercado'] ?? '') === 'CLIENTES' && ($persp['Portfólio'] ?? '') === 'CLIENTES' && ($persp['Marca'] ?? '') === 'CLIENTES'
+        && ($persp['Eficiência'] ?? '') === 'PROCESSOS' && ($persp['Pessoas'] ?? '') === 'APRENDIZADO', json_encode($persp, JSON_UNESCAPED_UNICODE));
+    prova('a rota traz a perspectiva dos eixos, e nenhum gestor no Corporativo',
+        in_array('PROCESSOS', array_column($dI['eixos'], 'perspectiva'), true) && $dI['gestores'] === []);
+    $idEf = $eixo('Eficiência');
+    $lerEixo = static fn () => Database::um('SELECT nome, ativo, perspectiva FROM eixo WHERE id = ?', [$idEf]);
+    $eixoAntes = $lerEixo();
+    $admin('POST', "/api/eixos/{$idEf}", ['nome' => 'Eficiência', 'ativo' => true], $csrf);
+    prova('salvar o eixo sem mandar a perspectiva não a apaga', $lerEixo() == $eixoAntes);
+    [$codP] = $admin('POST', "/api/eixos/{$idEf}", ['nome' => 'Eficiência', 'ativo' => true, 'perspectiva' => 'OUTRA'], $csrf);
+    prova('perspectiva que não existe é recusada', $codP >= 400 && $lerEixo() == $eixoAntes, "HTTP {$codP}");
+    $admin('POST', "/api/eixos/{$idEf}", ['nome' => 'Eficiência', 'ativo' => true, 'perspectiva' => ''], $csrf);
+    $semP = $lerEixo()['perspectiva'];
+    $admin('POST', "/api/eixos/{$idEf}", ['nome' => 'Eficiência', 'ativo' => true, 'perspectiva' => 'PROCESSOS'], $csrf);
+    prova('tirar e devolver a perspectiva grava', $semP === null && $lerEixo() == $eixoAntes);
+    [$codD] = $admin('POST', '/api/drivers/' . $driver, ['nome' => Database::um('SELECT nome FROM driver WHERE id = ?', [$driver])['nome'],
+        'ativo' => true, 'perspectiva' => 'PROCESSOS'], $csrf);
+    prova('o driver não tem perspectiva, e mandar uma não o quebra', $codD === 200, "HTTP {$codD}");
+
+    $lerFicha = static fn () => Database::um('SELECT responsavel, tolerancia, tipo_medida, fonte, formula FROM indicador WHERE id = ?', [$iAbaixo]);
+    $vazia = ['responsavel' => null, 'tolerancia' => null, 'tipo_medida' => null, 'fonte' => null, 'formula' => null];
+    prova('indicador nasce com a ficha em branco', $lerFicha() === $vazia);
+    $ficha = ['responsavel' => 'Fulana', 'tolerancia' => 7.5, 'tipo_medida' => 'ESFORCO', 'fonte' => 'Qlik', 'formula' => 'a ÷ b'];
+    $comInicial = $corpoInd + ['valor_inicial' => 80, 'valor_inicial_ref' => 'real de 2026'];
+    $admin('POST', "/api/indicadores/{$iAbaixo}", $comInicial + $ficha, $csrf);
+    [, $dF] = $admin('GET', "/api/acompanhamento?planejamento_id={$planId}");
+    $iF = $porId2($dF, $iAbaixo);
+    prova('a ficha grava e volta na rota, com a tolerância em número', (float)$lerFicha()['tolerancia'] === 7.5
+        && $iF['responsavel'] === 'Fulana' && $iF['tolerancia'] === 7.5 && $iF['tipo_medida'] === 'ESFORCO' && $iF['fonte'] === 'Qlik' && $iF['formula'] === 'a ÷ b');
+    $gravada = $lerFicha();
+    $admin('POST', "/api/indicadores/{$iAbaixo}", $comInicial, $csrf);
+    prova('salvar o indicador sem mandar a ficha não a apaga', $lerFicha() === $gravada);
+    $recusas = array_map(static fn ($t) => $admin('POST', "/api/indicadores/{$iAbaixo}", $comInicial + ['tolerancia' => $t], $csrf)[0], [-1, 101, 'x']);
+    prova('tolerância fora de 0 a 100, ou texto, é recusada e não grava nada', min($recusas) >= 400 && $lerFicha() === $gravada, implode(',', $recusas));
+    $admin('POST', "/api/indicadores/{$iAbaixo}", $comInicial + ['responsavel' => ' ', 'tolerancia' => 0, 'tipo_medida' => '', 'fonte' => '', 'formula' => ''], $csrf);
+    prova('campo esvaziado volta a NULL (e tolerância zero é nenhuma)', $lerFicha() === $vazia);
+    prova('a ficha não mexe em meta nem realizado',
+        Database::um('SELECT COUNT(*) n, COALESCE(SUM(valor), 0) s FROM indicador_valor WHERE indicador_id = ?', [$iAbaixo]) == $valoresAntes);
 
     // ── 3c. Vínculo projeto → indicador (Fase 2, item 2 — cliente, 2026-12-22) ──
     prova('existe a tabela projeto_indicador', (bool)Database::um("SHOW TABLES LIKE 'projeto_indicador'"));
