@@ -5101,6 +5101,9 @@ mysql --socket=/tmp/ccm.sock -uroot -e SHUTDOWN; pkill -f "php -S 127.0.0.1:8099
   repositório e se perderam com o contêiner). Copia o banco `planejamento` para quatro bancos `ccm_t_*`, congela o commit
   numa `git worktree`, corta o `sistema.js` em três (`partir.py`, que confere que toda prova do main está em uma parte) e
   roda as suítes PHP na quarta. Não toca no banco local e apaga o que criou. Em segundo plano, com o MariaDB de pé.
+  Um banco recém-criado pela migração serve: em 2026-12-27 as provas foram acertadas nele. O antigo tinha um resto (a prova
+  dos apontamentos soltava o considerado fixo de R$ 804.292,77 da Agro), e por isso o Corporativo do desafio esperava
+  +40.230.123; no banco limpo é **+40.211.637**, faltam R$ 30,76 mi para os 2%.
 - **O contêiner volta sem o MariaDB instalado.** Entre uma retomada e outra, o
   `mariadbd` não só cai: o pacote pode não estar mais lá, e o comando some com
   "command not found" como se o ambiente nunca o tivesse tido. A receita inteira

@@ -8246,11 +8246,12 @@ async function provasDesafioEExpansores(page, largura) {
   // e com as planilhas novas dos rateios de 30/11 (administrativo +440.227; negócios −239.697): +40.447.460 (1,14%);
   // e com a 2ª versão das duas planilhas de 30/11 (administrativo +153.200; negócios +173.300): +40.773.960 (1,15%);
   // e com a planilha dos negócios de 02/12 (5151 −514.628 na Agropecuária): +40.259.332 (1,13%);
-  // e com a planilha administrativa de 02/12 (5203 −29.208): +40.230.123 (1,13%).
-  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.230.123, margem +1,13%)`,
-    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.230\.123$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
-  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,74 mi`,
-    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,74 mi/.test(corp.metaDesafio), corp.metaDesafio);
+  // e com a planilha administrativa de 02/12 (5203 −29.208): +40.211.637 (1,13%). Era +40.230.123 até 2026-12-27: o banco de
+  // provas estava com um considerado fixo solto (ver a prova dos apontamentos); no banco limpo ele conta.
+  t(`${l} Corporativo: os 11 negócios e o total (ROB 3.660.067.814 sem o PIS/COFINS, resultado +40.211.637, margem +1,13%)`,
+    corp.negocios === 11 && corp.robTotal === '3.660.067.814' && /^40\.211\.637$/.test(corp.rlTotal) && /^1,13%$/.test(corp.margem), JSON.stringify(corp));
+  t(`${l} Corporativo: a meta de 2% sobre o desafio — R$ 70,97 mi, faltam R$ 30,76 mi`,
+    /2% seriam R\$ 70,97 mi/.test(corp.metaDesafio) && /faltam R\$ 30,76 mi/.test(corp.metaDesafio), corp.metaDesafio);
   t(`${l} Corporativo: e a mesma meta sobre a proposta lançada`, /ROL da proposta lançada .* 2% seriam R\$ [\d.,]+ mi/.test(corp.metaProposta), corp.metaProposta);
   // Desde 2026-11-25 os tributos (como é × como fica) não são expansor: abrem
   // pelo botão "Reforma tributária: antes × depois", junto dos botões da DRE.
@@ -13743,7 +13744,17 @@ async function provasApontamentoDesafio(page) {
     // do mapeamento) e no novo apontamento de uma linha sem sugestão para eles.
     await clicarNoCentro(page, '[data-apontamentos-abre="8.5"]');
     await esperar(page, "!!document.querySelector('#janela-comentario-desafio .tabela-apontamentos')", 10000);
-    const sug = await page.evaluate(() => (SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).find((a) => a.origem === 'SUGESTAO' && (a.meses || []).length));
+    const lerSug = () => page.evaluate(() => (SecaoProjecao.dados.desafio_apontamentos['8.5'] || []).find((a) => a.origem === 'SUGESTAO' && (a.meses || []).length));
+    let sug = await lerSug();
+    // A sugestão pode vir com o considerado FIXO em reais (a genérica que cedeu às reduzidas, #181), e valor fixo não
+    // segue o clique nos meses. Solta-se pelo % rápido para esta prova, e o valor fixo volta no fim: sem isso a rodada
+    // deixava o banco com outro total no Corporativo (R$ 18.486 na Agro), e o total esperado foi calibrado nesse resto.
+    const fixoAntes = sug && sug.considerado_fixo ? sug.considerado : null;
+    if (fixoAntes !== null) {
+      await page.click(`[data-ap-pct-rapido="${sug.id}"][data-pct="${sug.pct}"]`);
+      await esperar(page, `!SecaoProjecao.dados.desafio_apontamentos['8.5'].find((x) => x.id === ${sug.id}).considerado_fixo`, 15000);
+      sug = await lerSug();
+    }
     if (sug) {
       await page.click(`[data-ap-grafico="${sug.id}"]`);
       await esperar(page, `!!document.querySelector('[data-ap-graf-row="${sug.id}"] .gm-marcado')`, 5000);
@@ -13798,6 +13809,13 @@ async function provasApontamentoDesafio(page) {
       t(`${l} "Desfazer" devolve os meses, o valor, o % e o desafio de antes do primeiro clique`,
         JSON.stringify([...volta.meses].sort()) === JSON.stringify([...sug.meses].sort()) && Math.abs(volta.valor - sug.valor) < 0.02
         && volta.pct === sug.pct && Math.abs(volta.considerado - sug.considerado) < 0.02 && Math.abs(volta.d85 - d85a) < 0.02, JSON.stringify([volta, sug.valor, sug.pct]));
+      if (fixoAntes !== null) {
+        await page.fill(`[data-ap-cons="${sug.id}"]`, fixoAntes.toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
+        await page.press(`[data-ap-cons="${sug.id}"]`, 'Tab');
+        const voltou = await esperar(page, `(() => { const x = SecaoProjecao.dados.desafio_apontamentos['8.5'].find((y) => y.id === ${sug.id});
+          return x.considerado_fixo && Math.abs(x.considerado - ${fixoAntes}) < 0.01; })()`, 15000);
+        t(`${l} o considerado fixo da sugestão volta ao centavo (a prova não deixa resto no banco)`, voltou, String(fixoAntes));
+      }
     }
     await page.evaluate(() => document.getElementById('janela-comentario-desafio')?.remove());
     const conta = await page.evaluate(() => {

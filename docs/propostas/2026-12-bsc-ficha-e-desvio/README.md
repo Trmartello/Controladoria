@@ -1,7 +1,7 @@
 # Proposta: BSC, ficha do indicador e tratamento do desvio
 
-Situação: **etapa 1 aprovada e entregue em 2026-12-27; etapa 2 no backlog** — o começo: (pedido do cliente, 2026-12-22: "não implemente nada, apenas gere como tudo
-vai ficar"). Item 14 de `docs/BACKLOG-EVOLUCAO.md`, com o detalhe, as regras e as decisões pendentes.
+Situação: **etapa 1 aprovada e entregue em 2026-12-27; etapa 2 no backlog**. Pedido do cliente em 2026-12-22 ("não
+implemente nada, apenas gere como tudo vai ficar"). Item 14 de `docs/BACKLOG-EVOLUCAO.md`, com o detalhe, as regras e as decisões pendentes.
 
 ## Prévias (números e responsáveis ilustrativos)
 

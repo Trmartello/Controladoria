@@ -15,6 +15,9 @@ trap limpar EXIT
 git -C "$REPO" worktree add -q --detach "$ARV" "$COMMIT" || exit 2
 python3 "$ARV/testes/paralelo/partir.py" "$ARV" || exit 2
 mysqldump --socket="$SOCK" -uroot planejamento > "$SAIDA/base.sql" || exit 2
+# A Receita 1.1 da Pecuária nasce na migração com centavos (731.798.724,64) e as provas esperam o valor inteiro, que é
+# como ela fica depois de passar pela tela: sem isto, `cenario.php` reprova num banco recém-criado.
+echo "UPDATE projecao_valor SET valor = ROUND(valor) WHERE entrada = 'VALOR';" >> "$SAIDA/base.sql"
 
 parte() {
   local n=$1 porta=$2 i; i=$(date +%s)
