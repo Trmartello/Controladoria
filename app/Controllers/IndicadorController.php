@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\Json;
 use App\Services\Confianca;
 use App\Services\Metas;
+use App\Services\RevisaoMeta;
 
 /**
  * Metas — Fase 6: indicadores por planejamento, métricas-âncora por horizonte
@@ -18,6 +19,7 @@ class IndicadorController
     {
         $planId = (int)($_GET['planejamento_id'] ?? 0);
         $plan = Auth::exigirAcessoPlanejamento($planId);
+        $u = Auth::exigirLogin();
 
         $ciclo = Database::um('SELECT * FROM ciclo WHERE id = ?', [(int)$plan['ciclo_id']]);
         $horizontes = Database::todos(
@@ -66,6 +68,10 @@ class IndicadorController
             // Qual ano a tela abre mês a mês. Vem do servidor porque é do ciclo:
             // o mesmo para todos os negócios e para o relatório.
             'ano_execucao'  => Metas::anoEmExecucao($ciclo),
+            // Revisão de meta com aprovação (tema 14c): o que espera decisão aqui e, para o administrador, onde mais.
+            'revisoes'          => RevisaoMeta::pendentes($planId),
+            'revisoes_recusadas' => RevisaoMeta::recusadasDe($planId, (int)$u['id']),
+            'revisoes_outros'   => $u['perfil'] === 'ADMIN' ? RevisaoMeta::outrosPlanos((int)$plan['ciclo_id'], $planId) : [],
         ]);
     }
 
@@ -260,8 +266,8 @@ class IndicadorController
     /**
      * Lança a série plurianual de um indicador.
      * Corpo: { planejamento_id, tipo: META|REAL, valores: {ano: valor|null},
-     *          mes?: 0–12, nova_versao: bool } — nova_versao preserva a meta
-     * anterior.
+     *          mes?: 0–12, justificativa?: texto }. Mudar META já
+     *          preenchida exige a justificativa — ver `gravarMetas`.
      *
      * O `mes` vale para TODOS os anos do corpo: ausente (ou 0) é o valor anual,
      * 1–12 é aquele mês de cada ano enviado. Uma chave só, e não um formato
@@ -290,43 +296,24 @@ class IndicadorController
         }
         $mes = (int)$mes;
 
-        $versao = 1;
-        if ($tipo === 'META') {
-            $atual = (int)(Database::um(
-                'SELECT MAX(versao_meta) v FROM indicador_valor WHERE indicador_id = ? AND tipo = \'META\'',
-                [$id]
-            )['v'] ?? 0);
-            $versao = !empty($d['nova_versao']) ? $atual + 1 : max(1, $atual);
-        }
-
+        // Tudo é conferido ANTES da primeira gravação: um valor recusado no meio deixaria metade do pedido gravada.
+        $limpos = [];
         foreach ($valores as $ano => $valor) {
             $ano = (int)$ano;
             if ($ano < 2000 || $ano > 2100) {
                 continue;
             }
-            if ($valor === null || $valor === '') {
-                // Limpar remove todas as versões daquele ano+mês — senão a
-                // versão antiga voltaria a aparecer (a leitura usa a mais
-                // recente). Apaga só o GRÃO enviado: limpar o valor anual não
-                // pode levar junto os doze meses, que são lançamento próprio.
-                Database::executar(
-                    'DELETE FROM indicador_valor
-                      WHERE indicador_id = ? AND ano = ? AND mes = ? AND tipo = ?',
-                    [$id, $ano, $mes, $tipo]
-                );
-                continue;
-            }
             // Texto que não é número era gravado como 0,00 em silêncio — uma
             // meta "zero" com aparência de decisão.
-            if (!is_numeric($valor)) {
+            if ($valor !== null && $valor !== '' && !is_numeric($valor)) {
                 Json::erro("Valor inválido para {$ano}: informe um número.");
             }
-            Database::executar(
-                'INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, versao_meta, valor)
-                 VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)',
-                [$id, $ano, $mes, $tipo, $versao, (float)$valor]
-            );
+            $limpos[$ano] = $valor === null || $valor === '' ? null : round((float)$valor, 3);
         }
+
+        $revisao = $tipo === 'META'
+            ? $this->gravarMetas($id, $mes, $limpos, trim((string)($d['justificativa'] ?? '')))
+            : $this->gravarReais($id, $mes, $limpos);
         // A série recalculada volta no mesmo pedido. Quem edita célula a célula
         // grava um valor e precisa do EFEITO dele — o total do ano muda quando
         // o lançamento é de mês —, e a alternativa seria a tela refazer a
@@ -336,11 +323,90 @@ class IndicadorController
             Database::um('SELECT id, agregacao FROM indicador WHERE id = ?', [$id]),
         ])[0];
         Json::ok([
-            'versao' => $versao,
-            'mes'    => $mes,
-            'metas'  => $atualizado['metas'],
-            'reais'  => $atualizado['reais'],
+            'mes'     => $mes,
+            'metas'   => $atualizado['metas'],
+            'reais'   => $atualizado['reais'],
+            // null = nada a aprovar; PENDENTE = a meta vigente continua valendo; APROVADA = revisão do administrador.
+            'revisao' => $revisao,
         ]);
+    }
+
+    /** O realizado: digitar corrige e apagar limpa só o GRÃO enviado — o valor anual não leva junto os doze meses. */
+    private function gravarReais(int $id, int $mes, array $valores): ?string
+    {
+        foreach ($valores as $ano => $valor) {
+            if ($valor === null) {
+                Database::executar(
+                    "DELETE FROM indicador_valor WHERE indicador_id = ? AND ano = ? AND mes = ? AND tipo = 'REAL'",
+                    [$id, $ano, $mes]
+                );
+                continue;
+            }
+            Database::executar(
+                "INSERT INTO indicador_valor (indicador_id, ano, mes, tipo, versao_meta, valor) VALUES (?, ?, ?, 'REAL', 1, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor)",
+                [$id, $ano, $mes, $valor]
+            );
+        }
+        return null;
+    }
+
+    /**
+     * A meta (cliente, 2026-12-27): célula VAZIA se preenche na hora; mudar ou apagar uma JÁ PREENCHIDA — o ano ou um mês —
+     * exige justificativa e a aprovação de um administrador. A dele vale na hora, com a justificativa do mesmo jeito.
+     * A regra mora aqui, e não na tela: é por esta rota que toda meta é gravada.
+     */
+    private function gravarMetas(int $id, int $mes, array $valores, string $justificativa): ?string
+    {
+        $u = Auth::exigirLogin();
+        $direto = $u['perfil'] === 'ADMIN';
+        $pdo = Database::conn();
+        $pdo->beginTransaction();
+        $erro = null;
+        $itens = [];
+        try {
+            // A linha do indicador é a trava: dois pedidos da mesma célula ao mesmo tempo passariam os dois.
+            Database::um('SELECT id FROM indicador WHERE id = ? FOR UPDATE', [$id]);
+            $pendentes = RevisaoMeta::celulasPendentes($id);
+            $vazias = [];
+            foreach ($valores as $ano => $valor) {
+                $vigente = RevisaoMeta::vigente($id, $ano, $mes);
+                if ($vigente === null) {
+                    if ($valor !== null) {
+                        $vazias[$ano] = $valor;
+                    }
+                    continue;
+                }
+                if ($valor !== null && abs($valor - $vigente) < 0.0005) {
+                    continue;
+                }
+                if (isset($pendentes["{$ano}|{$mes}"])) {
+                    $erro = [($mes ? sprintf('%02d/', $mes) : '') . "{$ano} já tem uma revisão de meta aguardando aprovação. "
+                        . ($direto ? 'Aprove-a ou recuse-a' : 'Espere a decisão ou cancele o pedido') . ' antes de mudar de novo.', 409];
+                    break;
+                }
+                $itens[] = ['ano' => $ano, 'mes' => $mes, 'anterior' => $vigente, 'novo' => $valor];
+            }
+            if (!$erro && $itens && $justificativa === '') {
+                $erro = ['Esta meta já está preenchida. Para mudá-la, diga o motivo da mudança.', 422];
+            }
+            if (!$erro) {
+                foreach ($vazias as $ano => $valor) {
+                    RevisaoMeta::preencher($id, $ano, $mes, $valor);
+                }
+                if ($itens) {
+                    RevisaoMeta::registrar($id, $itens, mb_substr($justificativa, 0, 2000), (int)$u['id'], $direto);
+                }
+            }
+            $erro ? $pdo->rollBack() : $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        if ($erro) {
+            Json::erro($erro[0], $erro[1]);
+        }
+        return $itens ? ($direto ? 'APROVADA' : 'PENDENTE') : null;
     }
 
     public function excluir(int $id): void

@@ -281,12 +281,15 @@ const SecaoMetas = {
       return `<td class="${classe}" ${marcas}${dica}>${this.fmt(bruto, casas)}</td>`;
     }
     const quando = anual ? ano : `${MESES_CURTOS[mes - 1]}/${ano}`;
+    const pendente = tipo === 'META' ? this.pendenteDaCelula(ind, ano, mes) : null;
     return `<td class="${classe}" ${marcas}>
       <input type="text" class="celula-valor" inputmode="decimal" data-sinal autocomplete="off"
         style="${this.larguraCelula(this.fmt(bruto, casas))}"
         value="${Modal.esc(this.fmt(bruto, casas))}" data-bruto="${bruto ?? ''}" data-casas="${casas}"
         data-ind="${ind.id}" data-tipo="${tipo}" data-ano="${ano}" data-mes="${mes}"
         aria-label="${tipo === 'META' ? 'Meta' : 'Realizado'} de ${quando} — ${Modal.esc(ind.nome)}">
+      ${pendente ? `<small class="meta-pendente" title="Revisão aguardando aprovação">→ ${
+    Modal.esc(this.valorOuVazio(ind, pendente.novo))}</small>` : ''}
     </td>`;
   },
 
@@ -659,6 +662,21 @@ const SecaoMetas = {
       mes: Number(inp.dataset.mes),
       valores: { [inp.dataset.ano]: vazio ? null : Number(texto) },
     };
+    // Meta já preenchida não se corrige por cima: vira pedido de revisão (tema 14c). O campo volta ao valor vigente.
+    if (corpo.tipo === 'META' && inp.dataset.bruto !== '') {
+      const [ano, anterior, novo] = [Number(inp.dataset.ano), Number(inp.dataset.bruto), vazio ? null : Number(texto)];
+      inp.classList.remove('celula-erro');
+      inp.value = this.fmt(anterior, Number(inp.dataset.casas) || 2);
+      inp.style.cssText = this.larguraCelula(inp.value);
+      this.avisar('');
+      if (novo === anterior) return;
+      if (this.pendenteDaCelula(ind, ano, corpo.mes)) {
+        this.avisar(`${this.celulaRotulo({ ano, mes: corpo.mes })} já tem uma revisão de meta aguardando aprovação.`);
+        return;
+      }
+      this.pedirRevisaoDaCelula(ind, ano, corpo.mes, anterior, novo);
+      return;
+    }
     inp.classList.remove('celula-erro');
     inp.classList.add('celula-gravando');
     try {
@@ -780,7 +798,7 @@ const SecaoMetas = {
         <button class="btn btn-sm btn-outline-secondary" data-editar="${i.id}" title="Editar indicador">✎</button>
         <button class="btn btn-sm btn-outline-danger" data-excluir="${i.id}" title="Excluir">×</button>
         ${anosAnuais.length ? `<button class="btn btn-sm btn-outline-success" data-revisar="${i.id}"
-          title="Revisar as metas dos anos de lançamento anual — grava versão nova e preserva a anterior">⟳ Revisar</button>` : ''}</div>` : '';
+          title="Revisar as metas dos anos de lançamento anual, com justificativa — e ver o histórico das revisões">⟳ Revisar</button>` : ''}</div>` : '';
       // Um `<tbody>` POR INDICADOR, e não `<tr>` soltos num tbody só: o
       // indicador ocupa TRÊS linhas (Meta, Real e %) com `rowspan`, e arrastar
       // precisa mover as três juntas. Com o tbody o arraste move um elemento
@@ -834,12 +852,13 @@ const SecaoMetas = {
         indicador (soma, média ou último mês). O % do ano compara os <strong>meses já lançados</strong> com a meta
         desses meses e, embaixo, com a meta do ano.
         Nos demais anos, o lançamento é o valor anual.` : ''}${App.podeEditar()
-        ? ' Clique no número para lançar ou corrigir; <strong>⟳ Revisar</strong> grava uma versão nova da meta, preservando a anterior.'
+        ? ' Clique no número para lançar. Mudar uma <strong>meta já preenchida</strong> — na célula ou em <strong>⟳ Revisar</strong> — pede justificativa e a aprovação de um administrador; a anterior fica guardada.'
         : ' Revisões de meta preservam as versões anteriores.'}
       A linha <strong>%</strong> é o atingimento do período — verde quando a meta foi
       cumprida, vermelho quando não.
       ${podeOrdenar ? 'Arraste pelo ⠿ para reordenar os indicadores — a nova ordem é salva na hora e vale também no relatório.' : ''}</p>
       <div class="alert alert-danger d-none" data-aviso-metas role="alert"></div>
+      ${this.quadroRevisoes()}
       <div class="row g-3 mb-3" data-cartoes-metas>${cartoes}</div>
       <div class="table-responsive" data-caixa-metas>
         <table class="table table-sm table-bordered align-middle tabela-metas">
@@ -888,6 +907,7 @@ const SecaoMetas = {
     }
     document.getElementById('btn-novo-ind')?.addEventListener('click', () => this.modalIndicador(null));
     this.ligarSelosConfianca(el);
+    this.ligarRevisoes(el);
     el.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () =>
       this.modalIndicador(indicadores.find((i) => i.id == b.dataset.editar))));
     el.querySelectorAll('[data-excluir]').forEach((b) => b.addEventListener('click', async () => {
@@ -1130,65 +1150,169 @@ const SecaoMetas = {
     });
   },
 
+  // ---- Revisão de meta com aprovação (tema 14c — cliente, 2026-12-27) ----------------------------------------------
+  // Meta VAZIA se preenche na hora. Meta JÁ PREENCHIDA — o ano ou um mês, pela célula ou pelo ⟳ Revisar — só muda com
+  // justificativa e com a aprovação de um administrador; a dele vale na hora. Quem garante é o servidor (`salvarValores`);
+  // aqui se pede a justificativa antes, para ninguém descobrir a regra por uma recusa.
+
+  ehAdmin() { return App.sessao.usuario.perfil === 'ADMIN'; },
+
+  /** "2028" ou "mar/2027". */
+  celulaRotulo(i) { return i.mes ? `${MESES_CURTOS[i.mes - 1]}/${i.ano}` : String(i.ano); },
+
+  dataHora(d) { return d ? new Date(d.replace(' ', 'T')).toLocaleDateString('pt-BR') : ''; },
+
+  /** O pedido que espera decisão nesta célula, com o valor proposto. */
+  pendenteDaCelula(ind, ano, mes) {
+    for (const r of this.dados.revisoes || []) {
+      const item = r.indicador_id == ind.id && r.itens.find((i) => i.ano == ano && i.mes == mes);
+      if (item) return { ...item, revisao: r };
+    }
+    return null;
+  },
+
+  valorOuVazio(ind, v) { return v === null ? '(em branco)' : this.fmt(v, this.casas(ind)); },
+
+  mudancas(ind, itens) {
+    return itens.map((i) => `${this.celulaRotulo(i)}: ${this.valorOuVazio(ind, i.anterior)} → <b>${
+      Modal.esc(this.valorOuVazio(ind, i.novo))}</b>`).join('<br>');
+  },
+
+  /** O quadro amarelo acima dos cartões: o que espera decisão, o que foi recusado a quem está olhando e onde mais há. */
+  quadroRevisoes() {
+    const { revisoes = [], revisoes_recusadas: recusadas = [], revisoes_outros: outros = [], indicadores } = this.dados;
+    if (!App.podeEditar() || (!revisoes.length && !recusadas.length && !outros.length)) return '';
+    const admin = this.ehAdmin();
+    const eu = App.sessao.usuario.id;
+    const indDe = (r) => indicadores.find((i) => i.id == r.indicador_id) || {};
+    const n = revisoes.length;
+    const plural = `${n} ${n === 1 ? 'revisão de meta aguardando' : 'revisões de meta aguardando'}`;
+    const linhas = revisoes.map((r) => `<tr data-revisao="${r.id}">
+        <td><b>${Modal.esc(r.indicador)}</b></td>
+        <td data-rot="Vigente → proposta" class="text-nowrap">${this.mudancas(indDe(r), r.itens)}</td>
+        <td data-rot="Justificativa" class="rev-texto">${Modal.esc(r.justificativa)}</td>
+        <td data-rot="Pedido por">${Modal.esc(r.pedido_por_nome || '—')} <small class="text-muted">${this.dataHora(r.pedido_em)}</small></td>
+        <td class="rev-botoes">${admin ? `<button class="btn btn-sm btn-verde" data-rev-aprovar="${r.id}">✓ Aprovar</button>
+          <button class="btn btn-sm btn-outline-danger" data-rev-recusar="${r.id}">Recusar</button>`
+    : (r.pedido_por == eu ? `<button class="btn btn-sm btn-outline-secondary" data-rev-cancelar="${r.id}">Cancelar pedido</button>` : '')}</td>
+      </tr>`).join('');
+    return `<div class="quadro-revisoes d-print-none" data-quadro-revisoes>
+      ${n ? `<b>${plural} ${admin ? 'a sua aprovação' : 'a aprovação de um administrador'}</b>
+        ${admin ? '' : '<div class="small">Até a decisão, a meta vigente continua valendo.</div>'}
+        <table class="table table-sm align-middle mb-0 mt-2 tabela-revisoes">
+          <thead><tr><th>Indicador</th><th>Vigente → proposta</th><th>Justificativa</th><th>Pedido por</th><th></th></tr></thead>
+          <tbody>${linhas}</tbody></table>` : ''}
+      ${recusadas.map((r) => `<div class="rev-recusada" data-rev-recusada="${r.id}"><b>Revisão recusada</b> em ${this.dataHora(r.decidido_em)}${
+    r.decidido_por_nome ? ` por ${Modal.esc(r.decidido_por_nome)}` : ''} · ${Modal.esc(r.indicador)} (${
+    this.mudancas(indDe(r), r.itens).replaceAll('<br>', '; ')})${r.motivo ? `: ${Modal.esc(r.motivo)}` : ''}</div>`).join('')}
+      ${outros.length ? `<div class="rev-outros" data-rev-outros>${n ? 'Também aguardam' : 'Revisões de meta aguardando'} a sua aprovação: ${
+    outros.map((o) => `<b>${Modal.esc(o.nome)}</b> (${o.total})`).join(' · ')}. Para decidir, escolha o negócio no menu ☰.</div>` : ''}
+    </div>`;
+  },
+
+  ligarRevisoes(el) {
+    const decidir = async (id, acao, motivo = '') => {
+      await App.api(`/api/revisoes-meta/${id}`, { planejamento_id: this.plan.id, acao, motivo });
+    };
+    const direto = (attr, acao, pergunta) => el.querySelectorAll(`[${attr}]`).forEach((b) => b.addEventListener('click', async () => {
+      if (pergunta && !confirm(pergunta)) return;
+      b.disabled = true;
+      try {
+        await decidir(b.getAttribute(attr), acao);
+        await this.carregar();
+      } catch (e) { this.avisar(e.message); b.disabled = false; }
+    }));
+    direto('data-rev-aprovar', 'APROVAR');
+    direto('data-rev-cancelar', 'CANCELAR', 'Cancelar este pedido? A meta vigente continua como está.');
+    el.querySelectorAll('[data-rev-recusar]').forEach((b) => b.addEventListener('click', () => {
+      const r = this.dados.revisoes.find((x) => x.id == b.dataset.revRecusar);
+      Modal.abrir({
+        titulo: `Recusar a revisão — ${r.indicador}`,
+        valores: {},
+        campos: [{ nome: 'motivo', rotulo: 'Motivo da recusa (quem pediu vai ler)', tipo: 'textarea', linhas: 3 }],
+        salvar: { rotulo: 'Recusar', perigo: true },
+        enviar: (d) => decidir(r.id, 'RECUSAR', d.motivo),
+        aoSalvar: () => this.carregar(),
+      });
+    }));
+  },
+
+  /** Os campos comuns aos dois caminhos: por que mudar, e o que acontece depois. */
+  camposJustificativa() {
+    return [{ nome: 'justificativa', rotulo: '', tipo: 'textarea', linhas: 3, caixa: 'ficha',
+      caixaTitulo: 'Por que mudar a meta', caixaNota: '— obrigatório',
+      ajuda: this.ehAdmin() ? 'A meta nova vale na hora. A anterior e o motivo ficam no histórico.'
+        : 'A meta vigente continua valendo até um administrador aprovar.' }];
+  },
+
+  rotuloEnviar() { return this.ehAdmin() ? 'Salvar a nova meta' : 'Enviar para aprovação'; },
+
+  async enviarRevisao(ind, mes, valores, justificativa) {
+    if (!Object.keys(valores).length) throw new Error('Informe a meta proposta de ao menos um ano.');
+    const serie = (ano) => this.valorDaCelula(ind, Number(ano), ind.metas.find((m) => m.ano == ano) || null, mes);
+    const mudaPreenchida = Object.keys(valores).some((ano) => { const v = serie(ano); return v !== null && v !== undefined && v !== ''; });
+    if (mudaPreenchida && !justificativa.trim()) throw new Error('Diga por que a meta muda.');
+    return App.api(`/api/indicadores/${ind.id}/valores`,
+      { planejamento_id: this.plan.id, tipo: 'META', mes, valores, justificativa });
+  },
+
+  /** Digitou por cima de uma meta preenchida: a célula volta ao valor vigente e a mudança vira pedido. */
+  pedirRevisaoDaCelula(ind, ano, mes, anterior, novo) {
+    Modal.abrir({
+      titulo: `Mudar a meta de ${this.celulaRotulo({ ano, mes })} — ${ind.nome} (${ind.unidade})`,
+      valores: {},
+      campos: [
+        { nome: 'mudanca', rotulo: '', tipo: 'info', itens: [{ cor: '#007a45', rotulo: this.celulaRotulo({ ano, mes }),
+          texto: `${this.valorOuVazio(ind, anterior)} → ${this.valorOuVazio(ind, novo)}` }] },
+        ...this.camposJustificativa(),
+      ],
+      salvar: { rotulo: this.rotuloEnviar() },
+      enviar: (d) => this.enviarRevisao(ind, mes, { [ano]: novo }, d.justificativa),
+      aoSalvar: () => this.carregar(),
+    });
+  },
+
   /**
-   * Revisar metas — a série inteira de uma vez, criando VERSÃO NOVA.
-   *
-   * É o que a célula editável de propósito não faz. Na célula, digitar corrige
-   * a versão corrente: é o caminho de quem errou um número. Aqui é o outro
-   * gesto, o de quem mudou de meta — e ele preserva a anterior, que é o que o
-   * selo "rev." passa a anunciar na linha.
-   *
-   * Por isso `nova_versao` já vem MARCADA: quem abriu este formulário veio
-   * revisar. Desmarcá-la corrige a versão corrente, como a célula faria.
-   *
-   * O realizado não tem equivalente: ele não é versionado (o que aconteceu não
-   * se revisa), e lançá-lo é digitar na célula.
-   *
-   * **O ano em execução não entra aqui** (correção do cliente, 2026-10-26). Ele
-   * é lançado mês a mês, e um campo anual para ele é campo que parece ter
-   * funcionado: o número digitado some atrás dos meses na leitura seguinte, ou
-   * — pior — aparece enquanto não há mês nenhum e desaparece quando o primeiro
-   * for lançado. É a mesma regra que já tirou o campo da tabela; faltava tirá-lo
-   * do formulário.
+   * Os anos de lançamento ANUAL lado a lado, vigente × proposta. O ano em execução não entra (cliente, 2026-10-26): ele se
+   * lança mês a mês, e o número anual sumiria atrás dos meses. Embaixo, o histórico das revisões do indicador.
    */
-  modalRevisarMetas(ind, anos) {
-    const serie = Object.fromEntries(ind.metas.map((m) => [m.ano, m.anual ?? m.valor]));
-    const valores = { planejamento_id: this.plan.id, tipo: 'META', nova_versao: true };
-    const campos = [
-      { nome: 'planejamento_id', rotulo: '', tipo: 'hidden' },
-      { nome: 'tipo', rotulo: '', tipo: 'hidden' },
-    ];
-    // Dizer POR QUE o ano em execução não está na lista. Sem esta linha, quem
-    // viesse revisar 2027 e não o encontrasse concluiria que a tela perdeu um
-    // ano — e iria procurar o defeito que não existe.
+  async modalRevisarMetas(ind, anos) {
+    const h = await App.api(`/api/indicadores/${ind.id}/revisoes?planejamento_id=${this.plan.id}`).catch(() => ({ historico: [] }));
+    const campos = [];
+    // Dizer POR QUE o ano em execução não está na lista: sem esta linha pareceria que a tela perdeu um ano.
     if (this.anoExecucao) {
       campos.push({ nome: 'aviso_execucao', rotulo: '', tipo: 'info',
         texto: `${this.anoExecucao} não aparece abaixo: é o ano em execução e se lança mês a mês, `
           + 'na própria tabela. A meta dele é o total dos meses.' });
     }
-    for (const ano of anos) {
-      valores[`ano_${ano}`] = serie[ano] ?? '';
-      // `passo`: três casas (pedido do cliente, 2026-11-19); sem ele o campo
-      // numérico do navegador marca 0,125 como inválido.
-      campos.push({ nome: `ano_${ano}`, rotulo: String(ano), tipo: 'number', passo: '0.001' });
+    campos.push({ nome: 'anos', tipo: 'tabela_numeros', colunas: ['Ano', 'Meta vigente', 'Meta proposta'],
+      linhas: anos.map((ano) => {
+        const v = this.valorDaCelula(ind, ano, ind.metas.find((m) => m.ano === ano) || null, 0);
+        const p = this.pendenteDaCelula(ind, ano, 0);
+        return { nome: `ano_${ano}`, rotulo: String(ano), valor: this.fmt(v, this.casas(ind)), exemplo: 'sem mudança',
+          travado: p ? `${this.valorOuVazio(ind, p.novo)} · aguardando aprovação` : '' };
+      }) }, ...this.camposJustificativa());
+    const cor = { APROVADA: '#1e8a4c', PENDENTE: '#8a5a00', RECUSADA: '#b3261e', CANCELADA: '#5d6b64' };
+    const nome = { APROVADA: 'Aprovada', PENDENTE: 'Aguardando aprovação', RECUSADA: 'Recusada', CANCELADA: 'Cancelada' };
+    if (h.historico.length) {
+      campos.push({ nome: 'historico', rotulo: 'Histórico das revisões', tipo: 'info', itens: h.historico.map((r) => ({
+        cor: cor[r.situacao],
+        rotulo: `${this.dataHora(r.pedido_em)} · ${nome[r.situacao]}`,
+        texto: `${r.itens.map((i) => `${this.celulaRotulo(i)}: ${this.valorOuVazio(ind, i.anterior)} → ${this.valorOuVazio(ind, i.novo)}`).join('; ')}`
+          + ` · ${r.justificativa} · pedido por ${r.pedido_por_nome || '—'}`
+          + (['APROVADA', 'RECUSADA'].includes(r.situacao) && r.decidido_por_nome
+            ? ` · ${r.situacao === 'APROVADA' ? 'aprovado' : 'recusado'} por ${r.decidido_por_nome}` : '')
+          + (r.motivo ? ` · motivo: ${r.motivo}` : ''),
+      })) });
     }
-    campos.push({ nome: 'nova_versao', rotulo: 'Gravar como revisão (preserva a versão anterior)', tipo: 'checkbox',
-      ajuda: 'Desmarcado, corrige a versão atual — o mesmo que digitar na célula da tabela.' });
     Modal.abrir({
       titulo: `Revisar metas — ${ind.nome} (${ind.unidade})`,
-      url: `/api/indicadores/${ind.id}/valores`,
-      valores,
+      valores: {},
       campos,
+      salvar: { rotulo: this.rotuloEnviar() },
+      enviar: (d) => this.enviarRevisao(ind, 0, Object.fromEntries(anos.filter((a) => d[`ano_${a}`] !== null && d[`ano_${a}`] !== undefined)
+        .map((a) => [a, d[`ano_${a}`]])), d.justificativa),
       aoSalvar: () => this.carregar(),
-      // Reagrupa os campos de ano no corpo JSON esperado pela API. Sem `mes`:
-      // a revisão é do ANO — os meses dele são a distribuição, e quem os lança
-      // é a célula.
-      transformar: (d) => ({
-        planejamento_id: d.planejamento_id,
-        tipo: d.tipo,
-        nova_versao: !!d.nova_versao,
-        valores: Object.fromEntries(anos.map((ano) => [ano, d[`ano_${ano}`]])),
-      }),
     });
   },
 };

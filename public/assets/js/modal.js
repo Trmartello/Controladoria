@@ -692,6 +692,15 @@ const Modal = {
           value="${this.esc(this.moedaBr(v))}" inputmode="decimal" autocomplete="off"${exemplo}>`;
         break;
       }
+      case 'tabela_numeros': {
+        // Uma tabela de leitura com um campo de número por linha (metas vigente × proposta). `travado` troca o campo por um texto.
+        return `<table class="table table-sm align-middle tabela-numeros" id="${id}">
+          <thead><tr>${c.colunas.map((t) => `<th>${this.esc(t)}</th>`).join('')}</tr></thead>
+          <tbody>${c.linhas.map((l) => `<tr><td><label class="form-label mb-0" for="campo-${l.nome}">${this.esc(l.rotulo)}</label></td>
+            <td>${this.esc(l.valor)}</td><td>${l.travado ? `<span class="small text-muted">${this.esc(l.travado)}</span>`
+    : `<input type="text" class="form-control form-control-sm campo-numero" id="campo-${l.nome}" inputmode="decimal"
+                autocomplete="off" placeholder="${this.esc(l.exemplo || '')}">`}</td></tr>`).join('')}</tbody></table>`;
+      }
       case 'numero': {
         // Número de indicador: o campo de dinheiro com sinal e três casas (a regra da tabela de Metas).
         controle = `<input type="text" class="form-control campo-numero" id="${id}"
@@ -1802,6 +1811,13 @@ const Modal = {
       // mas não tem valor, e sem esta saída ele entraria no corpo como `undefined`.
       // `arquivos` não viaja em JSON — o `enviar` os lê por `arquivosDe()`.
       if (c.tipo === 'info' || c.tipo === 'arquivos') continue;
+      if (c.tipo === 'tabela_numeros') {
+        for (const l of c.linhas) {
+          const bruto = (document.getElementById(`campo-${l.nome}`)?.value ?? '').trim().replace(',', '.');
+          dados[l.nome] = bruto === '' ? null : Number(bruto);
+        }
+        continue;
+      }
       const el = document.getElementById(`campo-${c.nome}`);
       if (!el) continue;
       if (c.tipo === 'checkbox') dados[c.nome] = el.checked;

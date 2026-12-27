@@ -294,6 +294,35 @@ CREATE TABLE IF NOT EXISTS indicador_valor (
   CONSTRAINT fk_iv_indicador FOREIGN KEY (indicador_id) REFERENCES indicador(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Revisão de meta com aprovação (tema 14c — cliente, 2026-12-27): mudar ou apagar uma meta JÁ PREENCHIDA é um pedido com
+-- justificativa. A meta vigente continua em `indicador_valor` até um administrador aprovar; a do próprio administrador nasce
+-- APROVADA. Preencher meta vazia não passa por aqui.
+CREATE TABLE IF NOT EXISTS meta_revisao (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  indicador_id  INT NOT NULL,
+  situacao      ENUM('PENDENTE','APROVADA','RECUSADA','CANCELADA') NOT NULL DEFAULT 'PENDENTE',
+  justificativa TEXT NOT NULL,
+  pedido_por    INT NULL,
+  pedido_em     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decidido_por  INT NULL,
+  decidido_em   DATETIME NULL,
+  motivo        TEXT NULL,
+  KEY idx_mrev_ind (indicador_id, situacao),
+  CONSTRAINT fk_mrev_ind FOREIGN KEY (indicador_id) REFERENCES indicador(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Uma linha por célula do pedido (mes 0 = ano inteiro). `valor_novo` nulo = apagar a meta.
+CREATE TABLE IF NOT EXISTS meta_revisao_item (
+  id             INT AUTO_INCREMENT PRIMARY KEY,
+  revisao_id     INT NOT NULL,
+  ano            SMALLINT NOT NULL,
+  mes            TINYINT NOT NULL DEFAULT 0,
+  valor_anterior DECIMAL(18,3) NOT NULL,
+  valor_novo     DECIMAL(18,3) NULL,
+  UNIQUE KEY uk_mrevi (revisao_id, ano, mes),
+  CONSTRAINT fk_mrevi_rev FOREIGN KEY (revisao_id) REFERENCES meta_revisao(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Que escolha da cascata este indicador MEDE. É o vínculo que faltava entre a
 -- decisão e a medida; o outro lado do vão — decisão × execução — já é
 -- `projeto.cascata_id`. Com os dois, a Matriz de Execução se lê da cascata sem

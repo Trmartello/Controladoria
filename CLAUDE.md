@@ -1801,10 +1801,10 @@ que chega quando os negócios marcados relançarem. Em "Despesas operacionais" a
     serve: refazer a agregação no JS seria a segunda cópia da regra, no idioma
     errado. Recarregar a seção mataria o foco de quem percorre a linha com Tab —
     por isso só os cartões do horizonte e as células derivadas são repintados.
-  O **⟳ Revisar** é o que a célula de propósito não faz: grava a série como
-  **versão nova**, preservando a anterior (o selo "rev."). Digitar na célula
-  corrige a versão corrente — é o caminho de quem errou um número, não o de quem
-  mudou de meta. O realizado não tem equivalente: o que aconteceu não se revisa.
+  **Meta já preenchida não se corrige por cima** (cliente, 2026-12-27, tema 14c): digitar na célula ou usar o
+  **⟳ Revisar** abre o pedido de revisão, com justificativa — ver *Revisão de meta com aprovação*. O realizado não tem
+  equivalente: o que aconteceu não se revisa.
+  O **⟳ Revisar** mostra os anos lado a lado, vigente × proposta, e o histórico das revisões.
   Ele cobre **só os anos de lançamento anual**: o ano em execução ficou de fora
   (achado do cliente olhando a tela pronta, 2026-10-26) porque ali um campo
   anual é campo que parece ter funcionado — o número some atrás dos meses na
@@ -3039,8 +3039,20 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   tolerância na ficha), para quem edita o plano; aberto, vira o chip "Desvio em tratamento · etapa N de 8". "+ Nova ação" é
   o `modalConverterAcao` com origem DESVIO (`desvio_causa_id` no corpo de `POST /api/desdobramentos`). Ao fechar,
   `recarregarNoLugar` mantém os eixos abertos e rearma o `Vivo`, que também não repinta com a janela aberta. Provas:
-  `testes/desvio.php` (34) e `provasTratamentoDesvio` (12, computador e celular). **Falta o 2º PR: revisão de meta com
-  aprovação** (só ADMIN aprova; justificativa obrigatória; meta já preenchida só muda aprovada; vazia segue livre).
+  `testes/desvio.php` (34) e `provasTratamentoDesvio` (12, computador e celular). O 2º PR é o item abaixo.
+- **Revisão de meta com aprovação (tema 14c, prévia aprovada, 2026-12-27)**: meta VAZIA se preenche na hora; mudar ou apagar
+  uma JÁ PREENCHIDA — o ano ou um mês do ano em execução, pela célula ou pelo ⟳ Revisar — é um pedido (`meta_revisao` +
+  `meta_revisao_item`) com justificativa obrigatória. Só ADMIN aprova ou recusa; a dele nasce aprovada e vale na hora, com
+  justificativa do mesmo jeito. A regra mora em `IndicadorController::gravarMetas` (toda meta passa por `/valores`), não na
+  tela: 422 sem justificativa, 409 em célula que já tem pedido à espera (nem o ADMIN passa por cima: ele decide o que está
+  lá). `App\Services\RevisaoMeta` aplica gravando **versão nova do ANO inteiro, com as células que não mudaram copiadas**: a
+  leitura usa só a versão mais recente de cada ano, e uma versão com um mês só esconderia os outros onze. Pela mesma razão
+  a versão se calcula por ANO, e não por indicador (era por indicador, e lançar um mês depois de uma revisão dos anos
+  seguintes escondia os demais meses). Na tela: quadro amarelo acima dos cartões (`SecaoMetas.quadroRevisoes`: pendentes,
+  recusas dos últimos 15 dias para quem pediu e, para o ADMIN, em que outros negócios há pedido), "→ 18" âmbar na célula e
+  o histórico no ⟳ Revisar. `nova_versao` saiu da API. Nada lançado muda na implantação. A carga inicial
+  (`CargaConteudo`) só preenche vazio e não passa por aqui. Provas: `testes/revisao_meta.php` (29) e `provasRevisaoMeta`
+  (9, computador e celular, com um editor em sessão própria).
 - **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
   `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À
   PARTE do status que as ações calculam (não toca em `projeto.status`). Serviço `App\Services\Impedimento` (`vigentes` do
