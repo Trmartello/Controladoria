@@ -176,3 +176,6 @@ planejamento.db
 # Worktrees temporárias dos agentes de revisão (criadas e removidas pelo
 # Claude Code): entram no índice como repositório embutido e sujam o commit.
 /.claude/
+
+# Partes geradas pela bateria paralela (testes/paralelo/partir.py)
+testes/_*.js

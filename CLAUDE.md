@@ -3007,6 +3007,19 @@ Marco de restauração antes de começar: `antes-acompanhamento-do-plano` (`docs
   As larguras da cópia são MEDIDAS do cabeçalho de verdade: coluna nova não pede nada aqui. Armadilha: o Bootstrap força
   `display: none` em `[hidden]`, então a posição lateral da cópia é reposta quando ela reaparece. Prova:
   `provasRolagemMetas`.
+- **BSC nos eixos e ficha do indicador (prévia aprovada, 2026-12-27; tema 14, etapa 1)**. **Perspectiva** é do EIXO
+  (`eixo.perspectiva` FINANCEIRA|CLIENTES|PROCESSOS|APRENDIZADO, NULL = sem), escolhida em Cadastros › Eixos (grava na
+  hora); a ligação aprovada entrou uma vez pelo migrate (`eixo_perspectiva_bsc`) e perspectiva tirada à mão não volta. No
+  Acompanhamento (`porPerspectiva`), uma faixa por perspectiva com os eixos dentro; a **Síntese** não é de eixo nenhum e
+  vem antes; perspectiva vazia aparece assim mesmo (a lacuna é a informação); eixo sem ligação vai para "Sem
+  perspectiva"; com filtro num eixo, ou sem perspectiva em nenhum, a tela é a de antes. **Ficha** (`indicador.responsavel`,
+  `tolerancia`, `tipo_medida`, `fonte`, `formula`), tudo opcional, no quadro `caixa: 'ficha'` do Editar indicador
+  (`caixaTitulo` é novo no Modal). **Tolerância** é % da meta (`SecaoMetas.dentroDaTolerancia`, sobre os mesmos números de
+  `metaReal`; para cima em "menor é melhor"; zero = nenhuma): troca "Abaixo da meta" por "Dentro da tolerância (5%)"
+  âmbar ou "Fora da tolerância (5%)" vermelho, e **nunca conta como meta atingida**. Só o Acompanhamento a usa: Metas,
+  Matriz e Relatório seguem verde/vermelho. **Responsável em branco** = o gestor do negócio (`gestores` na rota, a regra
+  de `Avisos::gestoresPorNegocio`); no Corporativo, "Sem responsável". As duas rotas só gravam o que VEIO no corpo:
+  salvar o eixo ou o indicador sem esses campos não os apaga. Nenhuma meta, realizado ou número da DRE muda.
 - **Fase 2, item 4 — impedimento do projeto (prévia aprovada, 2026-12-23)**: tabela `projeto_impedimento` (projeto,
   `tipo` BLOQUEADO|AGUARDANDO, motivo ≤ 300 obrigatório, `desde`, `ate` NULL = vigente, quem registrou/encerrou). Marca À
   PARTE do status que as ações calculam (não toca em `projeto.status`). Serviço `App\Services\Impedimento` (`vigentes` do
@@ -5084,6 +5097,13 @@ SALA_AUSENTE_SEG=6 setsid nohup php -S 127.0.0.1:8099 -t public public/index.php
 mysql --socket=/tmp/ccm.sock -uroot -e SHUTDOWN; pkill -f "php -S 127.0.0.1:8099"
 ```
 
+- **Bateria paralela, ~6 min em vez de ~25: `testes/paralelo/bateria.sh`** (2026-12-27; antes os scripts moravam fora do
+  repositório e se perderam com o contêiner). Copia o banco `planejamento` para quatro bancos `ccm_t_*`, congela o commit
+  numa `git worktree`, corta o `sistema.js` em três (`partir.py`, que confere que toda prova do main está em uma parte) e
+  roda as suítes PHP na quarta. Não toca no banco local e apaga o que criou. Em segundo plano, com o MariaDB de pé.
+  Um banco recém-criado pela migração serve: em 2026-12-27 as provas foram acertadas nele. O antigo tinha um resto (a prova
+  dos apontamentos soltava o considerado fixo de R$ 804.292,77 da Agro), e por isso o Corporativo do desafio esperava
+  +40.230.123; no banco limpo é **+40.211.637**, faltam R$ 30,76 mi para os 2%.
 - **O contêiner volta sem o MariaDB instalado.** Entre uma retomada e outra, o
   `mariadbd` não só cai: o pacote pode não estar mais lá, e o comando some com
   "command not found" como se o ambiente nunca o tivesse tido. A receita inteira

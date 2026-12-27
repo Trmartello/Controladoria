@@ -467,18 +467,25 @@ const SecaoCadastros = {
   // ---- Drivers e Eixos ----
   async driversEixos(tipo, rotulo, administra) {
     const lista = await App.api(`/api/${tipo}`);
+    // Perspectiva do BSC (cliente, 2026-12-27): só nos eixos; grava na hora e agrupa o Acompanhamento do plano.
+    const comPersp = tipo === 'eixos';
+    const opcoesPersp = [['', '(sem perspectiva)'], ...SecaoAcompanhamento.PERSPECTIVAS];
     const alvo = document.getElementById('conteudo-aba');
     alvo.innerHTML = `
       ${administra ? `<button class="btn btn-verde btn-sm mb-2" id="btn-novo-item">+ Novo</button>
         <p class="text-muted small mb-2">Arraste pelo ⠿ para reordenar a prioridade — a nova ordem é salva na hora.</p>` : ''}
       <div class="table-responsive">
         <table class="table table-sm tabela-cadastro">
-          <thead><tr>${administra ? '<th></th>' : ''}<th title="Ordem">Nº</th><th>${rotulo}</th><th>Situação</th><th></th></tr></thead>
+          <thead><tr>${administra ? '<th></th>' : ''}<th title="Ordem">Nº</th><th>${rotulo}</th>${comPersp ? '<th>Perspectiva do BSC</th>' : ''}<th>Situação</th><th></th></tr></thead>
           <tbody id="linhas-ordenaveis">${lista.map((i) => `
             <tr data-id="${i.id}" class="${i.ativo == 1 ? '' : 'table-secondary'}">
               ${administra ? `<td class="celula-alca">${Ordenar.alca()}</td>` : ''}
               <td class="celula-ordem">${i.ordem}</td>
               <td>${Modal.esc(i.nome)}</td>
+              ${comPersp ? `<td>${administra ? `<select class="form-select form-select-sm campo-perspectiva" data-perspectiva="${i.id}"
+                aria-label="Perspectiva do BSC de ${Modal.esc(i.nome)}">${opcoesPersp.map(([v, r]) =>
+    `<option value="${v}" ${v === (i.perspectiva || '') ? 'selected' : ''}>${r}</option>`).join('')}</select>`
+    : (opcoesPersp.find(([v]) => v === (i.perspectiva || '')) || ['', ''])[1]}</td>` : ''}
               <td>${i.ativo == 1 ? 'Ativo' : 'Inativo'}</td>
               <td>${administra ? `<button class="btn btn-sm btn-outline-secondary" data-editar="${i.id}"
                 title="Editar" aria-label="Editar">✎</button>` : ''}</td>
@@ -490,6 +497,19 @@ const SecaoCadastros = {
     this.ligarArrastar(document.getElementById('linhas-ordenaveis'), async (ids) => {
       await App.api(`/api/${tipo}/reordenar`, { ids });
     });
+
+    alvo.querySelectorAll('[data-perspectiva]').forEach((s) => s.addEventListener('change', async () => {
+      const i = lista.find((x) => x.id == s.dataset.perspectiva);
+      try {
+        await App.api(`/api/eixos/${i.id}`, { nome: i.nome, ativo: i.ativo == 1, perspectiva: s.value });
+        i.perspectiva = s.value || null;
+        s.classList.add('is-valid');
+        setTimeout(() => s.classList.remove('is-valid'), 1500);
+      } catch (e) {
+        s.value = i.perspectiva || '';
+        alert(e.message);
+      }
+    }));
 
     const abrirModal = (i = null) => Modal.abrir({
       titulo: i ? `Editar ${rotulo.toLowerCase()}` : `Novo ${rotulo.toLowerCase()}`,

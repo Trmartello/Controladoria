@@ -199,6 +199,23 @@ const SecaoMetas = {
   },
 
   /**
+   * O indicador que não atingiu a meta está DENTRO da tolerância da ficha? (cliente, 2026-12-27)
+   *
+   * `null` = sem tolerância, já na meta ou sem número para comparar: vale a regra de sempre. A folga é % da meta, para
+   * baixo quando maior é melhor e para cima quando menor é melhor, e compara os MESMOS números de `metaReal` (os meses
+   * lançados). Dentro da tolerância não é meta atingida: só diz que está perto.
+   */
+  dentroDaTolerancia(ind, { real, meta, janela, atingiu }) {
+    const t = Number(ind.tolerancia) || 0;
+    if (atingiu !== false || !t) return null;
+    const vr = Number(janela ? janela.real : real.valor);
+    const vm = Number(janela ? janela.meta : meta.valor);
+    // Folga mínima de arredondamento: 95% de 18 é 17,099999… na conta do navegador, e 17,1 tem de passar.
+    const folga = Math.abs(vm) * t / 100 + Math.abs(vm) * 1e-9;
+    return ind.sentido === 'MENOR_MELHOR' ? vr <= vm + folga : vr >= vm - folga;
+  },
+
+  /**
    * A célula da tabela — leitura e lançamento no MESMO lugar.
    *
    * Era um par de botões (M e R) abrindo um modal com a série inteira: para
@@ -1041,6 +1058,8 @@ const SecaoMetas = {
     // o campo é que some, em vez de aparecer como uma lista sem nada dentro.
     const cascata = await App.api(`/api/cascata?planejamento_id=${this.plan.id}`).catch(() => null);
     const opcoesCascata = cascata ? this.opcoesCascata(cascata) : [];
+    const responsaveis = await App.api(`/api/responsaveis?planejamento_id=${this.plan.id}`).catch(() => []);
+    const corporativo = App.contexto.corporativo;
     Modal.abrir({
       titulo: ind ? 'Editar indicador' : 'Novo indicador',
       url: ind ? `/api/indicadores/${ind.id}` : '/api/indicadores',
@@ -1071,6 +1090,17 @@ const SecaoMetas = {
           ajuda: 'De onde o indicador parte. Com ele, o Acompanhamento do plano mostra quanto do caminho até a meta '
             + 'já foi percorrido. Em branco, o progresso fica "—". Não muda nenhuma meta nem realizado.' },
         { nome: 'valor_inicial_ref', rotulo: 'Valor inicial referente a', exemplo: 'ex.: média de 2026, dez/2026' },
+        // A FICHA (cliente, 2026-12-27, prévia aprovada): quem responde, a folga aceita e de onde vem o número.
+        { nome: 'responsavel', rotulo: 'Responsável', tipo: 'selecao_livre', opcoes: responsaveis, vazio: '(em branco)',
+          caixa: 'ficha', caixaTitulo: 'Ficha do indicador', caixaNota: '— tudo opcional', linha: 'ficha-1',
+          ajuda: corporativo ? 'Em branco, o Acompanhamento mostra "sem responsável".' : 'Em branco, responde o gestor do negócio.' },
+        { nome: 'tolerancia', rotulo: 'Tolerância (% da meta)', tipo: 'numero', exemplo: 'ex.: 5', caixa: 'ficha', linha: 'ficha-1',
+          ajuda: 'Meta 18 com 5%: até 17,1 fica "dentro da tolerância". Não conta como meta atingida.' },
+        { nome: 'tipo_medida', rotulo: 'Tipo', tipo: 'select', caixa: 'ficha', linha: 'ficha-2', opcoes: [
+          { valor: '', rotulo: '(não informado)' }, { valor: 'RESULTADO', rotulo: 'Resultado' }, { valor: 'ESFORCO', rotulo: 'Esforço' },
+        ], ajuda: 'Resultado: o que se quer alcançar. Esforço: o que se faz para chegar lá.' },
+        { nome: 'fonte', rotulo: 'Fonte do dado', caixa: 'ficha', linha: 'ficha-2', exemplo: 'ex.: Qlik · DRE Gerencial' },
+        { nome: 'formula', rotulo: 'Fórmula de cálculo', caixa: 'ficha', exemplo: 'ex.: margem bruta ÷ receita líquida × 100' },
         { nome: 'horizonte_id', rotulo: 'Horizonte de referência', tipo: 'select', opcoes: opcoesHorizonte },
         { nome: 'metrica_ancora', rotulo: 'Métrica-âncora (destaque no painel do horizonte)', tipo: 'checkbox' },
         ...(opcoesCascata.length ? [{

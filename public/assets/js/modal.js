@@ -512,7 +512,11 @@ const Modal = {
     }
     return blocos.map((b) => {
       const html = this.renderLinhas(b.itens, valores);
-      return b.nome ? `<div class="caixa-campos caixa-${this.esc(b.nome)}">${html}</div>` : html;
+      // `caixaTitulo` (no primeiro campo da caixa): o nome do painel, com uma observação opcional ao lado.
+      const titulo = b.itens[0].caixaTitulo;
+      const cab = titulo ? `<div class="caixa-titulo">${this.esc(titulo)}${b.itens[0].caixaNota
+        ? ` <span>${this.esc(b.itens[0].caixaNota)}</span>` : ''}</div>` : '';
+      return b.nome ? `<div class="caixa-campos caixa-${this.esc(b.nome)}">${cab}${html}</div>` : html;
     }).join('');
   },
 

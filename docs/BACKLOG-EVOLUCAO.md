@@ -2373,16 +2373,16 @@ hoje é uma planilha anexada no e-mail.
 
 ## 14. BSC nos eixos, ficha do indicador e tratamento do desvio
 
-### Veredito: **CONSTRUIR em duas etapas, depois do aval do cliente** — nada implementado
+### Veredito: **etapa 1 ENTREGUE em 2026-12-27**; etapa 2 aguarda aval
 
 Pedido do cliente em 2026-12-22, a partir da comparação do nosso site com o da Thema e com o PDF do Geplanes (AESA).
-Prévias das cinco telas em `docs/propostas/2026-12-bsc-ficha-e-desvio/` (números ilustrativos), mostradas no chat e
-**ainda não aprovadas**. Sem revisão adversarial: ler como primeira versão.
+Prévias em `docs/propostas/2026-12-bsc-ficha-e-desvio/` (números ilustrativos). A etapa 1 foi redesenhada em cima das telas
+atuais, aprovada em 2026-12-27 e entregue; a etapa 2 **ainda não foi aprovada**.
 
 O que já temos cobre quase tudo (Cascata, Metas, Projetos 5W2H, Acompanhamento com pauta e confiança). Falta o que
 acontece **depois** que o indicador sai da meta: o site aponta o desvio, mas não conduz da causa até a correção.
 
-### Etapa 1 — BSC e ficha do indicador (esforço P)
+### Etapa 1 — BSC e ficha do indicador (esforço P) — **ENTREGUE** (como ficou: `CLAUDE.md`, "BSC nos eixos e ficha")
 
 1. **Perspectiva no eixo** (Cadastros › Eixos): uma coluna opcional e um select. Ligação sugerida:
    - Financeira: Financeiro
@@ -2417,10 +2417,9 @@ Trocar de sistema; OKR (segundo método ao lado do BSC); matriz de fatores crít
 
 ### Decisões do cliente que faltam
 
-1. Aprovar a etapa 1 como está na prévia.
-2. Tolerância em % da meta: confirma?
-3. Portfólio e Marca em "Cooperados e clientes": confirma?
-4. Quem aprova a revisão de meta (sugestão: só o ADMIN)?
+1. ~~Aprovar a etapa 1.~~ Aprovada em 2026-12-27, com a tolerância em % da meta e a ligação dos eixos sugerida.
+2. Aprovar a etapa 2 (tratamento do desvio e revisão de meta).
+3. Quem aprova a revisão de meta (sugestão: só o ADMIN)?
 
 Nenhuma das etapas toca lançamento, meta existente, rateio ou DRE.
 
@@ -2585,8 +2584,8 @@ fila deve discutir a dependência, não o quadrante.
 
 | # | Tema | Veredito | Esforço | Ordem |
 |---|------|----------|---------|-------|
-| 14a | **BSC nos eixos e ficha do indicador** (etapa 1) | Construir, aguarda aval | P | a definir (prévia em `docs/propostas/2026-12-bsc-ficha-e-desvio/`) |
-| 14b | **Tratamento do desvio (PDCA) e revisão de meta com aprovação** (etapa 2) | Construir, aguarda aval | M | depois do 14a |
+| 14a | **BSC nos eixos e ficha do indicador** (etapa 1) | **Entregue** | P | ✔ (cliente, 2026-12-27) |
+| 14b | **Tratamento do desvio (PDCA) e revisão de meta com aprovação** (etapa 2) | Construir, aguarda aval | M | liberado: o 14a está entregue |
 | 15 | **Distribuição da meta por regional** | Reavaliar, sem data | a definir | só quando o cliente retomar (versão provisória retirada em 2026-12-23) |
 | 13 | **Projeção de Resultados** (realizado + projetado + proposta do ano seguinte) | Construir fatiado | G | ✔ **ENTREGUE em 2026-11-05**, nas quatro fatias (onze negócios; filiais carregadas na Pecuária, Supermercados e Agropecuárias, as demais a pedido) |
 | 4d | Cruzamentos da SWOT — **a síntese** (fatia 4, §6) | Construir | P | 1 (o último pedaço da etapa; ver `docs/CRUZAMENTOS-SWOT.md`) |

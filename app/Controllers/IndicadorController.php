@@ -95,6 +95,8 @@ class IndicadorController
         $inicial = $inicial === null ? null : round((float)$inicial, 3);
         $inicialRef = mb_substr(trim((string)($d['valor_inicial_ref'] ?? '')), 0, 60) ?: null;
 
+        $ficha = $this->fichaDoCorpo($d);
+
         $horizonteId = !empty($d['horizonte_id']) ? (int)$d['horizonte_id'] : null;
         if ($horizonteId !== null && !Database::um(
             'SELECT id FROM horizonte WHERE id = ? AND ciclo_id = ?',
@@ -128,8 +130,43 @@ class IndicadorController
                 [$planId, $nome, $unidade, $sentido, $agregacao, $ancora, $horizonteId, $ordem, $inicial, $inicialRef]
             );
         }
+        foreach ($ficha as $coluna => $valor) {
+            // `$coluna` sai da lista fixa de `fichaDoCorpo`, nunca do corpo.
+            Database::executar("UPDATE indicador SET {$coluna} = ? WHERE id = ?", [$valor, $id]);
+        }
         $this->gravarCascatas($id, $planId, $d);
         Json::ok(['id' => $id]);
+    }
+
+    /**
+     * A FICHA do indicador (cliente, 2026-12-27): responsável, tolerância, tipo, fonte e fórmula — tudo opcional, vazio é
+     * NULL. Só entram os campos que VIERAM: quem salva o indicador sem a ficha não a apaga.
+     *
+     * @return array<string, mixed> coluna → valor
+     */
+    private function fichaDoCorpo(array $d): array
+    {
+        $ficha = [];
+        foreach (['responsavel' => 120, 'fonte' => 120, 'formula' => 500] as $campo => $limite) {
+            if (array_key_exists($campo, $d)) {
+                $ficha[$campo] = mb_substr(trim((string)$d[$campo]), 0, $limite) ?: null;
+            }
+        }
+        if (array_key_exists('tipo_medida', $d)) {
+            $ficha['tipo_medida'] = in_array($d['tipo_medida'], ['RESULTADO', 'ESFORCO'], true) ? $d['tipo_medida'] : null;
+        }
+        if (array_key_exists('tolerancia', $d)) {
+            $t = $d['tolerancia'];
+            if ($t === null || $t === '') {
+                $ficha['tolerancia'] = null;
+            } elseif (!is_numeric($t) || (float)$t < 0 || (float)$t > 100) {
+                Json::erro('Tolerância inválida: use um percentual de 0 a 100 (ex.: 5).');
+            } else {
+                // Zero é o mesmo que não ter tolerância: a tela não pode dizer "dentro da tolerância (0%)".
+                $ficha['tolerancia'] = round((float)$t, 2) ?: null;
+            }
+        }
+        return $ficha;
     }
 
     /**
