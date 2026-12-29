@@ -9,6 +9,7 @@ use App\Core\Json;
 use App\Services\Avisos;
 use App\Services\Consolidacao;
 use App\Services\Metas;
+use App\Services\PlanosDeAcao;
 use App\Services\Projecao;
 
 /**
@@ -336,6 +337,22 @@ class RelatorioController
         header('Content-Type: text/html; charset=UTF-8');
         header('Cache-Control: no-store');
         echo $html;
+        exit;
+    }
+
+    /** Todos os planos de ação, de todos os negócios, em .xlsx (`PlanosDeAcao`). Só ADMIN; só leitura. */
+    public function planosDeAcao(): void
+    {
+        $u = Auth::exigirLogin();
+        if (($u['perfil'] ?? '') !== 'ADMIN') {
+            Json::erro('Só administradores baixam os planos de ação de todos os negócios.', 403);
+        }
+        $xlsx = PlanosDeAcao::xlsx();
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="planos-de-acao-' . date('Y-m-d') . '.xlsx"');
+        header('Content-Length: ' . strlen($xlsx));
+        header('Cache-Control: no-store');
+        echo $xlsx;
         exit;
     }
 

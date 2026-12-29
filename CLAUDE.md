@@ -365,6 +365,16 @@ plano); `App.abrirAcaoDoLink` troca o contexto, limpa o endereço e realça o ca
 `/login` (só dígitos). O link depende de `APP_URL` no serviço que envia; sem ela a lista sai sem link. Provas:
 `testes/acoes_sem_responsavel.php` (32), `testes/email.sh` e `provasFiltroResponsavel`.
 
+**Planilha com todos os planos de ação** (2026-12-29: "Liste para mim todos os planos de ação de cada negócio em uma
+planilha de Excel"). `GET /api/relatorio/planos-de-acao` (`RelatorioController::planosDeAcao`, só ADMIN, só leitura) baixa
+um `.xlsx` com os dados do momento: **Resumo** (todo negócio ativo, mesmo sem plano, mais Corporativo e áreas), **Todas as
+ações** (uma linha por ação, com filtro) e **uma aba por negócio** que tem plano. Projeto e frente sem ação também saem, com
+a ação em branco. Todos os ciclos entram (coluna Ciclo). "Quem responde" segue a regra de `Avisos::gestoresPorNegocio`, e a
+situação é reconciliada antes, como na tela. `App\Services\Planilha` escreve o `.xlsx` na mão (ZIP + XML): a imagem de
+produção não tem a extensão `zip`. Texto digitado sai sempre como texto, nunca como fórmula. É para reusar em outra
+exportação. Sem botão na tela: abre pelo endereço, como a lista das ações sem responsável. Provas:
+`testes/planos_de_acao_excel.php` (16).
+
 **Distribuição da meta por regional (Agro): REMOVIDA em 2026-12-23** a pedido do cliente ("vamos remover 100% dessa
 redistribuição por regional do sistema […] porém deixe isso no backlog"). Era provisória (PR #188) e só lia a Projeção.
 Saíram tela, menu, rotas `/api/regional*`, serviço, carga, estilos e provas. O desenho, as regras que valeram e onde está
